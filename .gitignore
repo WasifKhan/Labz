@@ -1,0 +1,51 @@
+# Waz — keep secrets and local state out of the repo.
+#
+# Anything that could leak credentials, tokens, personal data, or local
+# experimentation noise belongs here. When in doubt, ignore it.
+
+# --- Secrets and credentials ---------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+secrets/
+credentials/
+*.credentials.json
+*.token
+*.tokens
+*.oauth.json
+service-account*.json
+
+# --- Personal data caches ------------------------------------------------
+# Memory, audit logs, ingested personal data, and any local state must
+# never be committed. These are runtime artifacts, not source.
+data/
+memory-store/
+audit-logs/
+cache/
+.waz-local/
+*.sqlite
+*.sqlite3
+*.db
+
+# --- OS / editor noise ---------------------------------------------------
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# --- Language-agnostic build artifacts -----------------------------------
+# Add language-specific ignores in an ADR once a language is chosen.
+dist/
+build/
+out/
+tmp/
+.tmp/
+*.log
