@@ -33,7 +33,7 @@ function baseConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     host: "127.0.0.1",
     port: 0,
     corsOrigins: ["http://localhost:5173"],
-    database: { url: null },
+    database: { url: null, sqlitePath: ":memory:" },
     llm: {
       openaiConfigured: false,
       openaiApiKey: null,
@@ -122,7 +122,28 @@ describe("Google integration — not configured", () => {
     const body = res.json() as { state: string; identity: unknown; requestedScopes: string[] };
     assert.equal(body.state, "not-configured");
     assert.equal(body.identity, null);
-    assert.ok(body.requestedScopes.includes("https://www.googleapis.com/auth/gmail.readonly"));
+    // ADR-0009 §1 lifts the readonly slice to gmail.modify / calendar / drive
+    // / documents / contacts. The status surface now advertises that set.
+    assert.ok(
+      body.requestedScopes.includes("https://www.googleapis.com/auth/gmail.modify"),
+      "requestedScopes must include gmail.modify per ADR-0009 §1",
+    );
+    assert.ok(
+      body.requestedScopes.includes("https://www.googleapis.com/auth/calendar"),
+      "requestedScopes must include auth/calendar per ADR-0009 §1",
+    );
+    assert.ok(
+      body.requestedScopes.includes("https://www.googleapis.com/auth/drive"),
+      "requestedScopes must include auth/drive per ADR-0009 §1",
+    );
+    assert.ok(
+      body.requestedScopes.includes("https://www.googleapis.com/auth/documents"),
+      "requestedScopes must include auth/documents per ADR-0009 §1",
+    );
+    assert.ok(
+      body.requestedScopes.includes("https://www.googleapis.com/auth/contacts"),
+      "requestedScopes must include auth/contacts per ADR-0009 §1",
+    );
   });
 
   it("returns 503 when asked for the auth URL", async () => {
@@ -191,16 +212,28 @@ describe("Google integration — configured, disconnected", () => {
     assert.equal(body.identity, null);
   });
 
-  it("generates a Google consent URL containing the requested scopes and a state nonce", async () => {
+  it("generates a Google consent URL containing the ADR-0009 §1 scopes and a state nonce", async () => {
     const res = await app.inject({ method: "GET", url: "/api/google/auth/url" });
     assert.equal(res.statusCode, 200);
     const body = res.json() as { url: string; state: string; scopes: string[] };
     assert.ok(body.url.startsWith("https://accounts.google.com/o/oauth2/v2/auth?"));
     assert.ok(body.url.includes("client_id=test-client-id"));
-    assert.ok(body.url.includes("scope=") && body.url.includes("gmail.readonly"));
+    // ADR-0009 §1: gmail.modify replaces gmail.readonly in the consent set.
+    assert.ok(
+      body.url.includes("scope=") && body.url.includes("gmail.modify"),
+      "consent URL must request gmail.modify (ADR-0009 §1)",
+    );
     assert.ok(body.url.includes(`state=${encodeURIComponent(body.state)}`));
     assert.ok(body.url.includes("access_type=offline"));
-    assert.ok(body.scopes.length >= 4);
+    // ADR-0009 §1 requests six scopes; identity is three of them.
+    assert.ok(
+      body.scopes.length >= 6,
+      `expected at least 6 scopes in the consent URL (ADR-0009 §1); got ${body.scopes.length}`,
+    );
+    assert.ok(body.scopes.includes("https://www.googleapis.com/auth/calendar"));
+    assert.ok(body.scopes.includes("https://www.googleapis.com/auth/drive"));
+    assert.ok(body.scopes.includes("https://www.googleapis.com/auth/documents"));
+    assert.ok(body.scopes.includes("https://www.googleapis.com/auth/contacts"));
   });
 
   it("auth/callback with an unknown state reports an error (JSON mode)", async () => {

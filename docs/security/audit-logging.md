@@ -73,10 +73,148 @@ When the audit-log write path is unavailable:
 - Mutating past entries to "correct" them; corrections are new
   entries that reference the original.
 
-## 7. Open questions
+## 7. Mutation-chain discipline
+
+Every external mutation Waz executes — at minimum every action
+class authorized by
+[`../adr/0006-gmail-send-authorized.md`](../adr/0006-gmail-send-authorized.md)
+and
+[`../adr/0009-google-comprehensive-mutation.md`](../adr/0009-google-comprehensive-mutation.md)
+§5, and by symmetry every future mutation action class — emits a
+**five-event chain**, in order:
+
+```
+<action_class>.prepare            (attempt, validation outcome)
+waz.approvals.issued              (approval id, action class, target)
+waz.approvals.granted | denied    (approver identity, timestamp)
+<action_class>.execute            (attempt)
+<action_class>.execute            (outcome: success / failure, provider id)
+```
+
+The chain is the contract. A mutation that emits a subset of these
+events — or that skips the `prepare` / `approvals.*` legs — is a
+critical bug. The same chain shape applies whether the action
+class requires a fresh per-action approval or runs under a
+standing approval; the `approvals.issued` / `granted` events are
+emitted either way so the audit log is symmetric.
+
+### 7.1 Prepare-leg required fields
+
+The `<action_class>.prepare` audit entry carries the same Required-
+field set as `<action_class>.execute`, **except** for provider-side
+identifiers (message id, event id, file id, permission id) and the
+`outcome` enum value that only the execute leg can populate. The
+prepare leg's outcome is `success` when an approval is issued and
+`failure` when authorization rejects the request. Provider-side
+identifiers are absent from the prepare leg by definition — the
+prepare call never touches the upstream provider, so no provider
+id exists yet (ADR-0006 §2; ADR-0009 §3).
+
+## 8. Redaction rules for mutation audit records
+
+Per ADR-0009 §5, audit records for mutation classes **never**
+persist:
+
+- Email body text, including drafts and sends.
+- Attendee email addresses (calendar mutations record structural
+  summaries only; principal addresses appear only in the
+  `permission.modify` grant-side record described below).
+- File content bytes.
+- Contact PII fields (phone numbers, postal addresses, notes).
+- Full diff text for Docs / Calendar / Drive content edits.
+
+Audit records carry instead, where structural integrity is needed:
+
+- **SHA-256 hashes of the canonicalized before/after payloads** for
+  the relevant resource. The canonicalization rule is per action
+  class (Calendar event JSON normalized by key order; Doc content
+  rendered to a stable textual form; Drive file content hashed
+  byte-stream).
+- **Structural change summaries** — e.g., for Docs modify:
+  "`{paragraphs_added: 1, paragraphs_removed: 0, paragraphs_modified: 2}`";
+  for Calendar modify: "`{title: changed, description: changed, attendees: unchanged}`";
+  for Drive permission modify: counts of principals added /
+  removed / role-changed plus link-sharing state transitions.
+
+The full mutation preview lives in the approval payload (ADR-0009
+§3) and the ephemeral approval UI only. Once an approval is
+granted or denied, the preview is dropped; the audit log keeps the
+structural summary and the content hashes. This is a deliberate
+retention / privacy tradeoff — the audit log proves "something
+changed at time T; here is its fingerprint" without becoming a
+second copy of the user's Gmail / Calendar / Drive content.
+
+### 8.1 Per-action-class required-fields table (ADR-0009 mutation set)
+
+For each mutation class authorized by ADR-0009, the `execute`-leg
+audit record carries the **Required** fields and forbids the
+**Forbidden** ones. Common required fields (entry id, timestamp,
+actor, action class, risk class, target, approval reference,
+reversibility, outcome) are omitted from the table — they apply to
+every entry per §2 above.
+
+| Action class                                          | Required (in addition to §2 common fields)                                                          | Forbidden                                                                                                |
+|-------------------------------------------------------|------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------|
+| `google.gmail.draft.create`                           | Recipient address, subject, body length, draft id                                                    | Body text                                                                                                |
+| `google.gmail.message.modify-labels`                  | Message id, labels-added list, labels-removed list                                                   | Body, snippet, subject                                                                                   |
+| `google.gmail.message.trash`                          | Message id, thread id                                                                                | Body, snippet, subject                                                                                   |
+| `google.gmail.message.delete`                         | Message id, thread id, before-content SHA-256                                                        | Body, snippet, subject                                                                                   |
+| `google.gmail.send.execute`                           | Recipient address, subject, body length (per ADR-0006 §6)                                            | Body text, attachments, headers beyond From/To/Subject                                                   |
+| `google.calendar.event.create`                        | Event id, calendar id, before-hash (`null`), after-hash, structural summary                          | Attendee email addresses, event description text, location detail beyond structural-summary flag         |
+| `google.calendar.event.modify`                        | Event id, calendar id, before-hash, after-hash, structural summary (`{field: changed | unchanged}`) | Attendee email addresses, description / location diff text                                               |
+| `google.calendar.event.modify.shared`                 | As `event.modify` **plus** attendee-count delta, externally-visible-change flag = true               | Attendee email addresses, description / location diff text                                               |
+| `google.calendar.event.delete`                        | Event id, calendar id, final content hash, cancellation-notice-dispatched flag                       | Attendee email addresses, description / location text                                                    |
+| `google.drive.file.create`                            | File id, parent id, mime type, size, after-hash                                                      | File content bytes                                                                                       |
+| `google.drive.file.update-content`                    | File id, mime type, size before / after, before-hash, after-hash                                     | File content bytes                                                                                       |
+| `google.drive.file.rename`                            | File id, old name, new name                                                                          | File content                                                                                             |
+| `google.drive.file.move`                              | File id, old parent id, new parent id                                                                | File content                                                                                             |
+| `google.drive.file.delete`                            | File id, path / target identifier, size, final content hash                                          | File content bytes                                                                                       |
+| `google.drive.permission.modify`                      | File id, structural diff (principals-added count, principals-removed count, role-changes count, link-sharing transitions); **principal email addresses** are recorded **only** for ACL grants (the ACL is externally visible anyway). Principals removed are recorded by Google's opaque id when supplied, otherwise by hash. | Principal email addresses for removals when Google supplies an opaque id; any other PII                  |
+| `google.docs.document.modify`                         | Document id, structural summary (`{paragraphs_added, paragraphs_removed, paragraphs_modified}`), before-hash, after-hash | Diff text, paragraph content                                                                             |
+| `google.contacts.contact.create`                      | Contact id, after-hash                                                                               | Names, phone numbers, postal addresses, notes, any other contact PII                                     |
+| `google.contacts.contact.modify`                      | Contact id, before-hash, after-hash, structural summary (`{fields_changed: [...]}` — field names only) | Field values before / after; contact PII                                                                 |
+| `google.contacts.contact.delete`                      | Contact id, final content hash                                                                       | Contact PII                                                                                              |
+
+Deletes are the only place the audit log preserves a "what existed
+before deletion" fingerprint — the final content hash — because
+the operation is irreversible and the hash is the last forensic
+handle left (ADR-0009 §5).
+
+For `google.contacts.contact.modify`, the `fields_changed` summary
+contains **only field names** drawn from a fixed enum
+(`displayName`, `emails`, `phoneNumbers`, `addresses`, `birthday`,
+`organizations`, `relations`, `notes`, and similar). The audit
+record never contains field values, never contains counts of
+email or phone entries, and never contains content. The structural
+summary is the entirety of what is recorded.
+
+### 8.2 Content-hash canonicalization
+
+Content hashes referenced in §8.1 are SHA-256 hex digests over the
+canonicalized payload. Canonicalization is **recursive key-sorted
+JSON with stable property order**; primitive values pass through
+unchanged; arrays are not reordered (order is part of the
+fingerprint). For principal-identifier hashes (e.g., the
+`drive.permission.modify` removed-principals path when no opaque
+permission id is supplied by the provider), the hash input is the
+**lowercased email address** — never the raw address, never the
+display name.
+
+This canonicalization is the contract. Per-payload-type extensions
+(Calendar event JSON normalization, Doc content rendering, Drive
+binary streams) remain open per §9 below; the JSON-key-sorted rule
+is the floor.
+
+## 9. Open questions
 
 - Storage tier (local, cloud, hybrid). ADR required.
 - Retention window for audit (typically long; specifics by ADR).
 - Tamper-evidence mechanism (hash chain, signed entries, external
   notarization).
 - Inspection surface for Wasif (CLI, app, web).
+- Per-payload-type canonicalization extensions on top of the §8.2
+  JSON-key-sorted floor (Calendar event JSON normalization beyond
+  key order; Doc content rendering to a stable textual form; Drive
+  binary streams). ADR-0009 §5 names the hashing discipline; §8.2
+  in this doc sets the JSON canonicalization rule; per-type
+  extensions remain a follow-up.

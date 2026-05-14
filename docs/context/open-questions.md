@@ -112,3 +112,70 @@ place (struck through or moved to a "resolved" section).
   authorises read-only access via a Plaid/Flinks-style provider
   abstraction; money movement stays §12-blocked at the
   architecture level.
+- **Google comprehensive mutation surface.** [ADR-0009](../adr/0009-google-comprehensive-mutation.md)
+  authorises the full Gmail / Calendar / Drive / Docs / Contacts
+  mutation set under per-action approval gates, supersedes
+  ADR-0004's read-only scope table and ADR-0006's `gmail.send`
+  scope row, and resolves the bootstrap-token over-scoping finding
+  (the existing `GOOGLE_REFRESH_TOKEN` is now within the authorized
+  scope set).
+
+## Implementation follow-ups
+
+Non-blocking follow-ups surfaced by `/review` during the ADR-0009
+implementation cycle. Each is recorded so it survives session
+boundaries; none gate the ADR.
+
+- **Route duplication in `apps/backend/src/routes/google.ts`.** 17
+  prepare/execute pairs (~400 LOC) follow an identical shape. A
+  `pair(app, "<surface>/<verb>", parser, prepareFn, executeFn)`
+  builder would cut the duplication. Source: ADR-0009 `/review`.
+- **`prepares` map eviction in `services/google-mutations.ts`.**
+  TTL-gated at execute time only. A long-running process retains
+  expired prepares indefinitely. Add a size cap or lazy sweep
+  (mirror the audit ring buffer's approach). Source: ADR-0009
+  `/review`.
+- **Rate limits on high-risk prepare endpoints.** ADR-0006 §8
+  introduced a local rate limit for `gmail.send`. ADR-0009 did not
+  extend it. Irreversible classes (`gmail.message.delete`,
+  `drive.file.delete`, `drive.permission.modify` with link-share,
+  `calendar.event.delete`, `contacts.contact.delete`) deserve at
+  least the same posture. Future hardening pass. Source: ADR-0009
+  `/review`.
+- **Audit-log durability.** `services/audit.ts` is an in-memory
+  ring buffer (`isDurable() === false`). Per
+  [`../security/audit-logging.md`](../security/audit-logging.md) §5,
+  med/high-risk actions should block when the log is unavailable;
+  today the in-memory log is always "available." Swap to durable
+  storage when the audit-tier ADR lands. Known foundation-slice
+  limitation. Source: ADR-0009 `/review`.
+- **Audit tamper-evidence.** Add a hash-chain or signed-entry
+  mechanism. More valuable now that the audit log carries real
+  mutation fingerprints (content hashes, structural summaries).
+  Future ADR; relates to
+  [`../security/audit-logging.md`](../security/audit-logging.md)
+  §9. Source: ADR-0009 `/review`.
+- **`FileTokenStore` and ADR-0001 #6.** Drop a `// TODO(ADR-0001
+  #6)` comment at the `FileTokenStore` call site in
+  `apps/backend/src/services/google.ts` referencing the secrets-
+  backend deferral. Required release blocker for any non-local
+  deployment. Source: ADR-0009 `/review`.
+- **`outcome: "timed-out"` audit enum.** `executeMedHighAction`
+  emits `outcome: "timed-out"` for expired approvals. Verify it is
+  in the formal `AuditEntry.outcome` enum (`packages/contracts` or
+  the audit service). If not, either extend the enum or change the
+  emitted value. Source: ADR-0009 `/review`.
+- **Contract-side `requiresFreshApproval` field on
+  `ApprovalRequest`.** Frontend currently derives it from
+  `riskClass === "high"`. Promote it to a typed contract field so
+  the frontend does not reverse-engineer it. Source: ADR-0009
+  `/review`.
+- **Server-side typed `payloadPreview`.** Backend serializes a JSON
+  string; frontend JSON-parses and casts. The contract is typed;
+  the transport is stringly-typed. Future refactor to align
+  transport with contract. Source: ADR-0009 `/review`.
+- **Drive / Docs / Gmail payload context fields.** Frontend flagged
+  missing context fields: label display names (vs ids), full file
+  path, owner email, message snippets for trash/delete, per-
+  paragraph diff regions for Docs. Each is a per-action contract
+  enrichment; future work. Source: ADR-0009 `/review`.

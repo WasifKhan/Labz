@@ -24,6 +24,7 @@ export const ASHBY_FIXTURE_LISTINGS: JobListing[] = [
     summary:
       "Ship the operator-facing surfaces of a personal AI agent: presence " +
       "indicators, briefings, alerts, and the approval queue. Fixture data.",
+    compensation: null,
     fixture: true,
   },
   {
@@ -40,6 +41,7 @@ export const ASHBY_FIXTURE_LISTINGS: JobListing[] = [
     summary:
       "Design the durable + episodic memory layers of an agentic OS, with " +
       "first-class source attribution and retention rules. Fixture data.",
+    compensation: null,
     fixture: true,
   },
   {
@@ -56,6 +58,7 @@ export const ASHBY_FIXTURE_LISTINGS: JobListing[] = [
     summary:
       "Threat-model an agent that holds tokens to your inbox, calendar, " +
       "and drive. Own scopes, audit, prompt-injection defense. Fixture data.",
+    compensation: null,
     fixture: true,
   },
 ];

@@ -121,6 +121,26 @@ const CATALOG: Record<string, ActionDescriptor> = {
     description: "List the most recent Gmail inbox messages as minimised snippets.",
     requiresFreshApproval: false,
   },
+  "google.gmail.message.read": {
+    actionClass: "google.gmail.message.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Read a single Gmail message's plain-text body, headers, and attachment metadata. " +
+      "Body content is never written to the audit log; only character length is recorded.",
+    requiresFreshApproval: false,
+  },
+  "google.gmail.attachment.read": {
+    actionClass: "google.gmail.attachment.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Fetch the bytes of a single attachment on a Gmail message and stream " +
+      "them to the operator. Uses the existing gmail.modify scope (which " +
+      "subsumes read). Attachment bytes are never written to the audit log; " +
+      "only filename, mime type, and byte count are recorded.",
+    requiresFreshApproval: false,
+  },
   "google.gmail.suggest.recipients": {
     actionClass: "google.gmail.suggest.recipients",
     riskClass: "low",
@@ -159,6 +179,14 @@ const CATALOG: Record<string, ActionDescriptor> = {
       "List upcoming events on the primary Google Calendar as minimised snippets.",
     requiresFreshApproval: false,
   },
+  "google.calendar.event.read": {
+    actionClass: "google.calendar.event.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Read a single calendar event's full detail (description, attendees, conferencing link).",
+    requiresFreshApproval: false,
+  },
   "google.drive.snippet.read": {
     actionClass: "google.drive.snippet.read",
     riskClass: "low",
@@ -166,6 +194,194 @@ const CATALOG: Record<string, ActionDescriptor> = {
     description:
       "List the most recently modified Drive files as minimised metadata snippets.",
     requiresFreshApproval: false,
+  },
+  "google.drive.file.read": {
+    actionClass: "google.drive.file.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Read metadata for a single Drive file (name, mime type, size, parents, web link). " +
+      "Never fetches content bytes.",
+    requiresFreshApproval: false,
+  },
+  "google.drive.file.preview": {
+    actionClass: "google.drive.file.preview",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Fetch a size-capped plain-text preview for a Drive file (text / markdown / source / " +
+      "Google Doc export). Binary mime types and oversized files are refused at the route.",
+    requiresFreshApproval: false,
+  },
+  "google.drive.file.content.stream": {
+    actionClass: "google.drive.file.content.stream",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Stream a Drive file's bytes for inline preview (images, PDF, or downloadable types). " +
+      "Server-trusted MIME and filename; hard 25 MB cap; Content-Type defanged to a known-safe " +
+      "set (ADR-0012). Bytes are never written to the audit log; only filename / mime / size.",
+    requiresFreshApproval: false,
+  },
+  "google.gmail.draft.suggest": {
+    actionClass: "google.gmail.draft.suggest",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Generate a plain-text reply draft for a Gmail message via the LlmProvider seam " +
+      "(ADR-0011). Reads source message via gmail.modify; never writes to Gmail. " +
+      "Body content is never written to the audit log; only character lengths.",
+    requiresFreshApproval: false,
+  },
+  // Google mutation surfaces (ADR-0009 §2). Every entry mirrors the
+  // action-class table verbatim: risk class, reversibility,
+  // requiresFreshApproval, and the one-line description come from
+  // the ADR. New entries here require an ADR update first.
+  "google.gmail.draft.create": {
+    actionClass: "google.gmail.draft.create",
+    riskClass: "medium",
+    reversibility: "reversible",
+    description:
+      "Create a draft in the connected mailbox; never auto-sent.",
+    requiresFreshApproval: false,
+  },
+  "google.gmail.message.modify-labels": {
+    actionClass: "google.gmail.message.modify-labels",
+    riskClass: "medium",
+    reversibility: "reversible",
+    description: "Add or remove labels on an existing message.",
+    requiresFreshApproval: false,
+  },
+  "google.gmail.message.trash": {
+    actionClass: "google.gmail.message.trash",
+    riskClass: "medium",
+    reversibility: "reversible",
+    description:
+      "Move a message to Gmail trash; recoverable within Gmail's retention window.",
+    requiresFreshApproval: false,
+  },
+  "google.gmail.message.delete": {
+    actionClass: "google.gmail.message.delete",
+    riskClass: "high",
+    reversibility: "irreversible",
+    description: "Permanent delete, bypassing trash.",
+    requiresFreshApproval: true,
+  },
+  "google.calendar.event.create": {
+    actionClass: "google.calendar.event.create",
+    riskClass: "medium",
+    reversibility: "reversible",
+    description:
+      "Create a new event on a calendar owned by the connected account.",
+    requiresFreshApproval: false,
+  },
+  // ADR-0009 §2: self-only modification — medium, no fresh approval.
+  // The service layer inspects attendees at prepare-time and re-
+  // authorizes under the `.shared` action class below when any
+  // non-Wasif attendee is present. The catalogue cannot encode the
+  // tier-split naturally; the runtime classification does it.
+  "google.calendar.event.modify": {
+    actionClass: "google.calendar.event.modify",
+    riskClass: "medium",
+    reversibility: "reversible",
+    description:
+      "Modify time, location, description, or self-only attendee on an event.",
+    requiresFreshApproval: false,
+  },
+  "google.calendar.event.modify.shared": {
+    actionClass: "google.calendar.event.modify.shared",
+    riskClass: "high",
+    reversibility: "partially-reversible",
+    description:
+      "Modify an event with attendees other than Wasif. External invitees see the edit.",
+    requiresFreshApproval: true,
+  },
+  "google.calendar.event.delete": {
+    actionClass: "google.calendar.event.delete",
+    riskClass: "high",
+    reversibility: "irreversible",
+    description:
+      "Permanent delete; cancellation notices may go out.",
+    requiresFreshApproval: true,
+  },
+  "google.drive.file.create": {
+    actionClass: "google.drive.file.create",
+    riskClass: "medium",
+    reversibility: "reversible",
+    description:
+      "Create a new Drive file owned by the connected account.",
+    requiresFreshApproval: false,
+  },
+  "google.drive.file.update-content": {
+    actionClass: "google.drive.file.update-content",
+    riskClass: "medium",
+    reversibility: "reversible",
+    description:
+      "Replace or append file content; prior revision recoverable.",
+    requiresFreshApproval: false,
+  },
+  "google.drive.file.rename": {
+    actionClass: "google.drive.file.rename",
+    riskClass: "medium",
+    reversibility: "reversible",
+    description: "Change a file's name.",
+    requiresFreshApproval: false,
+  },
+  "google.drive.file.move": {
+    actionClass: "google.drive.file.move",
+    riskClass: "medium",
+    reversibility: "reversible",
+    description: "Move a file between folders.",
+    requiresFreshApproval: false,
+  },
+  "google.drive.file.delete": {
+    actionClass: "google.drive.file.delete",
+    riskClass: "high",
+    reversibility: "irreversible",
+    description:
+      "Trash a Drive file. Drive trash is not a durable recovery surface for files.",
+    requiresFreshApproval: true,
+  },
+  // ADR-0009 §2 / §4: single entry covering ACL add/remove, role
+  // changes, and link-share state transitions. Always high + fresh —
+  // the only action class in ADR-0009 that touches data-sharing
+  // externally.
+  "google.drive.permission.modify": {
+    actionClass: "google.drive.permission.modify",
+    riskClass: "high",
+    reversibility: "irreversible",
+    description:
+      "Any ACL edit, role change, or share-link creation. Lone class that touches data-sharing externally.",
+    requiresFreshApproval: true,
+  },
+  "google.docs.document.modify": {
+    actionClass: "google.docs.document.modify",
+    riskClass: "medium",
+    reversibility: "reversible",
+    description:
+      "Edit a Doc; revision history allows rollback.",
+    requiresFreshApproval: false,
+  },
+  "google.contacts.contact.create": {
+    actionClass: "google.contacts.contact.create",
+    riskClass: "low",
+    reversibility: "reversible",
+    description: "Create a new contact.",
+    requiresFreshApproval: false,
+  },
+  "google.contacts.contact.modify": {
+    actionClass: "google.contacts.contact.modify",
+    riskClass: "medium",
+    reversibility: "reversible",
+    description: "Edit an existing contact's fields.",
+    requiresFreshApproval: false,
+  },
+  "google.contacts.contact.delete": {
+    actionClass: "google.contacts.contact.delete",
+    riskClass: "high",
+    reversibility: "irreversible",
+    description: "Permanent delete of a contact record.",
+    requiresFreshApproval: true,
   },
   // Job-boards read-only foundation surfaces (ADR-0005, fixture-first).
   "jobs.providers.status": {
@@ -212,15 +428,64 @@ const CATALOG: Record<string, ActionDescriptor> = {
       "via the read-only Drive metadata scope. No third-party writes.",
     requiresFreshApproval: false,
   },
+  // jobs.application.submit / .apply — low-risk per ADR-0010.
+  //
+  // The substantive safety guarantee for the apply flow is the §12
+  // code-level deferral of the real third-party POST (still in force),
+  // not the approval gate. The approval gate's role here was friction-
+  // for-friction's-sake; ADR-0010 removes it. When a future ADR
+  // authorizes a real POST against a specific provider+account
+  // pairing, the new per-provider action class MUST be registered as
+  // high-risk + fresh-approval (that ADR will say so explicitly).
   "jobs.application.submit": {
     actionClass: "jobs.application.submit",
-    riskClass: "high",
+    riskClass: "low",
     reversibility: "irreversible",
     description:
-      "Submit a prepared application to a third-party job board. Per root " +
-      "CLAUDE.md §12 this remains blocked: the backend issues an approval " +
-      "and, on grant, records a 'submission-deferred' stub instead of sending.",
-    requiresFreshApproval: true,
+      "Stage a prepared application against a third-party job board. " +
+      "Records a 'submission-deferred' row instead of issuing a real " +
+      "POST (root CLAUDE.md §12 still blocks wire traffic). Low-risk " +
+      "per ADR-0010 — no fresh approval is required for the staging step.",
+    requiresFreshApproval: false,
+  },
+  "jobs.discovery.refresh": {
+    actionClass: "jobs.discovery.refresh",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Re-pull listings from every registered job-board provider, " +
+      "normalize, deduplicate cross-board duplicates, and persist canonical " +
+      "rows. Read-only against providers (ADR-0005); write-only into the " +
+      "local SQLite store.",
+    requiresFreshApproval: false,
+  },
+  "jobs.available.read": {
+    actionClass: "jobs.available.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Return canonical job rows that have not yet been applied to. " +
+      "Filters out any canonical job with a non-terminal application record.",
+    requiresFreshApproval: false,
+  },
+  "jobs.application.apply": {
+    actionClass: "jobs.application.apply",
+    riskClass: "low",
+    reversibility: "irreversible",
+    description:
+      "One-click apply against a canonical job. Atomically claims the " +
+      "DB-unique application row, drives prepare + staged submit, and " +
+      "persists the durable outcome. Submission stays §12-deferred at " +
+      "code level until a future per-provider ADR authorizes a real " +
+      "POST. Low-risk per ADR-0010 — no fresh approval needed.",
+    requiresFreshApproval: false,
+  },
+  "jobs.application.records.read": {
+    actionClass: "jobs.application.records.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description: "Read durable application-attempt records.",
+    requiresFreshApproval: false,
   },
   // Banking read-only foundation surfaces (ADR-0008, CIBC via Plaid).
   // NOTE: No money-movement action classes are registered here.

@@ -32,7 +32,15 @@ export interface AppConfig {
   port: number;
   corsOrigins: string[];
   database: {
+    /** Postgres-style URL; currently unused. Reserved for the eventual Postgres migration. */
     url: string | null;
+    /**
+     * Path to the SQLite file the backend uses as its durable store.
+     * `":memory:"` is used by tests for an ephemeral in-process DB.
+     * The default lives in `data/waz.sqlite` next to google-tokens.json
+     * inside the persisted `waz-backend-data` volume.
+     */
+    sqlitePath: string;
   };
   llm: {
     /** Whether OpenAI credentials are present. Does not imply authorization. */
@@ -166,6 +174,10 @@ export function loadConfig(): AppConfig {
       .filter(Boolean),
     database: {
       url: readOptional("DATABASE_URL"),
+      sqlitePath: resolve(
+        process.cwd(),
+        readString("WAZ_SQLITE_PATH", "data/waz.sqlite"),
+      ),
     },
     llm: {
       openaiConfigured: Boolean(readOptional("OPENAI_API_KEY")),
@@ -274,7 +286,10 @@ export function redactConfig(c: AppConfig): Record<string, unknown> {
     host: c.host,
     port: c.port,
     corsOrigins: c.corsOrigins,
-    database: { url: c.database.url ? "<redacted>" : null },
+    database: {
+      url: c.database.url ? "<redacted>" : null,
+      sqlitePath: c.database.sqlitePath,
+    },
     llm: {
       openaiConfigured: c.llm.openaiConfigured,
       openaiModel: c.llm.openaiModel,

@@ -2,9 +2,13 @@ import type { FastifyInstance } from "fastify";
 import type {
   ApplicationPackageResponse,
   ApplicationPreparationRequest,
+  ApplicationRecordsResponse,
   ApplicationSubmissionRequest,
   ApplicationSubmissionResponse,
   ApplicationsListResponse,
+  ApplyCanonicalRequest,
+  ApplyCanonicalResponse,
+  AvailableJobsResponse,
   CandidatePackageResponse,
   JobDetailResponse,
   JobListingsResponse,
@@ -74,4 +78,35 @@ export async function registerJobsRoutes(app: FastifyInstance): Promise<void> {
     }
     return app.services.jobs.submitApplication(req.params.id, body.approvalId);
   });
+
+  // ---- Canonical (deduplicated) feed --------------------------------
+
+  app.get<{
+    Querystring: { perProvider?: string };
+    Reply: AvailableJobsResponse;
+  }>("/api/jobs/available", async (req) => {
+    const raw = req.query.perProvider;
+    const per = raw === undefined ? 5 : Number(raw);
+    if (raw !== undefined && !Number.isFinite(per)) {
+      throw new ValidationError("perProvider must be a number");
+    }
+    return app.services.jobs.listAvailableJobs(per);
+  });
+
+  app.post<{
+    Params: { id: string };
+    Body: ApplyCanonicalRequest | null;
+    Reply: ApplyCanonicalResponse;
+  }>("/api/jobs/canonical/:id/apply", async (req) => {
+    const body = (req.body ?? {}) as ApplyCanonicalRequest;
+    return app.services.jobs.applyCanonical(
+      decodeURIComponent(req.params.id),
+      body,
+    );
+  });
+
+  app.get<{ Reply: ApplicationRecordsResponse }>(
+    "/api/jobs/application-records",
+    async () => app.services.jobs.listApplicationRecords(),
+  );
 }

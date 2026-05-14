@@ -19,8 +19,21 @@ import { CalendarClient, DriveClient, GmailClient } from "../src/providers/googl
  * response minimisation) with a mocked `fetch`. No live calls.
  */
 
-describe("validateScopeString", () => {
-  it("accepts the foundation-slice scope set", () => {
+describe("validateScopeString (ADR-0009 §1 allowlist)", () => {
+  it("accepts the ADR-0009 §1 six-scope set", () => {
+    const r = validateScopeString(
+      "openid email profile " +
+        "https://www.googleapis.com/auth/gmail.modify " +
+        "https://www.googleapis.com/auth/calendar " +
+        "https://www.googleapis.com/auth/drive " +
+        "https://www.googleapis.com/auth/documents " +
+        "https://www.googleapis.com/auth/contacts",
+    );
+    assert.equal(r.ok, true);
+    assert.equal(r.forbidden.length, 0);
+  });
+
+  it("accepts the legacy ADR-0004 read-only subset (subsumed by ADR-0009)", () => {
     const r = validateScopeString(
       "openid email profile " +
         "https://www.googleapis.com/auth/gmail.readonly " +
@@ -31,20 +44,42 @@ describe("validateScopeString", () => {
     assert.equal(r.forbidden.length, 0);
   });
 
-  it("rejects modify-scope expansion", () => {
+  it("accepts gmail.modify (ADR-0009 §1 widens beyond ADR-0004's readonly slice)", () => {
     const r = validateScopeString(
       "openid https://www.googleapis.com/auth/gmail.modify",
     );
-    assert.equal(r.ok, false);
-    assert.ok(r.forbidden.some((s) => s.includes("gmail.modify")));
+    assert.equal(r.ok, true, `expected accept, got forbidden: ${r.forbidden.join(", ")}`);
   });
 
-  it("rejects broad drive scope while accepting drive.metadata.readonly", () => {
+  it("accepts the broad drive scope (ADR-0009 §1 authorizes auth/drive)", () => {
     const r = validateScopeString(
       "openid https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/drive.metadata.readonly",
     );
+    assert.equal(r.ok, true, `expected accept, got forbidden: ${r.forbidden.join(", ")}`);
+  });
+
+  it("still rejects admin-directory scopes (never authorized)", () => {
+    const r = validateScopeString(
+      "openid https://www.googleapis.com/auth/admin.directory.user",
+    );
     assert.equal(r.ok, false);
-    assert.ok(r.forbidden.some((s) => s.endsWith("auth/drive")));
+    assert.ok(r.forbidden.some((s) => s.includes("admin.directory")));
+  });
+
+  it("still rejects gmail.metadata (push / Pub-Sub watch is never authorized)", () => {
+    const r = validateScopeString(
+      "openid https://www.googleapis.com/auth/gmail.metadata",
+    );
+    assert.equal(r.ok, false);
+    assert.ok(r.forbidden.some((s) => s.includes("gmail.metadata")));
+  });
+
+  it("still rejects gmail.settings.* (account-config changes are §12-blocked)", () => {
+    const r = validateScopeString(
+      "openid https://www.googleapis.com/auth/gmail.settings.basic",
+    );
+    assert.equal(r.ok, false);
+    assert.ok(r.forbidden.some((s) => s.includes("gmail.settings")));
   });
 });
 
@@ -104,7 +139,8 @@ describe("GoogleOAuthClient (mocked fetch)", () => {
     const a = client.createAuthorizationUrl();
     assert.ok(a.url.includes("client_id=cid"));
     assert.ok(a.url.includes("redirect_uri=https%3A%2F%2Fexample.test%2Fcb"));
-    assert.ok(a.url.includes("scope=") && a.url.includes("gmail.readonly"));
+    // ADR-0009 §1: consent URL requests gmail.modify, not gmail.readonly.
+    assert.ok(a.url.includes("scope=") && a.url.includes("gmail.modify"));
     assert.ok(a.url.includes("access_type=offline"));
     assert.ok(a.url.includes(`state=${encodeURIComponent(a.state)}`));
     assert.equal(client.consumeState(a.state), true);
@@ -142,7 +178,10 @@ describe("GoogleOAuthClient (mocked fetch)", () => {
     assert.equal(persisted?.refreshToken, "rt");
   });
 
-  it("refuses to persist tokens when scope was widened", async () => {
+  it("refuses to persist tokens when scope was widened beyond the ADR-0009 §1 allowlist", async () => {
+    // ADR-0009 §1 lifts gmail.modify, auth/drive, auth/calendar, etc.
+    // The widening test now uses a still-forbidden scope: admin.directory
+    // (workspace admin surfaces are never authorized).
     const store = new InMemoryTokenStore();
     const f = mockFetch(() =>
       new Response(
@@ -150,7 +189,9 @@ describe("GoogleOAuthClient (mocked fetch)", () => {
           access_token: "at",
           refresh_token: "rt",
           expires_in: 3600,
-          scope: "https://www.googleapis.com/auth/gmail.modify",
+          scope:
+            "openid https://www.googleapis.com/auth/gmail.modify " +
+            "https://www.googleapis.com/auth/admin.directory.user",
           token_type: "Bearer",
         }),
         { status: 200 },
@@ -282,6 +323,43 @@ describe("GmailClient (mocked fetch)", () => {
     assert.equal(items.length, 1);
     assert.equal(partialFailures, 1);
     assert.equal(items[0]?.fromAddress, "bob@example.test");
+  });
+
+  it("decodes attachment bytes from base64url via users.messages.attachments.get", async () => {
+    const payload = Buffer.from("PDF-stub", "utf8");
+    const base64url = payload
+      .toString("base64")
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=+$/g, "");
+    let calledWith: string | null = null;
+    const f = (((url: string | URL | Request) => {
+      const s = String(url);
+      calledWith = s;
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({ size: payload.byteLength, data: base64url }),
+          { status: 200 },
+        ),
+      );
+    }) as unknown) as typeof fetch;
+    const client = new GmailClient({ fetchImpl: f });
+    const out = await client.getAttachment("at", "MSG-id", "ATT-id");
+    assert.ok(out);
+    assert.equal(out!.size, payload.byteLength);
+    assert.equal(out!.bytes.toString("utf8"), "PDF-stub");
+    assert.match(
+      calledWith ?? "",
+      /\/users\/me\/messages\/MSG-id\/attachments\/ATT-id/,
+    );
+  });
+
+  it("returns null on 404 for unknown attachment id", async () => {
+    const f = (((_url: string | URL | Request) =>
+      Promise.resolve(new Response("not found", { status: 404 }))) as unknown) as typeof fetch;
+    const client = new GmailClient({ fetchImpl: f });
+    const out = await client.getAttachment("at", "m1", "missing");
+    assert.equal(out, null);
   });
 });
 

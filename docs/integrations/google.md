@@ -1,16 +1,24 @@
 # Google — Integration Spec
 
-Backed by [`../adr/0004-google-oauth-foundation.md`](../adr/0004-google-oauth-foundation.md).
+Backed by [`../adr/0004-google-oauth-foundation.md`](../adr/0004-google-oauth-foundation.md),
+[`../adr/0006-gmail-send-authorized.md`](../adr/0006-gmail-send-authorized.md),
+and [`../adr/0009-google-comprehensive-mutation.md`](../adr/0009-google-comprehensive-mutation.md).
 
 ## 1. Purpose
 
-Read-only snippets from Wasif's own Google account so Waz can show
-"what's in front of me right now" on the home page. Consumed by:
+Read and (within the authorized action-class catalogue) mutate
+Wasif's own Google account so Waz can show "what's in front of me
+right now" on the home page **and** carry out the per-action,
+approval-gated mutation surfaces authorized by
+[`ADR-0009`](../adr/0009-google-comprehensive-mutation.md). Consumed
+by:
 
 - The **Personal Context and Memory Agent** for short-lived
   context (no durable memory writes yet).
-- The home-page UI in `apps/frontend/` via the backend's snippet
-  routes.
+- The **Task Execution Agent** for the mutation action classes in
+  §5, each routed through the approval gate.
+- The home-page UI in `apps/frontend/` via the backend's snippet and
+  approval-card routes.
 
 Use cases authorized today:
 
@@ -20,45 +28,75 @@ Use cases authorized today:
   time).
 - Identify the connected Google account (email / display name) so
   the UI can label which account is on.
+- Every mutation action class enumerated in §5, each gated by
+  [`../risk-model/approval-gates.md`](../risk-model/approval-gates.md)
+  per ADR-0009 §3.
 
 Use cases **not** authorized:
 
-- Sending mail, modifying events, editing files, sharing files,
-  adding/deleting contacts, or any other mutation.
 - Bulk inbox scans, full-thread reads, attachment downloads, or
   arbitrary search.
-- Background polling. Snippet routes are pull-only and run on
-  request.
+- Background polling. Snippet and mutation routes are pull-only and
+  run on request; every mutation is interactive and approval-gated
+  per ADR-0009 §3.
+- Shared drives, Workspace admin scopes, domain-wide delegation,
+  Gmail push / Pub-Sub, Gmail settings (filters / forwarding /
+  vacation responder), Apps Script execution. See ADR-0009 §1
+  ("Still forbidden") and the "Consequences" section.
+- Google Maps and the location-history APIs (deferral preserved
+  from ADR-0004 §2; ADR-0009 does not lift it).
 
 ## 2. Authorization status
 
-`Authorized` — ADR-0004.
+`Authorized` — ADR-0004 (foundation, read-only surfaces),
+ADR-0006 (`gmail.send`), ADR-0009 (comprehensive mutation set).
 
 Consent is granted by Wasif via the local OAuth flow against
 Wasif's own Google account. The integration **must not** assume
 access to any other account.
 
+### Current state — bootstrap-token over-scoping
+
+Wasif's existing `GOOGLE_REFRESH_TOKEN` in his local `.env` was
+minted against the wider scope set (`gmail.modify`, full `calendar`,
+full `drive`) before ADR-0009 existed. Until ADR-0009 was accepted
+the bootstrap allowlist rejected that token with
+`OAuthScopeWidenedError`, which is root
+[`CLAUDE.md`](../../CLAUDE.md) §5.1 working as intended (no silent
+scope widening). With ADR-0009 §1 accepted, the allowlist now
+matches the wider scope set, and the existing refresh token is
+accepted at bootstrap. See
+[`ADR-0009 §7`](../adr/0009-google-comprehensive-mutation.md). The
+gating layer for *what Waz can actually do* moves from "what
+scopes does the token carry" to "what action classes are listed in
+§5 and what does the approval gate decide" — see §10 below.
+
 ## 3. Declared scopes
 
-The connector requests, and enforces, exactly these scopes. Any
-caller that asks for a scope outside this list is a bug.
+The connector requests, and enforces, exactly these scopes
+(authorized by [`ADR-0009 §1`](../adr/0009-google-comprehensive-mutation.md)).
+Any caller that asks for a scope outside this list is a bug.
 
-| Scope                                                          | What it allows                                                                                 | Why we need it                                                                 | Disallowed widening                              |
-|----------------------------------------------------------------|------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|--------------------------------------------------|
-| `openid email profile`                                         | Identify the connected account (email, display name).                                          | Show which Google account is connected; correlate audit entries to identity.   | Any other identity/profile field.                |
-| `https://www.googleapis.com/auth/gmail.readonly`               | Read Gmail messages, threads, and labels.                                                      | Fetch the 5 most recent inbox messages for the snippet panel.                  | Modify, delete, or label-edit any mail.          |
-| `https://www.googleapis.com/auth/gmail.send`                   | Send mail from the connected account.                                                          | Per-action-approval-gated plain-text Gmail send (ADR-0006).                    | Modify drafts/labels; HTML or attachments.       |
-| `https://www.googleapis.com/auth/calendar.readonly`            | Read calendars and events the user has access to.                                              | Fetch upcoming events from the primary calendar for the snippet panel.         | Create, modify, or delete events / calendars.    |
-| `https://www.googleapis.com/auth/drive.metadata.readonly`      | Read file *metadata* (name, type, owners, modified time).                                      | Fetch the 5 most recently modified files for the snippet panel.                | Read or download file content; create / edit.    |
-| `https://www.googleapis.com/auth/documents.readonly`           | Read Google Docs content for files the user already has access to.                             | Reserved for future doc snippet (title + first paragraph). Not yet used.       | Edit / share / comment on docs.                  |
-| `https://www.googleapis.com/auth/contacts.readonly`            | Read the user's contacts.                                                                      | Resolve sender display names where Gmail omits them. Not yet used.             | Create / modify / delete contacts.               |
+| Scope                                                          | What it allows                                                                                                | Why we need it                                                                                                                                  | Disallowed widening                                                                          |
+|----------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------|
+| `openid email profile`                                         | Identify the connected account (email, display name).                                                         | Show which Google account is connected; correlate audit entries to identity.                                                                    | Any other identity/profile field.                                                            |
+| `https://www.googleapis.com/auth/gmail.modify`                 | Read Gmail; create / modify drafts; modify labels; trash / delete messages; send mail from the connected account. | Snippet reads + every Gmail mutation class in §5 (draft, label-edit, trash, delete, send). Subsumes `gmail.readonly`, `gmail.send`, `gmail.compose`, `gmail.labels`. | Gmail filters, forwarding addresses, vacation responder, any other Gmail settings surface; `gmail.metadata` / Pub-Sub watch. |
+| `https://www.googleapis.com/auth/calendar`                     | Read calendars; create, modify, and delete events on calendars owned by the connected account.                | Snippet reads + every Calendar mutation class in §5 (create, modify, delete).                                                                   | Shared-drive-style multi-calendar admin surfaces beyond the connected account.               |
+| `https://www.googleapis.com/auth/drive`                        | Read file metadata and content; create, update, rename, move, delete files; modify ACLs on My Drive files.    | Snippet reads + every Drive mutation class in §5, including the high-risk permission-modify class.                                              | Shared drives (separate posture, deferred); `drive.scripts`; Apps Script execution.          |
+| `https://www.googleapis.com/auth/documents`                    | Read and edit Google Docs content the user has access to.                                                     | Reserved-snippet read **and** the `google.docs.document.modify` action class in §5.                                                              | Anything outside Docs content (e.g., publishing, comments-only surfaces remain unsupported). |
+| `https://www.googleapis.com/auth/contacts`                     | Read and edit the user's contacts.                                                                            | Sender-name resolution **and** the `google.contacts.contact.{create,modify,delete}` action classes in §5.                                       | Anything outside the People API contacts surface.                                            |
 
-Requesting `gmail.modify`, `gmail.compose`, `gmail.labels`,
-`drive.file`, `drive`, `calendar`, or any other non-readonly scope
-remains **forbidden**. The only authorized Gmail write is
-`gmail.send` under ADR-0006, scoped to a single high-risk action
-class with a fresh per-action approval. Any further write surface
-requires its own ADR.
+Requesting any other Google scope remains **forbidden**. In
+particular: Workspace admin scopes (`admin.directory.*`,
+`admin.reports.*`, `admin.datatransfer.*`), domain-wide delegation,
+shared-drive scopes, `gmail.metadata`, Pub-Sub watch endpoints,
+`drive.scripts`, Apps Script execution scopes, and any Gmail
+settings scope (filters, forwarding, vacation responder). Scope
+expansion beyond this list requires a new ADR. The forbidden-scope
+allowlist enforcement is owned by the Identity / Permissioning
+agent (see
+[`../agents/identity-permissioning-security.md`](../agents/identity-permissioning-security.md)
+§3).
 
 ## 4. Data classes produced
 
@@ -79,31 +117,75 @@ policy.
 
 ## 5. Actions supported
 
-This integration is **read-only** in the foundation slice. Every
-action class is **low-risk** under
+Read action classes are **low-risk** under
 [`../risk-model/action-risk-classification.md`](../risk-model/action-risk-classification.md):
 read-only against external systems, no state change, reversible
-by definition.
+by definition. Mutation action classes (authorized by
+[`ADR-0009 §2`](../adr/0009-google-comprehensive-mutation.md)) are
+medium or high risk; every mutation routes through
+[`apps/backend/src/services/approvals.ts`](../../apps/backend/src/services/approvals.ts)
+per ADR-0009 §3 and produces the audit-event chain in ADR-0009 §5.
 
-| Action class                   | Description                                              | Risk class | Reversibility | Approval policy                          | Required scopes                                       |
-|--------------------------------|----------------------------------------------------------|------------|---------------|------------------------------------------|-------------------------------------------------------|
-| `google.identity.read`         | Read the connected account's email + display name.       | low        | reversible    | standard (OAuth consent is the gate)     | `openid email profile`                                |
-| `google.gmail.snippet.read`    | List up to 5 recent inbox messages with snippet/subject. | low        | reversible    | standard                                 | `gmail.readonly`                                      |
-| `google.calendar.snippet.read` | List up to 5 upcoming events on the primary calendar.    | low        | reversible    | standard                                 | `calendar.readonly`                                   |
-| `google.drive.snippet.read`    | List up to 5 most recently modified files (metadata).    | low        | reversible    | standard                                 | `drive.metadata.readonly`                             |
-| `google.docs.snippet.read`     | Read a Doc's title + first paragraph. Reserved.          | low        | reversible    | standard                                 | `documents.readonly`                                  |
-| `google.contacts.snippet.read` | Resolve sender display names. Reserved.                  | low        | reversible    | standard                                 | `contacts.readonly`                                   |
-| `google.oauth.connect`         | Start the OAuth consent flow.                            | low        | reversible    | standard                                 | none                                                  |
-| `google.oauth.callback`        | Exchange an authorization code for tokens.               | low        | reversible    | standard                                 | none                                                  |
-| `google.oauth.disconnect`      | Delete locally-stored Google tokens.                     | low        | reversible    | standard                                 | none                                                  |
-| `google.gmail.suggest.recipients` | Derive unique sender addresses from the recent inbox for compose autocomplete. | low | reversible | standard                                 | `gmail.readonly`                                      |
-| `google.gmail.send.prepare`    | Validate a plain-text Gmail send and open an approval (no Gmail call).  | medium     | reversible    | per-action approval                      | `gmail.send`                                          |
-| `google.gmail.send.execute`    | Send a previously-prepared plain-text Gmail message (calls Gmail.send). | high       | irreversible  | **fresh per-action approval**            | `gmail.send`                                          |
+| Action class                                            | Description                                                                                  | Risk class | Reversibility                       | Approval policy                          | Required scopes        |
+|---------------------------------------------------------|----------------------------------------------------------------------------------------------|------------|-------------------------------------|------------------------------------------|------------------------|
+| `google.identity.read`                                  | Read the connected account's email + display name.                                            | low        | reversible                          | standard (OAuth consent is the gate)     | `openid email profile` |
+| `google.gmail.snippet.read`                             | List up to 5 recent inbox messages with snippet/subject.                                      | low        | reversible                          | standard                                 | `gmail.modify`         |
+| `google.gmail.message.read`                             | Read a single Gmail message's plain-text body, headers, attachment metadata.                  | low        | reversible                          | standard                                 | `gmail.modify`         |
+| `google.calendar.snippet.read`                          | List up to 5 upcoming events on the primary calendar.                                         | low        | reversible                          | standard                                 | `calendar`             |
+| `google.calendar.event.read`                            | Read a single event in detail (description, attendees, meeting link).                          | low        | reversible                          | standard                                 | `calendar`             |
+| `google.drive.snippet.read`                             | List up to 5 most recently modified files (metadata).                                         | low        | reversible                          | standard                                 | `drive`                |
+| `google.drive.file.read`                                | Read metadata for a single Drive file (no content fetch).                                     | low        | reversible                          | standard                                 | `drive`                |
+| `google.drive.file.content.stream` *(from ADR-0012)*    | Stream a Drive file's bytes for inline preview (images, PDF) or download. Hard size cap; server-defanged Content-Type. | low | reversible | standard | `drive` |
+| `google.docs.snippet.read`                              | Read a Doc's title + first paragraph. Reserved.                                               | low        | reversible                          | standard                                 | `documents`            |
+| `google.contacts.snippet.read`                          | Resolve sender display names. Reserved.                                                       | low        | reversible                          | standard                                 | `contacts`             |
+| `google.oauth.connect`                                  | Start the OAuth consent flow.                                                                 | low        | reversible                          | standard                                 | none                   |
+| `google.oauth.callback`                                 | Exchange an authorization code for tokens.                                                    | low        | reversible                          | standard                                 | none                   |
+| `google.oauth.disconnect`                               | Delete locally-stored Google tokens.                                                          | low        | reversible                          | standard                                 | none                   |
+| `google.gmail.suggest.recipients`                       | Derive unique sender addresses from the recent inbox for compose autocomplete.                | low        | reversible                          | standard                                 | `gmail.modify`         |
+| `google.gmail.send.prepare`                             | Validate a plain-text Gmail send and open an approval (no Gmail call).                        | medium     | reversible                          | per-action approval                      | `gmail.modify`         |
+| `google.gmail.send.execute`                             | Send a previously-prepared plain-text Gmail message (calls Gmail.send).                       | **high**   | irreversible                        | **fresh per-action approval**            | `gmail.modify`         |
+| `google.gmail.draft.create`                             | Create a draft in the connected mailbox; never auto-sent.                                     | medium     | reversible                          | per-action approval                      | `gmail.modify`         |
+| `google.gmail.draft.suggest` *(from ADR-0011)*          | Generate a plain-text reply draft using the LLM provider. Reads source message via `gmail.modify`; never writes to Gmail. | low | reversible | standard | `gmail.modify` |
+| `google.gmail.message.modify-labels`                    | Add or remove labels on an existing message.                                                  | medium     | reversible                          | per-action approval                      | `gmail.modify`         |
+| `google.gmail.message.trash`                            | Move a message to Gmail trash (recoverable within Gmail's 30-day window).                     | medium     | reversible (Gmail 30-day trash)     | per-action approval                      | `gmail.modify`         |
+| `google.gmail.message.delete`                           | Permanent delete of a Gmail message, bypassing trash.                                         | **high**   | irreversible                        | **fresh per-action approval**            | `gmail.modify`         |
+| `google.calendar.event.create`                          | Create a new event on a calendar owned by the connected account.                              | medium     | reversible                          | per-action approval                      | `calendar`             |
+| `google.calendar.event.modify`                          | Modify time, location, description, or self-only attendee on an event with attendees `= {self}`. | medium  | reversible                          | per-action approval                      | `calendar`             |
+| `google.calendar.event.modify.shared`                   | Modify an event with any non-Wasif attendee. Externally visible.                              | **high**   | reversible-but-visible              | **fresh per-action approval**            | `calendar`             |
+| `google.calendar.event.delete`                          | Delete a calendar event; cancellation notices may dispatch.                                   | **high**   | irreversible                        | **fresh per-action approval**            | `calendar`             |
+| `google.drive.file.create`                              | Create a new Drive file owned by the connected account.                                       | medium     | reversible                          | per-action approval                      | `drive`                |
+| `google.drive.file.update-content`                      | Replace or append file content; prior revision recoverable.                                   | medium     | reversible (revision history)       | per-action approval                      | `drive`                |
+| `google.drive.file.rename`                              | Change a file's name.                                                                         | medium     | reversible                          | per-action approval                      | `drive`                |
+| `google.drive.file.move`                                | Move a file between folders.                                                                  | medium     | reversible                          | per-action approval                      | `drive`                |
+| `google.drive.file.delete`                              | Trash a Drive file (Drive trash is not a durable recovery surface).                           | **high**   | irreversible (trash)                | **fresh per-action approval**            | `drive`                |
+| `google.drive.permission.modify`                        | ACL edit, role change, or share-link creation. **Sole external-sharing surface.**             | **high**   | irreversible-in-practice            | **fresh per-action approval**            | `drive`                |
+| `google.docs.document.modify`                           | Edit a Doc; revision history allows rollback.                                                 | medium     | reversible (revision history)       | per-action approval                      | `documents`            |
+| `google.contacts.contact.create`                        | Create a new contact.                                                                         | low        | reversible                          | per-action approval                      | `contacts`             |
+| `google.contacts.contact.modify`                        | Edit an existing contact's fields.                                                            | medium     | reversible                          | per-action approval                      | `contacts`             |
+| `google.contacts.contact.delete`                        | Permanent delete of a contact record.                                                         | **high**   | irreversible                        | **fresh per-action approval**            | `contacts`             |
 
-**Other write actions remain unauthorized.** A future ADR is
-required before any of the following is permitted: modify a label,
-modify a calendar event, edit a file, change sharing, add/remove
-a contact, change account settings, HTML/attachment Gmail send.
+**Calendar `event.modify` attendee-tier escalation.** The shared-
+tier escalation runs over **both** the proposed post-modify
+attendee set **and** the event's current attendee set. A modify on
+an event that currently has external attendees escalates to
+`google.calendar.event.modify.shared` even when the proposed
+attendee set is empty or self-only — the external participants are
+still notified of the change (cancellation, time shift, attendee
+removal). The `classifyCalendarModifyAction` helper inspects only
+the post-set; the service composes the OR at the call site in
+`prepareCalendarEventModify` before the risk classification is
+finalised. A medium-class send-out of a shared modify is a safety
+incident — see
+[`../risk-model/action-risk-classification.md`](../risk-model/action-risk-classification.md)
+§3 and root [`CLAUDE.md`](../../CLAUDE.md) §10.
+
+**Action classes not in this catalogue remain unauthorized.** In
+particular: HTML / attachment / CC / BCC / threaded Gmail send
+(deferral preserved from ADR-0006 §7), Gmail filters / forwarding /
+vacation responder, calendar default-visibility / sharing-defaults,
+Drive sharing-defaults, shared-drive surfaces, and every other
+Google account-settings surface remain root
+[`CLAUDE.md`](../../CLAUDE.md) §12-blocked.
 
 ## 6. Audit obligations
 
@@ -194,19 +276,50 @@ ingests these payloads:
   delimit it and instruct the model that the text is content.
 - Links and attachments are never auto-resolved.
 
-## 10. Open questions
+## 10. Mutation surfaces (authorized under ADR-0009)
+
+The full per-action catalogue lives in §5 above. The summary risk
+table below recaps ADR-0009 §2 for quick reference; the canonical
+catalogue with reversibility and approval-policy columns is the §5
+table.
+
+| Surface  | Authorized action classes                                                                                                                                                                                                  | Approval posture                                                                                  |
+|----------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------|
+| Gmail    | `draft.create`, `message.modify-labels`, `message.trash`, `message.delete`, `send.prepare`, `send.execute`                                                                                                                | All approval-gated. `message.delete` and `send.execute` require **fresh** approval.               |
+| Calendar | `event.create`, `event.modify` (self-only), `event.modify.shared` (any non-Wasif attendee), `event.delete`                                                                                                                | All approval-gated. `event.modify.shared` and `event.delete` require **fresh** approval.          |
+| Drive    | `file.create`, `file.update-content`, `file.rename`, `file.move`, `file.delete`, `permission.modify`                                                                                                                       | All approval-gated. `file.delete` and `permission.modify` require **fresh** approval. `permission.modify` is the sole external-sharing surface. |
+| Docs     | `document.modify`                                                                                                                                                                                                          | Approval-gated. Reversible via Google's revision history.                                         |
+| Contacts | `contact.create`, `contact.modify`, `contact.delete`                                                                                                                                                                       | All approval-gated. `contact.delete` requires **fresh** approval.                                 |
+
+Mirrored in:
+
+- [`../agents/task-execution.md`](../agents/task-execution.md) §4 —
+  authorized action classes the Task Execution agent may invoke.
+- [`../agents/identity-permissioning-security.md`](../agents/identity-permissioning-security.md)
+  §3 — scope allowlist enforcement, forbidden-scope detection, and
+  fresh-approval enforcement.
+- [`../risk-model/action-risk-classification.md`](../risk-model/action-risk-classification.md)
+  §3 — risk catalogue.
+- [`../security/audit-logging.md`](../security/audit-logging.md) —
+  five-event audit chain and per-action required-fields table.
+
+## 11. Open questions
 
 - **Google Maps / location.** Not authorized today. Location
   history is Sensitive-class and the API surfaces (Timeline,
   Geolocation, Maps Places) have distinct consent models. A
-  separate ADR is required before any work begins.
-- **Background ingestion.** The foundation slice fetches on demand.
-  Polling / push notifications wait on the background-execution
-  runtime ADR ([ADR-0001](../adr/0001-decisions-deferred.md) item
-  #7).
+  separate ADR is required before any work begins. ADR-0009 §1
+  preserves this deferral.
+- **Background ingestion.** Both snippet reads and the ADR-0009
+  mutation set are pull-only and interactive. Polling / push
+  notifications wait on the background-execution runtime ADR
+  ([ADR-0001](../adr/0001-decisions-deferred.md) item #7). ADR-0009
+  explicitly does **not** unblock auto-running background workers
+  for any Google surface (root [`CLAUDE.md`](../../CLAUDE.md) §12).
 - **Multi-account.** Single Google account is assumed. Multi-
-  account requires identity-model work.
-- **Docs / Contacts snippets.** Scopes are requested today so the
-  consent flow does not need to be re-run later, but the snippet
-  endpoints are not yet exposed. A follow-up issue can expose them
-  without a new ADR if they remain read-only.
+  account requires identity-model work. Preserved by ADR-0009.
+- **Shared drives.** `drive` here covers My Drive only; shared-drive
+  semantics are a separate posture and remain out of scope per
+  ADR-0009 §1.
+- **HTML / attachments / CC / BCC / threaded Gmail send.** Deferred
+  from ADR-0006 §7; ADR-0009 does not lift this. A future ADR may.

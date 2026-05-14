@@ -1,15 +1,74 @@
 import type { FastifyInstance } from "fastify";
 import type {
+  CalendarEventCreateExecuteResponse,
+  CalendarEventCreatePrepareResponse,
+  CalendarEventCreateRequest,
+  CalendarEventDeleteExecuteResponse,
+  CalendarEventDeletePrepareResponse,
+  CalendarEventDeleteRequest,
+  CalendarEventDetailResponse,
+  CalendarEventModifyExecuteResponse,
+  CalendarEventModifyPrepareResponse,
+  CalendarEventModifyRequest,
   CalendarSnippetsResponse,
+  ContactCreateExecuteResponse,
+  ContactCreatePrepareResponse,
+  ContactCreateRequest,
+  ContactDeleteExecuteResponse,
+  ContactDeletePrepareResponse,
+  ContactDeleteRequest,
+  ContactModifyExecuteResponse,
+  ContactModifyPrepareResponse,
+  ContactModifyRequest,
+  DocsDocumentModifyExecuteResponse,
+  DocsDocumentModifyPrepareResponse,
+  DocsDocumentModifyRequest,
+  DriveFileCreateExecuteResponse,
+  DriveFileCreatePrepareResponse,
+  DriveFileCreateRequest,
+  DriveFileDeleteExecuteResponse,
+  DriveFileDeletePrepareResponse,
+  DriveFileDeleteRequest,
+  DriveFileMoveExecuteResponse,
+  DriveFileMovePrepareResponse,
+  DriveFileMoveRequest,
+  DriveFileRenameExecuteResponse,
+  DriveFileRenamePrepareResponse,
+  DriveFileRenameRequest,
+  DriveFileDetailResponse,
+  DriveFilePreviewResponse,
+  DriveFileUpdateContentExecuteResponse,
+  DriveFileUpdateContentPrepareResponse,
+  DriveFileUpdateContentRequest,
+  DrivePermissionModifyExecuteResponse,
+  DrivePermissionModifyPrepareResponse,
+  DrivePermissionModifyRequest,
   DriveSnippetsResponse,
+  GmailDraftCreateRequest,
+  GmailDraftExecuteResponse,
+  GmailDraftPrepareResponse,
+  GmailDraftSuggestRequest,
+  GmailDraftSuggestResponse,
+  GmailLabelModifyExecuteResponse,
+  GmailLabelModifyPrepareResponse,
+  GmailLabelModifyRequest,
+  GmailMessageDeleteExecuteResponse,
+  GmailMessageDeletePrepareResponse,
+  GmailMessageDeleteRequest,
+  GmailMessageDetailResponse,
+  GmailMessageTrashExecuteResponse,
+  GmailMessageTrashPrepareResponse,
+  GmailMessageTrashRequest,
   GmailPrepareSendRequest,
   GmailPrepareSendResponse,
   GmailRecipientSuggestionsResponse,
+  GmailReplyContext,
   GmailSendRequest,
   GmailSendResponse,
   GmailSnippetsResponse,
   GoogleAuthUrlResponse,
   GoogleDisconnectResponse,
+  GoogleMutationExecuteRequest,
   GoogleStatusResponse,
 } from "@waz/contracts";
 
@@ -85,6 +144,95 @@ export async function registerGoogleRoutes(app: FastifyInstance): Promise<void> 
     app.services.google.driveRecent(parseLimit(req.query.limit)),
   );
 
+  // ---- Single-item detail reads ---------------------------------------
+
+  app.get<{
+    Params: { id: string };
+    Reply: GmailMessageDetailResponse;
+  }>("/api/google/gmail/message/:id", async (req) =>
+    app.services.google.gmailMessageDetail(req.params.id),
+  );
+
+  /**
+   * Stream a single attachment's bytes.
+   *
+   *   GET /api/google/gmail/message/:id/attachment/:attachmentId
+   *       ?disposition=inline   (default)
+   *       ?disposition=download
+   *
+   * MIME type and filename come from a fresh Gmail metadata read —
+   * never from query / header input — so the route cannot be coerced
+   * into serving arbitrary bytes with attacker-chosen Content-Type.
+   * `X-Content-Type-Options: nosniff` is always set.
+   */
+  app.get<{
+    Params: { id: string; attachmentId: string };
+    Querystring: { disposition?: "inline" | "download" };
+  }>(
+    "/api/google/gmail/message/:id/attachment/:attachmentId",
+    async (req, reply) => {
+      const wantDownload = req.query.disposition === "download";
+      const result = await app.services.google.gmailAttachment(
+        decodeURIComponent(req.params.id),
+        decodeURIComponent(req.params.attachmentId),
+      );
+      if (result.kind === "not-connected") {
+        reply.code(503);
+        return { error: { code: "service_unavailable" as const, message: result.reason, requestId: req.id } };
+      }
+      if (result.kind === "not-found") {
+        reply.code(404);
+        return { error: { code: "not_found" as const, message: result.reason, requestId: req.id } };
+      }
+      const mime = pickServeMime(result.mimeType);
+      const disposition = wantDownload || !isInlineSafeMime(mime)
+        ? "attachment"
+        : "inline";
+      reply
+        .header("Content-Type", mime)
+        .header("Content-Length", String(result.size))
+        .header("Content-Disposition", contentDispositionHeader(disposition, result.filename))
+        .header("X-Content-Type-Options", "nosniff")
+        .header("Cache-Control", "private, max-age=0, must-revalidate")
+        .header("X-Waz-Audit-Id", result.auditId);
+      return reply.send(result.bytes);
+    },
+  );
+
+  app.get<{
+    Params: { id: string };
+    Reply: CalendarEventDetailResponse;
+  }>("/api/google/calendar/event/:id", async (req) =>
+    app.services.google.calendarEventDetail(req.params.id),
+  );
+
+  app.get<{
+    Params: { id: string };
+    Reply: DriveFileDetailResponse;
+  }>("/api/google/drive/file/:id", async (req) =>
+    app.services.google.driveFileDetail(req.params.id),
+  );
+
+  app.get<{
+    Params: { id: string };
+    Reply: DriveFilePreviewResponse;
+  }>("/api/google/drive/file/:id/preview", async (req) =>
+    app.services.google.driveFilePreview(req.params.id),
+  );
+
+  // ---- Gmail draft suggestion (ADR-0011) -----------------------------
+
+  app.post<{
+    Body: GmailDraftSuggestRequest;
+    Reply: GmailDraftSuggestResponse;
+  }>("/api/google/gmail/draft-suggest", async (req) => {
+    const body = jsonObject<GmailDraftSuggestRequest>(req.body);
+    return app.services.gmailDraftSuggest.suggest({
+      messageId: stringField(body, "messageId"),
+      userHint: optionalString(body, "userHint"),
+    });
+  });
+
   // ---- Gmail send (ADR-0006) ------------------------------------------
 
   app.get<{
@@ -100,14 +248,13 @@ export async function registerGoogleRoutes(app: FastifyInstance): Promise<void> 
     Body: GmailPrepareSendRequest;
     Reply: GmailPrepareSendResponse;
   }>("/api/google/gmail/prepare-send", async (req) => {
-    const body = req.body as Partial<GmailPrepareSendRequest> | null;
-    if (!body || typeof body !== "object") {
-      throw new ValidationError("request body must be a JSON object");
-    }
+    const body = jsonObject<GmailPrepareSendRequest>(req.body);
+    const replyTo = parseReplyContext(body.replyTo);
     return app.services.google.gmailSend.prepareSend({
-      to: typeof body.to === "string" ? body.to : "",
-      subject: typeof body.subject === "string" ? body.subject : "",
-      text: typeof body.text === "string" ? body.text : "",
+      to: stringField(body, "to"),
+      subject: stringField(body, "subject"),
+      text: stringField(body, "text"),
+      ...(replyTo ? { replyTo } : {}),
     });
   });
 
@@ -115,18 +262,440 @@ export async function registerGoogleRoutes(app: FastifyInstance): Promise<void> 
     Body: GmailSendRequest;
     Reply: GmailSendResponse;
   }>("/api/google/gmail/send", async (req) => {
-    const body = req.body as Partial<GmailSendRequest> | null;
-    if (!body || typeof body !== "object") {
-      throw new ValidationError("request body must be a JSON object");
-    }
-    if (typeof body.draftId !== "string" || !body.draftId) {
-      throw new ValidationError("draftId is required");
-    }
-    if (typeof body.approvalId !== "string" || !body.approvalId) {
-      throw new ValidationError("approvalId is required");
-    }
-    return app.services.google.gmailSend.send(body.draftId, body.approvalId);
+    const body = jsonObject<GmailSendRequest>(req.body);
+    const draftId = requireString(body.draftId, "draftId");
+    const approvalId = requireString(body.approvalId, "approvalId");
+    return app.services.google.gmailSend.send(draftId, approvalId);
   });
+
+  // ===================================================================
+  // Gmail mutation surfaces (ADR-0009 §2)
+  // ===================================================================
+
+  // -- Gmail draft create --------------------------------------------
+  app.post<{
+    Body: GmailDraftCreateRequest;
+    Reply: GmailDraftPrepareResponse;
+  }>("/api/google/gmail/draft/create/prepare", async (req) => {
+    const body = jsonObject<GmailDraftCreateRequest>(req.body);
+    return app.services.google.mutations.prepareDraftCreate({
+      to: stringField(body, "to"),
+      subject: stringField(body, "subject"),
+      text: stringField(body, "text"),
+    });
+  });
+  app.post<{
+    Body: GoogleMutationExecuteRequest;
+    Reply: GmailDraftExecuteResponse;
+  }>("/api/google/gmail/draft/create", async (req) => {
+    const body = jsonObject<GoogleMutationExecuteRequest>(req.body);
+    return app.services.google.mutations.executeDraftCreate(
+      requireString(body.prepareId, "prepareId"),
+      requireString(body.approvalId, "approvalId"),
+    );
+  });
+
+  // -- Gmail label modify --------------------------------------------
+  app.post<{
+    Body: GmailLabelModifyRequest;
+    Reply: GmailLabelModifyPrepareResponse;
+  }>("/api/google/gmail/message/modify-labels/prepare", async (req) => {
+    const body = jsonObject<GmailLabelModifyRequest>(req.body);
+    return app.services.google.mutations.prepareLabelModify({
+      messageId: stringField(body, "messageId"),
+      addLabelIds: arrayField(body, "addLabelIds"),
+      removeLabelIds: arrayField(body, "removeLabelIds"),
+    });
+  });
+  app.post<{
+    Body: GoogleMutationExecuteRequest;
+    Reply: GmailLabelModifyExecuteResponse;
+  }>("/api/google/gmail/message/modify-labels", async (req) => {
+    const body = jsonObject<GoogleMutationExecuteRequest>(req.body);
+    return app.services.google.mutations.executeLabelModify(
+      requireString(body.prepareId, "prepareId"),
+      requireString(body.approvalId, "approvalId"),
+    );
+  });
+
+  // -- Gmail message trash -------------------------------------------
+  app.post<{
+    Body: GmailMessageTrashRequest;
+    Reply: GmailMessageTrashPrepareResponse;
+  }>("/api/google/gmail/message/trash/prepare", async (req) => {
+    const body = jsonObject<GmailMessageTrashRequest>(req.body);
+    return app.services.google.mutations.prepareMessageTrash({
+      messageId: stringField(body, "messageId"),
+    });
+  });
+  app.post<{
+    Body: GoogleMutationExecuteRequest;
+    Reply: GmailMessageTrashExecuteResponse;
+  }>("/api/google/gmail/message/trash", async (req) => {
+    const body = jsonObject<GoogleMutationExecuteRequest>(req.body);
+    return app.services.google.mutations.executeMessageTrash(
+      requireString(body.prepareId, "prepareId"),
+      requireString(body.approvalId, "approvalId"),
+    );
+  });
+
+  // -- Gmail message delete (permanent) ------------------------------
+  app.post<{
+    Body: GmailMessageDeleteRequest;
+    Reply: GmailMessageDeletePrepareResponse;
+  }>("/api/google/gmail/message/delete/prepare", async (req) => {
+    const body = jsonObject<GmailMessageDeleteRequest>(req.body);
+    return app.services.google.mutations.prepareMessageDelete({
+      messageId: stringField(body, "messageId"),
+    });
+  });
+  app.post<{
+    Body: GoogleMutationExecuteRequest;
+    Reply: GmailMessageDeleteExecuteResponse;
+  }>("/api/google/gmail/message/delete", async (req) => {
+    const body = jsonObject<GoogleMutationExecuteRequest>(req.body);
+    return app.services.google.mutations.executeMessageDelete(
+      requireString(body.prepareId, "prepareId"),
+      requireString(body.approvalId, "approvalId"),
+    );
+  });
+
+  // ===================================================================
+  // Calendar mutation surfaces (ADR-0009 §2)
+  // ===================================================================
+
+  app.post<{
+    Body: CalendarEventCreateRequest;
+    Reply: CalendarEventCreatePrepareResponse;
+  }>("/api/google/calendar/event/create/prepare", async (req) => {
+    const body = jsonObject<CalendarEventCreateRequest>(req.body);
+    return app.services.google.mutations.prepareCalendarEventCreate({
+      summary: stringField(body, "summary"),
+      description: optionalString(body, "description"),
+      location: optionalString(body, "location"),
+      start: requireObject(body.start, "start"),
+      end: requireObject(body.end, "end"),
+      attendees: Array.isArray(body.attendees) ? body.attendees : undefined,
+    });
+  });
+  app.post<{
+    Body: GoogleMutationExecuteRequest;
+    Reply: CalendarEventCreateExecuteResponse;
+  }>("/api/google/calendar/event/create", async (req) => {
+    const body = jsonObject<GoogleMutationExecuteRequest>(req.body);
+    return app.services.google.mutations.executeCalendarEventCreate(
+      requireString(body.prepareId, "prepareId"),
+      requireString(body.approvalId, "approvalId"),
+    );
+  });
+
+  app.post<{
+    Body: CalendarEventModifyRequest;
+    Reply: CalendarEventModifyPrepareResponse;
+  }>("/api/google/calendar/event/modify/prepare", async (req) => {
+    const body = jsonObject<CalendarEventModifyRequest>(req.body);
+    return app.services.google.mutations.prepareCalendarEventModify({
+      eventId: stringField(body, "eventId"),
+      summary: optionalString(body, "summary"),
+      description: optionalString(body, "description"),
+      location: optionalString(body, "location"),
+      start: body.start ? requireObject(body.start, "start") : undefined,
+      end: body.end ? requireObject(body.end, "end") : undefined,
+      attendees: Array.isArray(body.attendees) ? body.attendees : undefined,
+    });
+  });
+  app.post<{
+    Body: GoogleMutationExecuteRequest;
+    Reply: CalendarEventModifyExecuteResponse;
+  }>("/api/google/calendar/event/modify", async (req) => {
+    const body = jsonObject<GoogleMutationExecuteRequest>(req.body);
+    return app.services.google.mutations.executeCalendarEventModify(
+      requireString(body.prepareId, "prepareId"),
+      requireString(body.approvalId, "approvalId"),
+    );
+  });
+
+  app.post<{
+    Body: CalendarEventDeleteRequest;
+    Reply: CalendarEventDeletePrepareResponse;
+  }>("/api/google/calendar/event/delete/prepare", async (req) => {
+    const body = jsonObject<CalendarEventDeleteRequest>(req.body);
+    return app.services.google.mutations.prepareCalendarEventDelete({
+      eventId: stringField(body, "eventId"),
+    });
+  });
+  app.post<{
+    Body: GoogleMutationExecuteRequest;
+    Reply: CalendarEventDeleteExecuteResponse;
+  }>("/api/google/calendar/event/delete", async (req) => {
+    const body = jsonObject<GoogleMutationExecuteRequest>(req.body);
+    return app.services.google.mutations.executeCalendarEventDelete(
+      requireString(body.prepareId, "prepareId"),
+      requireString(body.approvalId, "approvalId"),
+    );
+  });
+
+  // ===================================================================
+  // Drive mutation surfaces (ADR-0009 §2)
+  // ===================================================================
+
+  app.post<{
+    Body: DriveFileCreateRequest;
+    Reply: DriveFileCreatePrepareResponse;
+  }>("/api/google/drive/file/create/prepare", async (req) => {
+    const body = jsonObject<DriveFileCreateRequest>(req.body);
+    return app.services.google.mutations.prepareDriveFileCreate({
+      name: stringField(body, "name"),
+      mimeType: stringField(body, "mimeType"),
+      parentId: optionalString(body, "parentId"),
+      text: optionalString(body, "text"),
+      bytesBase64: optionalString(body, "bytesBase64"),
+    });
+  });
+  app.post<{
+    Body: GoogleMutationExecuteRequest;
+    Reply: DriveFileCreateExecuteResponse;
+  }>("/api/google/drive/file/create", async (req) => {
+    const body = jsonObject<GoogleMutationExecuteRequest>(req.body);
+    return app.services.google.mutations.executeDriveFileCreate(
+      requireString(body.prepareId, "prepareId"),
+      requireString(body.approvalId, "approvalId"),
+    );
+  });
+
+  app.post<{
+    Body: DriveFileUpdateContentRequest;
+    Reply: DriveFileUpdateContentPrepareResponse;
+  }>("/api/google/drive/file/update-content/prepare", async (req) => {
+    const body = jsonObject<DriveFileUpdateContentRequest>(req.body);
+    return app.services.google.mutations.prepareDriveFileUpdateContent({
+      fileId: stringField(body, "fileId"),
+      mimeType: stringField(body, "mimeType"),
+      text: optionalString(body, "text"),
+      bytesBase64: optionalString(body, "bytesBase64"),
+    });
+  });
+  app.post<{
+    Body: GoogleMutationExecuteRequest;
+    Reply: DriveFileUpdateContentExecuteResponse;
+  }>("/api/google/drive/file/update-content", async (req) => {
+    const body = jsonObject<GoogleMutationExecuteRequest>(req.body);
+    return app.services.google.mutations.executeDriveFileUpdateContent(
+      requireString(body.prepareId, "prepareId"),
+      requireString(body.approvalId, "approvalId"),
+    );
+  });
+
+  app.post<{
+    Body: DriveFileRenameRequest;
+    Reply: DriveFileRenamePrepareResponse;
+  }>("/api/google/drive/file/rename/prepare", async (req) => {
+    const body = jsonObject<DriveFileRenameRequest>(req.body);
+    return app.services.google.mutations.prepareDriveFileRename({
+      fileId: stringField(body, "fileId"),
+      newName: stringField(body, "newName"),
+    });
+  });
+  app.post<{
+    Body: GoogleMutationExecuteRequest;
+    Reply: DriveFileRenameExecuteResponse;
+  }>("/api/google/drive/file/rename", async (req) => {
+    const body = jsonObject<GoogleMutationExecuteRequest>(req.body);
+    return app.services.google.mutations.executeDriveFileRename(
+      requireString(body.prepareId, "prepareId"),
+      requireString(body.approvalId, "approvalId"),
+    );
+  });
+
+  app.post<{
+    Body: DriveFileMoveRequest;
+    Reply: DriveFileMovePrepareResponse;
+  }>("/api/google/drive/file/move/prepare", async (req) => {
+    const body = jsonObject<DriveFileMoveRequest>(req.body);
+    return app.services.google.mutations.prepareDriveFileMove({
+      fileId: stringField(body, "fileId"),
+      newParentId: stringField(body, "newParentId"),
+    });
+  });
+  app.post<{
+    Body: GoogleMutationExecuteRequest;
+    Reply: DriveFileMoveExecuteResponse;
+  }>("/api/google/drive/file/move", async (req) => {
+    const body = jsonObject<GoogleMutationExecuteRequest>(req.body);
+    return app.services.google.mutations.executeDriveFileMove(
+      requireString(body.prepareId, "prepareId"),
+      requireString(body.approvalId, "approvalId"),
+    );
+  });
+
+  app.post<{
+    Body: DriveFileDeleteRequest;
+    Reply: DriveFileDeletePrepareResponse;
+  }>("/api/google/drive/file/delete/prepare", async (req) => {
+    const body = jsonObject<DriveFileDeleteRequest>(req.body);
+    return app.services.google.mutations.prepareDriveFileDelete({
+      fileId: stringField(body, "fileId"),
+    });
+  });
+  app.post<{
+    Body: GoogleMutationExecuteRequest;
+    Reply: DriveFileDeleteExecuteResponse;
+  }>("/api/google/drive/file/delete", async (req) => {
+    const body = jsonObject<GoogleMutationExecuteRequest>(req.body);
+    return app.services.google.mutations.executeDriveFileDelete(
+      requireString(body.prepareId, "prepareId"),
+      requireString(body.approvalId, "approvalId"),
+    );
+  });
+
+  // Drive permission modify — the lone class that shares data externally.
+  app.post<{
+    Body: DrivePermissionModifyRequest;
+    Reply: DrivePermissionModifyPrepareResponse;
+  }>("/api/google/drive/permission/modify/prepare", async (req) => {
+    const body = jsonObject<DrivePermissionModifyRequest>(req.body);
+    return app.services.google.mutations.prepareDrivePermissionModify({
+      fileId: stringField(body, "fileId"),
+      add: Array.isArray(body.add) ? body.add : [],
+      remove: arrayField(body, "remove"),
+      updateRoles: Array.isArray(body.updateRoles) ? body.updateRoles : [],
+      sendNotificationEmail:
+        typeof body.sendNotificationEmail === "boolean"
+          ? body.sendNotificationEmail
+          : undefined,
+    });
+  });
+  app.post<{
+    Body: GoogleMutationExecuteRequest;
+    Reply: DrivePermissionModifyExecuteResponse;
+  }>("/api/google/drive/permission/modify", async (req) => {
+    const body = jsonObject<GoogleMutationExecuteRequest>(req.body);
+    return app.services.google.mutations.executeDrivePermissionModify(
+      requireString(body.prepareId, "prepareId"),
+      requireString(body.approvalId, "approvalId"),
+    );
+  });
+
+  // ===================================================================
+  // Docs mutation surfaces (ADR-0009 §2)
+  // ===================================================================
+
+  app.post<{
+    Body: DocsDocumentModifyRequest;
+    Reply: DocsDocumentModifyPrepareResponse;
+  }>("/api/google/docs/document/modify/prepare", async (req) => {
+    const body = jsonObject<DocsDocumentModifyRequest>(req.body);
+    return app.services.google.mutations.prepareDocsDocumentModify({
+      documentId: stringField(body, "documentId"),
+      requests: Array.isArray(body.requests) ? body.requests : [],
+    });
+  });
+  app.post<{
+    Body: GoogleMutationExecuteRequest;
+    Reply: DocsDocumentModifyExecuteResponse;
+  }>("/api/google/docs/document/modify", async (req) => {
+    const body = jsonObject<GoogleMutationExecuteRequest>(req.body);
+    return app.services.google.mutations.executeDocsDocumentModify(
+      requireString(body.prepareId, "prepareId"),
+      requireString(body.approvalId, "approvalId"),
+    );
+  });
+
+  // ===================================================================
+  // Contacts mutation surfaces (ADR-0009 §2)
+  // ===================================================================
+
+  app.post<{
+    Body: ContactCreateRequest;
+    Reply: ContactCreatePrepareResponse;
+  }>("/api/google/contacts/contact/create/prepare", async (req) => {
+    const body = jsonObject<ContactCreateRequest>(req.body);
+    return app.services.google.mutations.prepareContactCreate({
+      givenName: optionalString(body, "givenName"),
+      familyName: optionalString(body, "familyName"),
+      emails: Array.isArray(body.emails) ? body.emails : undefined,
+      phoneNumbers: Array.isArray(body.phoneNumbers) ? body.phoneNumbers : undefined,
+      organizations: Array.isArray(body.organizations) ? body.organizations : undefined,
+      notes: optionalString(body, "notes"),
+    });
+  });
+  app.post<{
+    Body: GoogleMutationExecuteRequest;
+    Reply: ContactCreateExecuteResponse;
+  }>("/api/google/contacts/contact/create", async (req) => {
+    const body = jsonObject<GoogleMutationExecuteRequest>(req.body);
+    return app.services.google.mutations.executeContactCreate(
+      requireString(body.prepareId, "prepareId"),
+      requireString(body.approvalId, "approvalId"),
+    );
+  });
+
+  app.post<{
+    Body: ContactModifyRequest;
+    Reply: ContactModifyPrepareResponse;
+  }>("/api/google/contacts/contact/modify/prepare", async (req) => {
+    const body = jsonObject<ContactModifyRequest>(req.body);
+    return app.services.google.mutations.prepareContactModify({
+      resourceName: stringField(body, "resourceName"),
+      givenName: optionalString(body, "givenName"),
+      familyName: optionalString(body, "familyName"),
+      emails: Array.isArray(body.emails) ? body.emails : undefined,
+      phoneNumbers: Array.isArray(body.phoneNumbers) ? body.phoneNumbers : undefined,
+      organizations: Array.isArray(body.organizations) ? body.organizations : undefined,
+      notes: optionalString(body, "notes"),
+    });
+  });
+  app.post<{
+    Body: GoogleMutationExecuteRequest;
+    Reply: ContactModifyExecuteResponse;
+  }>("/api/google/contacts/contact/modify", async (req) => {
+    const body = jsonObject<GoogleMutationExecuteRequest>(req.body);
+    return app.services.google.mutations.executeContactModify(
+      requireString(body.prepareId, "prepareId"),
+      requireString(body.approvalId, "approvalId"),
+    );
+  });
+
+  app.post<{
+    Body: ContactDeleteRequest;
+    Reply: ContactDeletePrepareResponse;
+  }>("/api/google/contacts/contact/delete/prepare", async (req) => {
+    const body = jsonObject<ContactDeleteRequest>(req.body);
+    return app.services.google.mutations.prepareContactDelete({
+      resourceName: stringField(body, "resourceName"),
+    });
+  });
+  app.post<{
+    Body: GoogleMutationExecuteRequest;
+    Reply: ContactDeleteExecuteResponse;
+  }>("/api/google/contacts/contact/delete", async (req) => {
+    const body = jsonObject<GoogleMutationExecuteRequest>(req.body);
+    return app.services.google.mutations.executeContactDelete(
+      requireString(body.prepareId, "prepareId"),
+      requireString(body.approvalId, "approvalId"),
+    );
+  });
+}
+
+function parseReplyContext(raw: unknown): GmailReplyContext | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  const threadId = typeof obj.threadId === "string" ? obj.threadId.trim() : "";
+  const inReplyToMessageId =
+    typeof obj.inReplyToMessageId === "string" ? obj.inReplyToMessageId.trim() : "";
+  if (!threadId || !inReplyToMessageId) return undefined;
+  // Reject any header injection attempts. The send pipeline also
+  // sanitises, but defence-in-depth keeps the route layer honest.
+  if (/[\r\n]/.test(threadId) || /[\r\n]/.test(inReplyToMessageId)) {
+    throw new ValidationError(
+      "replyTo.threadId / replyTo.inReplyToMessageId must not contain newlines",
+    );
+  }
+  const references =
+    typeof obj.references === "string" && !/[\r\n]/.test(obj.references)
+      ? obj.references
+      : null;
+  return { threadId, inReplyToMessageId, references };
 }
 
 function parseLimit(raw: string | undefined): number | undefined {
@@ -134,4 +703,103 @@ function parseLimit(raw: string | undefined): number | undefined {
   const n = Number(raw);
   if (!Number.isFinite(n)) return undefined;
   return n;
+}
+
+function jsonObject<T>(body: unknown): Partial<T> & Record<string, unknown> {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    throw new ValidationError("request body must be a JSON object");
+  }
+  return body as Partial<T> & Record<string, unknown>;
+}
+
+function stringField(body: Record<string, unknown>, key: string): string {
+  const v = body[key];
+  return typeof v === "string" ? v : "";
+}
+
+function optionalString(body: Record<string, unknown>, key: string): string | undefined {
+  const v = body[key];
+  return typeof v === "string" ? v : undefined;
+}
+
+function arrayField(body: Record<string, unknown>, key: string): string[] {
+  const v = body[key];
+  if (!Array.isArray(v)) return [];
+  return v.filter((x): x is string => typeof x === "string");
+}
+
+function requireString(v: unknown, name: string): string {
+  if (typeof v !== "string" || v.length === 0) {
+    throw new ValidationError(`${name} is required`);
+  }
+  return v;
+}
+
+function requireObject<T>(v: unknown, name: string): T {
+  if (!v || typeof v !== "object" || Array.isArray(v)) {
+    throw new ValidationError(`${name} must be a JSON object`);
+  }
+  return v as T;
+}
+
+// ---- Attachment streaming helpers ------------------------------------
+
+/**
+ * MIME types that are safe to render inline in the browser. Everything
+ * else gets `Content-Disposition: attachment` regardless of the
+ * client's `disposition` preference, so a malicious upstream MIME
+ * (e.g. `text/html`, `image/svg+xml`) cannot land XSS in the
+ * frontend's origin.
+ */
+const INLINE_SAFE_MIME = new Set<string>([
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+  "text/plain",
+]);
+
+function isInlineSafeMime(mime: string): boolean {
+  return INLINE_SAFE_MIME.has(mime.toLowerCase().split(";")[0]?.trim() ?? "");
+}
+
+/**
+ * Choose the MIME type to serve. Known-safe types pass through. Any
+ * other type is downgraded to `application/octet-stream` so the
+ * browser treats the bytes as opaque and never tries to interpret
+ * them (combined with `X-Content-Type-Options: nosniff`).
+ */
+function pickServeMime(rawMime: string): string {
+  const lower = (rawMime || "").toLowerCase().split(";")[0]?.trim() ?? "";
+  if (INLINE_SAFE_MIME.has(lower)) return lower;
+  // Allow a small allow-list of common downloadables to keep their
+  // identity so the user's OS picks the right app on save. They will
+  // still be served with `Content-Disposition: attachment` below.
+  if (
+    lower === "application/zip" ||
+    lower === "application/msword" ||
+    lower === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+    lower === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ||
+    lower === "application/vnd.openxmlformats-officedocument.presentationml.presentation" ||
+    lower === "text/csv"
+  ) {
+    return lower;
+  }
+  return "application/octet-stream";
+}
+
+/**
+ * Build an RFC 5987-encoded `Content-Disposition` value so non-ASCII
+ * filenames survive transport. The ASCII fallback strips characters
+ * that would break the simple `filename=` form.
+ */
+function contentDispositionHeader(
+  kind: "inline" | "attachment",
+  filename: string,
+): string {
+  const cleaned = filename.replace(/[\r\n"\\/]/g, "_").trim() || "attachment";
+  const ascii = cleaned.replace(/[^\x20-\x7e]/g, "_");
+  const encoded = encodeURIComponent(cleaned);
+  return `${kind}; filename="${ascii}"; filename*=UTF-8''${encoded}`;
 }

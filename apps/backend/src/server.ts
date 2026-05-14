@@ -4,6 +4,7 @@ import sensible from "@fastify/sensible";
 import { randomUUID } from "node:crypto";
 
 import { type AppConfig, loadConfig, redactConfig } from "./config.js";
+import { openDatabase } from "./db/index.js";
 import { AppError, toErrorEnvelope } from "./errors.js";
 import { OpenAiProvider } from "./providers/openai.js";
 import { registerHealthRoutes } from "./routes/health.js";
@@ -19,6 +20,7 @@ import { InMemoryApprovalsService, type ApprovalsService } from "./services/appr
 import { InMemoryAuditLog, type AuditLog } from "./services/audit.js";
 import { BankingService } from "./services/banking.js";
 import { FoundationChatService, type ChatService } from "./services/chat.js";
+import { GmailDraftSuggestService } from "./services/gmail-draft.js";
 import { GoogleService } from "./services/google.js";
 import { IntegrationsRegistry } from "./services/integrations.js";
 import { JobsService } from "./services/jobs.js";
@@ -34,6 +36,7 @@ export interface BackendServices {
   banking: BankingService;
   chat: ChatService;
   google: GoogleService;
+  gmailDraftSuggest: GmailDraftSuggestService;
   integrations: IntegrationsRegistry;
   jobs: JobsService;
   orchestration: OrchestrationService;
@@ -91,6 +94,10 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
   });
 
   // ---- Services ----
+  const db = openDatabase(config.database.sqlitePath);
+  app.addHook("onClose", async () => {
+    db.close();
+  });
   const audit = new InMemoryAuditLog(config.audit.bufferSize);
   const approvals = new InMemoryApprovalsService(
     config.approvals.defaultTtlSeconds,
@@ -100,7 +107,17 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
   const google = new GoogleService(config, audit, approvals);
   const personalContext = new PersonalContextService(config, google);
   const chat = new FoundationChatService(config, provider, audit, personalContext);
-  const jobs = new JobsService(config, audit, approvals, { google });
+  // ADR-0011: second authorised LlmProvider consumer. The seam used here
+  // is the same `LlmProvider` interface — no new SDK import.
+  const gmailDraftSuggest = new GmailDraftSuggestService({
+    config,
+    provider,
+    oauth: google.getOAuthClient(),
+    gmail: google.getGmailClient(),
+    audit,
+    personalContext,
+  });
+  const jobs = new JobsService(config, audit, approvals, db, { google });
   const banking = new BankingService(config, audit);
   const integrations = new IntegrationsRegistry(config, google, jobs, banking);
   const orchestration = buildOrchestration();
@@ -117,6 +134,7 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
     banking,
     chat,
     google,
+    gmailDraftSuggest,
     integrations,
     jobs,
     orchestration,

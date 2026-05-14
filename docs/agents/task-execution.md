@@ -59,6 +59,62 @@ run automatically until Wasif explicitly enables them.
 - Daily / weekly / monthly briefings.
 - Proactive alerts when something requires attention.
 
+### 4.1 Authorized external action classes
+
+Each entry below is invokable by this agent only via Agent 1
+(Identity / Permissioning / Security) — direct provider calls
+outside that path are bugs (§3 above). Risk and approval posture
+flow from
+[`../risk-model/action-risk-classification.md`](../risk-model/action-risk-classification.md);
+this list is enumeration, not new policy.
+
+**Google (authorized by
+[`../adr/0004-google-oauth-foundation.md`](../adr/0004-google-oauth-foundation.md),
+[`../adr/0006-gmail-send-authorized.md`](../adr/0006-gmail-send-authorized.md),
+and [`../adr/0009-google-comprehensive-mutation.md`](../adr/0009-google-comprehensive-mutation.md)).**
+Full per-class catalogue with risk / reversibility / approval
+columns is at
+[`../integrations/google.md`](../integrations/google.md) §5.
+
+- Identity + snippet reads: `google.identity.read`,
+  `google.gmail.snippet.read`, `google.calendar.snippet.read`,
+  `google.drive.snippet.read`, `google.docs.snippet.read`,
+  `google.contacts.snippet.read`, `google.gmail.suggest.recipients`.
+- OAuth lifecycle: `google.oauth.connect`, `google.oauth.callback`,
+  `google.oauth.disconnect`.
+- Gmail mutations (ADR-0006 + ADR-0009): `google.gmail.send.prepare`,
+  `google.gmail.send.execute`, `google.gmail.draft.create`,
+  `google.gmail.message.modify-labels`, `google.gmail.message.trash`,
+  `google.gmail.message.delete`.
+- Calendar mutations (ADR-0009): `google.calendar.event.create`,
+  `google.calendar.event.modify` (attendees `= {self}`),
+  `google.calendar.event.modify.shared` (any non-Wasif attendee),
+  `google.calendar.event.delete`.
+- Drive mutations (ADR-0009): `google.drive.file.create`,
+  `google.drive.file.update-content`, `google.drive.file.rename`,
+  `google.drive.file.move`, `google.drive.file.delete`,
+  `google.drive.permission.modify`.
+- Docs mutations (ADR-0009): `google.docs.document.modify`.
+- Contacts mutations (ADR-0009): `google.contacts.contact.create`,
+  `google.contacts.contact.modify`,
+  `google.contacts.contact.delete`.
+
+The classes marked **fresh** in the risk catalogue
+(`google.gmail.message.delete`, `google.gmail.send.execute`,
+`google.calendar.event.modify.shared`,
+`google.calendar.event.delete`, `google.drive.file.delete`,
+`google.drive.permission.modify`,
+`google.contacts.contact.delete`) require a fresh per-action
+approval before this agent calls `execute`. Standing approvals are
+forbidden for those classes per ADR-0009 §3.
+
+Any other external action class — including HTML / attachment /
+CC / BCC / threaded Gmail send, Gmail filters / forwarding /
+vacation responder, calendar default-visibility changes, shared
+drives, Drive sharing defaults, and every non-Google mutation
+surface — is **not** in this list and is therefore not invokable.
+Expansion requires a new ADR.
+
 ## 5. Inputs
 
 - A planned action from the Orchestration Agent, including: target

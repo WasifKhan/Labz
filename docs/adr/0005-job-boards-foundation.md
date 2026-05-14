@@ -1,8 +1,13 @@
 # ADR-0005 — Job-boards read-only foundation integration (Greenhouse, Lever, Ashby)
 
-- **Status:** Accepted
+- **Status:** Accepted — §5 partially superseded by [ADR-0010](./0010-one-click-job-apply.md)
 - **Date:** 2026-05-13
 - **Owner:** Wasif
+- **Amended by:** [ADR-0010](./0010-one-click-job-apply.md) on 2026-05-14 —
+  reclassified `jobs.application.apply` and `jobs.application.submit`
+  from high-risk + `requiresFreshApproval: true` to **low-risk + no
+  approval**. The §12 code-level deferral on real third-party POSTs
+  is preserved.
 
 ## Context
 
@@ -68,6 +73,14 @@ required to lift that floor.
    the service records a `submission-deferred` state and audit entry
    instead of issuing a real third-party request. Lifting the floor
    requires a future ADR.
+
+   > **Superseded by [ADR-0010](./0010-one-click-job-apply.md):** the
+   > approval gate on `jobs.application.submit` and
+   > `jobs.application.apply` was removed; both are now low-risk with
+   > no fresh approval required. The §12 code-level deferral on real
+   > third-party POSTs is unchanged — the audit entry / state
+   > transition described above still happens, just without an
+   > approval round-trip first.
 
 6. **Resume / cover-letter handoff is by-reference.** The
    `ApplicationDocumentRef` type identifies a file that lives in

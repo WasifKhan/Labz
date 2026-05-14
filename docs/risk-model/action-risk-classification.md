@@ -49,7 +49,6 @@ Actions that are any of:
 - **Deletion** of email, files, posts, comments, calendar entries,
   repository content, or anything not internally reversible.
 - **Public** posting or replying.
-- **Job applications.**
 - **Modifying calendar commitments** that involve other people.
 - **Accessing highly private data** (full inbox content, location
   history, biometric/health streams) beyond what a workflow
@@ -62,6 +61,16 @@ Actions that are any of:
 **Policy:** **Always** requires fresh, explicit, per-action approval.
 Caching is not permitted. Standing approvals do not cover this class.
 Always audit-logged with full context.
+
+**Named carve-out — `jobs.application.*`
+([ADR-0010](../adr/0010-one-click-job-apply.md)).** The
+`jobs.application.apply` and `jobs.application.submit` action
+classes are reclassified to **low-risk** and do **not** require a
+fresh approval. The substantive safety guarantee for the apply flow
+is the §12 code-level deferral of the real third-party POST, not the
+approval gate. Every other historically-high-risk action class
+retains its fresh-approval requirement. The carve-out is named and
+scoped — it does **not** generalise.
 
 ## 2. How to classify
 
@@ -92,7 +101,8 @@ classification that turns out to be wrong is a safety incident.
 | Reschedule a personal calendar block (no attendees)   | Medium   |
 | Send the drafted email                                | High     |
 | Reply publicly to a social media post                 | High     |
-| Apply to a job posting                                | High     |
+| Apply to a job posting (one-click; ADR-0010 carve-out) | **Low**  |
+| Real third-party POST against an ATS submit endpoint  | Blocked  |
 | Delete an email or thread                             | High     |
 | Reschedule a meeting that has external attendees      | High     |
 | Read full inbox content beyond what a workflow needs  | High     |
@@ -102,6 +112,62 @@ classification that turns out to be wrong is a safety incident.
 
 (This table is intentionally short — it sets defaults. Real
 classifications live in each integration spec.)
+
+### Google mutation action classes (ADR-0009)
+
+Authorized by
+[`../adr/0009-google-comprehensive-mutation.md`](../adr/0009-google-comprehensive-mutation.md)
+§2. Each entry below appears in the integration spec at
+[`../integrations/google.md`](../integrations/google.md) §5 and in
+the Task Execution agent's authorized-classes list at
+[`../agents/task-execution.md`](../agents/task-execution.md) §4.
+
+| Action class                                          | Class    | Reversibility                       | Fresh approval |
+|-------------------------------------------------------|----------|-------------------------------------|----------------|
+| `google.gmail.message.read`                           | Low      | Reversible                          | No             |
+| `google.calendar.event.read`                          | Low      | Reversible                          | No             |
+| `google.drive.file.read`                              | Low      | Reversible                          | No             |
+| `google.drive.file.preview` *(from ADR-0011 follow-up)* | Low    | Reversible                          | No             |
+| `google.drive.file.content.stream` *(from ADR-0012)*  | Low      | Reversible                          | No             |
+| `google.gmail.draft.suggest` *(from ADR-0011)*        | Low      | Reversible                          | No             |
+| `google.gmail.draft.create`                           | Medium   | Reversible                          | No             |
+| `google.gmail.message.modify-labels`                  | Medium   | Reversible                          | No             |
+| `google.gmail.message.trash`                          | Medium   | Reversible (Gmail 30-day trash)     | No             |
+| `google.gmail.message.delete`                         | High     | Irreversible                        | **Yes**        |
+| `google.gmail.send.execute` *(from ADR-0006)*         | High     | Irreversible                        | **Yes**        |
+| `google.calendar.event.create`                        | Medium   | Reversible                          | No             |
+| `google.calendar.event.modify` (attendees `= {self}`) | Medium   | Reversible                          | No             |
+| `google.calendar.event.modify.shared` (any non-Wasif attendee) | High | Reversible-but-visible        | **Yes**        |
+| `google.calendar.event.delete`                        | High     | Irreversible                        | **Yes**        |
+| `google.drive.file.create`                            | Medium   | Reversible                          | No             |
+| `google.drive.file.update-content`                    | Medium   | Reversible (revision history)       | No             |
+| `google.drive.file.rename`                            | Medium   | Reversible                          | No             |
+| `google.drive.file.move`                              | Medium   | Reversible                          | No             |
+| `google.drive.file.delete`                            | High     | Irreversible (trash not durable)    | **Yes**        |
+| `google.drive.permission.modify`                      | High     | Irreversible-in-practice            | **Yes**        |
+| `google.docs.document.modify`                         | Medium   | Reversible (revision history)       | No             |
+| `google.contacts.contact.create`                      | Low      | Reversible                          | No             |
+| `google.contacts.contact.modify`                      | Medium   | Reversible                          | No             |
+| `google.contacts.contact.delete`                      | High     | Irreversible                        | **Yes**        |
+
+Two ADR-0009 specifics worth restating here:
+
+- **Calendar-modify attendee tier split.** Modifying an event with
+  attendees `= {self}` is medium-risk. The instant the event has any
+  non-Wasif attendee, the action class changes to
+  `google.calendar.event.modify.shared`, which is high-risk and
+  requires a **fresh** approval — because the change is externally
+  visible to those attendees (ADR-0009 §2 + §4).
+  Risk-classification logic gets exhaustive tests per root
+  [`CLAUDE.md`](../../CLAUDE.md) §10 — a medium classification for
+  what is actually a shared modify is a safety incident.
+- **`google.drive.permission.modify` is uniformly high-risk and
+  fresh-approval, regardless of whether the diff is a grant, a
+  revoke, a role change, or a link-sharing toggle.** It is the only
+  ADR-0009 action class whose effect is externally-visible sharing
+  of personal information, and the gate does not distinguish
+  "tightening" from "loosening" — both flow through fresh approval
+  with the full ACL diff in the preview (ADR-0009 §3 + §4).
 
 ## 4. Reversibility classes
 

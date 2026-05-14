@@ -5,7 +5,13 @@ import type {
   ApplicationPackageResponse,
   ApplicationPackageState,
   ApplicationPreparationRequest,
+  ApplicationRecord,
+  ApplicationRecordsResponse,
   ApplicationSubmissionResponse,
+  ApplyCanonicalRequest,
+  ApplyCanonicalResponse,
+  AvailableJobsResponse,
+  CanonicalJob,
   CandidatePackageResponse,
   JobDetail,
   JobDetailResponse,
@@ -17,8 +23,8 @@ import type {
 } from "@waz/contracts";
 
 import type { AppConfig } from "../config.js";
+import type { DatabaseHandle } from "../db/index.js";
 import {
-  ApprovalRequiredError,
   ForbiddenError,
   NotFoundError,
   ValidationError,
@@ -34,6 +40,9 @@ import {
 import type { ApprovalsService } from "./approvals.js";
 import type { AuditLog } from "./audit.js";
 import type { GoogleService } from "./google.js";
+import { ApplicationAttemptRepository } from "./jobs/application-attempts.js";
+import { CanonicalJobRepository } from "./jobs/canonical.js";
+import { JobDiscoveryService } from "./jobs/discovery.js";
 import { authorize } from "./permissions.js";
 
 /**
@@ -58,11 +67,15 @@ export class JobsService {
   private readonly providers: Map<JobProviderId, JobProvider>;
   private readonly packages = new Map<string, ApplicationPackage>();
   private readonly google: GoogleService | null;
+  private readonly canonical: CanonicalJobRepository;
+  private readonly attempts: ApplicationAttemptRepository;
+  private readonly discovery: JobDiscoveryService;
 
   constructor(
     private readonly config: AppConfig,
     private readonly audit: AuditLog,
     private readonly approvals: ApprovalsService,
+    private readonly db: DatabaseHandle,
     overrides: {
       providers?: Partial<Record<JobProviderId, JobProvider>>;
       /** Optional Google service used for Drive resume lookup. */
@@ -92,6 +105,13 @@ export class JobsService {
       ["lever", overrides.providers?.lever ?? new LeverProvider(lvCfg)],
       ["ashby", overrides.providers?.ashby ?? new AshbyProvider(ashCfg)],
     ]);
+    this.canonical = new CanonicalJobRepository(db);
+    this.attempts = new ApplicationAttemptRepository(db, this.canonical);
+    this.discovery = new JobDiscoveryService(
+      this.providers as Map<string, JobProvider>,
+      this.canonical,
+      audit,
+    );
   }
 
   // ---- Registry helpers (for IntegrationsRegistry) -------------------
@@ -391,13 +411,20 @@ export class JobsService {
   }
 
   /**
-   * Submission stub. Always either issues an approval (returning 409
-   * via ApprovalRequiredError) or, if a granted approval is supplied,
-   * records a 'submission-deferred' state. NEVER calls a third party.
+   * Stage a prepared application. Per ADR-0010 this is **low-risk and
+   * does NOT require a fresh approval** — the operator's apply click is
+   * the consent. The real third-party POST is still §12-deferred at
+   * code level; this method records the deferral and emits a
+   * `submission-deferred` audit entry exactly as the previous
+   * approval-granted path did.
+   *
+   * `approvalId` is accepted for backward-compatibility with the
+   * pre-ADR-0010 contract shape but is no longer required and no
+   * longer creates an approval. Callers SHOULD omit it.
    */
   async submitApplication(
     appId: string,
-    approvalId: string | undefined,
+    _approvalId?: string | undefined,
   ): Promise<ApplicationSubmissionResponse> {
     this.allow("jobs.application.submit");
     const pkg = this.packages.get(appId);
@@ -407,104 +434,25 @@ export class JobsService {
         "Application package is missing consent.authorizesSubmission=true.",
       );
     }
-    // Per root CLAUDE.md §12 we hard-block real submission even when
-    // the operator approves. This is the safety floor, not a config.
+    // §12 floor: never POST to a provider. Record the deferral.
     const reason =
-      "Submission stubbed in this slice: root CLAUDE.md §12 blocks " +
-      "external job-application submissions until an ADR explicitly " +
-      "authorizes a provider+account pairing.";
+      "Submission staged: root CLAUDE.md §12 still blocks the real " +
+      "third-party POST. ADR-0010 lifted the approval gate on this " +
+      "flow but the wire-traffic block remains until a per-provider " +
+      "ADR authorizes a specific provider+account pairing.";
 
     // pkg.jobId already includes the provider prefix
     // (e.g. "lever:lv-..."), so the canonical audit target is
     // `jobs:${pkg.jobId}` — matches the listing/detail format above.
     const submitTarget = `jobs:${pkg.jobId}`;
 
-    if (!approvalId) {
-      const approval = this.approvals.create({
-        actionClass: "jobs.application.submit",
-        riskClass: "high",
-        reversibility: "irreversible",
-        intent: `Submit application "${pkg.jobSnapshot.title}" at ${pkg.jobSnapshot.company} via ${pkg.provider}.`,
-        target: submitTarget,
-        payloadPreview: pkg.providerPreview.summaryLines.join("\n"),
-      });
-      const transitionEntry = this.audit.append({
-        actor: "backend.services.jobs.applications",
-        actionClass: "jobs.application.submit",
-        riskClass: "high",
-        reversibility: "irreversible",
-        target: submitTarget,
-        outcome: "denied",
-        approvalId: approval.id,
-        detail: {
-          appId: pkg.id,
-          stage: "approval_required",
-          dummyMode: pkg.dummyMode,
-        },
-      });
-      this.updatePackage(pkg.id, {
-        state: "approval-pending",
-        approvalId: approval.id,
-        updatedAt: new Date().toISOString(),
-        lastTransitionAuditId: transitionEntry.id,
-      });
-      throw new ApprovalRequiredError(
-        approval.id,
-        "Submission requires a fresh approval. Review the application " +
-          "preview at the approval surface, then re-call submit with the " +
-          "approval id.",
-      );
-    }
-
-    const approval = this.approvals.get(approvalId);
-    if (!approval) throw new NotFoundError(`Approval "${approvalId}" not found.`);
-    if (approval.actionClass !== "jobs.application.submit") {
-      throw new ForbiddenError(
-        `Approval "${approvalId}" does not gate jobs.application.submit.`,
-      );
-    }
-    if (approval.state === "pending") {
-      throw new ApprovalRequiredError(
-        approval.id,
-        "Approval is still pending. Decide it before retrying submission.",
-      );
-    }
-    if (approval.state === "denied" || approval.state === "expired") {
-      const transitionEntry = this.audit.append({
-        actor: "backend.services.jobs.applications",
-        actionClass: "jobs.application.submit",
-        riskClass: "high",
-        reversibility: "irreversible",
-        target: submitTarget,
-        outcome: approval.state === "denied" ? "denied" : "timed-out",
-        approvalId: approval.id,
-        detail: { appId: pkg.id, approvalState: approval.state },
-      });
-      const next = this.updatePackage(pkg.id, {
-        state: approval.state === "denied" ? "approval-denied" : "approval-expired",
-        approvalId: approval.id,
-        updatedAt: new Date().toISOString(),
-        lastTransitionAuditId: transitionEntry.id,
-      });
-      return {
-        package: next,
-        submitted: false,
-        auditId: transitionEntry.id,
-        reason:
-          approval.state === "denied"
-            ? "Operator denied submission at the approval surface."
-            : "Approval expired without a decision.",
-      };
-    }
-    // Granted. We STILL do not submit — record the stub.
     const transitionEntry = this.audit.append({
       actor: "backend.services.jobs.applications",
       actionClass: "jobs.application.submit",
-      riskClass: "high",
+      riskClass: "low",
       reversibility: "irreversible",
       target: submitTarget,
       outcome: "partial",
-      approvalId: approval.id,
       detail: {
         appId: pkg.id,
         stage: "submission_deferred",
@@ -514,7 +462,6 @@ export class JobsService {
     });
     const next = this.updatePackage(pkg.id, {
       state: "submission-deferred",
-      approvalId: approval.id,
       updatedAt: new Date().toISOString(),
       lastTransitionAuditId: transitionEntry.id,
     });
@@ -523,6 +470,318 @@ export class JobsService {
       submitted: false,
       auditId: transitionEntry.id,
       reason,
+    };
+  }
+
+  // ---- Available-jobs feed (canonical + dedup) -----------------------
+
+  /**
+   * Unified, cross-board-deduplicated job list for the home page.
+   *
+   * Refreshes the canonical store from every provider (read-only), then
+   * returns canonical rows that have no live application attempt.
+   * The "live" set is computed by `ApplicationAttemptRepository
+   * .liveCanonicalJobIds()` — applied + applying + needs_user_review
+   * stay hidden; failed jobs reappear so they can be retried.
+   */
+  async listAvailableJobs(perProvider = 5): Promise<AvailableJobsResponse> {
+    this.allow("jobs.available.read");
+    const refresh = await this.discovery.refreshAll(perProvider);
+    const excluded = this.attempts.liveCanonicalJobIds();
+    const available = this.canonical.listAvailable(excluded);
+    return {
+      jobs: available,
+      liveFetchUsed: refresh.liveFetchUsed,
+      providers: refresh.providerStatus,
+      discoveredCount: refresh.fetched,
+      appliedCount: excluded.size,
+      timestamp: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * One-click apply against a canonical job (ADR-0010). Idempotent at
+   * the DB layer: a `UNIQUE(canonical_job_id)` constraint guarantees
+   * at most one live record per canonical job, regardless of how many
+   * concurrent callers race the endpoint.
+   *
+   * Flow:
+   *   1. Re-read the canonical job; 404 if missing.
+   *   2. Short-circuit if a record already exists for this canonical
+   *      job (or idempotency key).
+   *   3. Validate prerequisites (resume + applicant email). Missing
+   *      → durable `needs_user_review` row carrying the reason.
+   *   4. Build the per-provider preparation input (primary sighting
+   *      wins), prepare the package, atomically claim the durable row.
+   *   5. Stage the submission via `submitApplication` (no approval
+   *      gate per ADR-0010; the real third-party POST stays §12-
+   *      deferred at code level).
+   *   6. Persist `status: "applied"` and return.
+   */
+  async applyCanonical(
+    canonicalJobId: string,
+    request: ApplyCanonicalRequest,
+  ): Promise<ApplyCanonicalResponse> {
+    this.allow("jobs.application.apply");
+    const canonical = this.canonical.read(canonicalJobId);
+    if (!canonical) {
+      throw new NotFoundError(`Canonical job "${canonicalJobId}" not found.`);
+    }
+    const idempotencyKey =
+      request.idempotencyKey?.trim() ||
+      `apply:${canonicalJobId}`;
+
+    const existing =
+      this.attempts.findByIdempotencyKey(idempotencyKey) ??
+      this.attempts.findByCanonical(canonicalJobId);
+    if (existing) {
+      const driven = this.shortCircuitExisting(existing);
+      return {
+        record: driven.record,
+        created: false,
+        warnings: [],
+        reason: driven.reason,
+        timestamp: new Date().toISOString(),
+      };
+    }
+
+    const primarySource = canonical.sources[0];
+    if (!primarySource) {
+      throw new ValidationError(
+        `Canonical job "${canonicalJobId}" has no provider sighting.`,
+      );
+    }
+
+    // Resume lookup + validation. Missing data → durable
+    // needs_user_review record (the apply click still produces a row
+    // so the UI can show what to fix).
+    const resume = await this.resolveResumeRef(request.resume);
+    const profile = this.config.applicant;
+    const missing: string[] = [];
+    if (!profile.email) missing.push("applicant email");
+    if (!resume) missing.push("resume");
+
+    if (missing.length > 0) {
+      const claim = this.claimNeedsReview(
+        canonical,
+        primarySource,
+        idempotencyKey,
+        `Missing required application data: ${missing.join(", ")}.`,
+      );
+      return {
+        record: claim.record,
+        created: claim.created,
+        warnings: [],
+        reason: claim.record.statusReason ?? "Missing required data.",
+        timestamp: new Date().toISOString(),
+      };
+    }
+
+    // Build the prepare input + provider preview, then claim and submit
+    // in one go — no operator confirm needed per ADR-0010.
+    const prepInput: ApplicationPreparationRequest = {
+      jobId: primarySource.jobId,
+      contact: {
+        firstName: profile.firstName,
+        lastName: profile.lastName,
+        email: profile.email,
+        phone: profile.phone,
+        location: profile.location,
+        linkedinUrl: profile.linkedinUrl,
+        portfolioUrl: profile.portfolioUrl,
+        githubUrl: profile.githubUrl,
+      },
+      resume,
+      coverLetter: null,
+      workAuthorization: "decline-to-state",
+      preferredLocation: null,
+      customAnswers: [],
+      source: "waz-apply",
+      referral: null,
+      eeo: null,
+      consent: { reviewed: true, authorizesSubmission: true },
+    };
+    const prepared = await this.prepareApplication(prepInput);
+    const claim = this.attempts.claim({
+      canonicalJobId,
+      sourceProvider: primarySource.provider,
+      sourceExternalId: primarySource.externalId,
+      sourceJobId: primarySource.jobId,
+      package: prepared.package,
+      idempotencyKey,
+      resumeRef: resume,
+    });
+    if (!claim.created) {
+      // Concurrent click won the race. The winner's row is authoritative;
+      // discard our newly-prepared (low-risk dummy) package and return
+      // the existing record.
+      const driven = this.shortCircuitExisting(claim.record);
+      return {
+        record: driven.record,
+        created: false,
+        warnings: prepared.warnings,
+        reason: driven.reason,
+        timestamp: new Date().toISOString(),
+      };
+    }
+    try {
+      const submission = await this.submitApplication(
+        prepared.package.id,
+        undefined,
+      );
+      this.attempts.update(claim.record.id, {
+        status: "applied",
+        packageState: submission.package.state,
+        lastTransitionAuditId: submission.auditId,
+        preparedAuditId: prepared.package.preparedAuditId,
+        completed: true,
+      });
+      const refreshed = this.attempts.get(claim.record.id)!;
+      return {
+        record: refreshed,
+        created: true,
+        warnings: prepared.warnings,
+        reason: submission.reason,
+        timestamp: new Date().toISOString(),
+      };
+    } catch (err) {
+      const reason =
+        err instanceof Error ? err.message : "Apply failed.";
+      this.attempts.update(claim.record.id, {
+        status: "failed",
+        failureReason: reason,
+        completed: true,
+      });
+      const refreshed = this.attempts.get(claim.record.id)!;
+      return {
+        record: refreshed,
+        created: true,
+        warnings: prepared.warnings,
+        reason,
+        timestamp: new Date().toISOString(),
+      };
+    }
+  }
+
+  listApplicationRecords(): ApplicationRecordsResponse {
+    this.allow("jobs.application.records.read");
+    return {
+      records: this.attempts.listAll(),
+      timestamp: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * Short-circuit an existing record. Per ADR-0010 the apply flow is
+   * one-click — there is no approval gate to wait on, so every
+   * existing record is already in a terminal state from the operator's
+   * perspective. This method just shapes the human-readable reason.
+   */
+  private shortCircuitExisting(existing: ApplicationRecord): {
+    record: ApplicationRecord;
+    reason: string;
+  } {
+    const reason =
+      existing.status === "applied"
+        ? "Already applied (submission staged — §12-deferred)."
+        : existing.status === "failed"
+          ? existing.statusReason ?? "Prior attempt failed."
+          : existing.status === "needs_user_review"
+            ? existing.statusReason ??
+              "Application requires user review before resuming."
+            : existing.statusReason ?? "Apply already in progress.";
+    return { record: existing, reason };
+  }
+
+  private claimNeedsReview(
+    canonical: CanonicalJob,
+    source: CanonicalJob["sources"][number],
+    idempotencyKey: string,
+    reason: string,
+  ): { record: ApplicationRecord; created: boolean } {
+    // Make a minimal placeholder package so the durable row carries
+    // the same shape every other record does. dummyMode stays true.
+    const profile = this.config.applicant;
+    const pkg: ApplicationPackage = {
+      id: `placeholder-${randomUUID()}`,
+      jobId: source.jobId,
+      provider: source.provider,
+      jobSnapshot: {
+        title: canonical.title,
+        company: canonical.company,
+        url: canonical.primaryUrl,
+      },
+      state: "prepared",
+      preparedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      approvalId: null,
+      preparedAuditId: "",
+      lastTransitionAuditId: "",
+      dummyMode: true,
+      inputs: {
+        jobId: source.jobId,
+        contact: {
+          firstName: profile.firstName,
+          lastName: profile.lastName,
+          email: profile.email,
+          phone: profile.phone,
+          location: profile.location,
+          linkedinUrl: profile.linkedinUrl,
+          portfolioUrl: profile.portfolioUrl,
+          githubUrl: profile.githubUrl,
+        },
+        resume: null,
+        coverLetter: null,
+        workAuthorization: "decline-to-state",
+        preferredLocation: null,
+        customAnswers: [],
+        source: "waz-apply",
+        referral: null,
+        eeo: null,
+        consent: { reviewed: false, authorizesSubmission: false },
+      },
+      providerPreview: { shape: `${source.provider}:application`, summaryLines: [] },
+    };
+    const claim = this.attempts.claim({
+      canonicalJobId: canonical.id,
+      sourceProvider: source.provider,
+      sourceExternalId: source.externalId,
+      sourceJobId: source.jobId,
+      package: pkg,
+      idempotencyKey,
+      resumeRef: null,
+    });
+    if (claim.created) {
+      this.attempts.update(claim.record.id, {
+        status: "needs_user_review",
+        needsUserReviewReason: reason,
+      });
+    }
+    const refreshed = this.attempts.get(claim.record.id)!;
+    return { record: refreshed, created: claim.created };
+  }
+
+  /**
+   * Best-effort: detect a Drive resume the apply flow can attach.
+   * Returns null when Drive is unavailable or no candidate matches.
+   * An operator-supplied ref always wins (the caller can pass one).
+   */
+  private async resolveResumeRef(
+    override: ApplicationDocumentRef | null | undefined,
+  ): Promise<ApplicationDocumentRef | null> {
+    if (override) return override;
+    if (!this.google) return null;
+    const lookup = await this.google.findResumeCandidates(
+      this.config.applicant.resumeNameHint,
+    );
+    const first = lookup.items[0];
+    if (!first) return null;
+    return {
+      id: first.id,
+      source: "drive",
+      name: first.name,
+      mimeType: first.mimeType,
+      webViewLink: first.webViewLink,
     };
   }
 

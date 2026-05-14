@@ -1,38 +1,44 @@
 # Job Boards (Greenhouse, Lever, Ashby) — Integration Spec
 
 Implements the [integration template](./integration-template.md).
-Authorised by [`ADR-0005`](../adr/0005-job-boards-foundation.md).
+Authorised by [`ADR-0005`](../adr/0005-job-boards-foundation.md) and
+amended by [`ADR-0010`](../adr/0010-one-click-job-apply.md).
 
 ---
 
 ## 1. Purpose
 
-Give Waz a safe, fixture-first read surface for the three job boards
-Wasif most often encounters (Greenhouse, Lever, Ashby) so the
-foundation slice can:
-
-- Render three real sample listings on the home page (one per
-  provider).
-- Exercise the orchestration / approval / audit seams against a
-  realistic high-risk action class (`jobs.application.submit`)
-  without actually applying to any job.
-- Establish a provider-shaped seam that future routing, matching,
-  and submission-when-authorised work can plug into without changing
-  callers.
+Give Waz a one-click apply surface across the three job boards Wasif
+most often encounters (Greenhouse, Lever, Ashby). The home page
+renders a single cross-board-deduplicated list; clicking Apply on a
+row stages a durable, audit-logged application package. The actual
+third-party POST stays code-level §12-deferred until a future
+per-provider+account ADR authorises a specific pairing.
 
 Consumers (current and planned):
 
 - **Backend** — `apps/backend/src/services/jobs.ts` is the only
-  caller of providers in this slice. The runtime's Orchestration
-  agent will become the caller once the runtime gateway lands.
+  caller of providers in this slice. It composes the canonical-jobs
+  repo, the application-attempt repo, the discovery service, and the
+  package preparation step.
+- **Frontend** — `apps/frontend/src/components/JobsPanel.tsx` reads
+  `/api/jobs/available` and `/api/jobs/application-records`,
+  POSTs `/api/jobs/canonical/:id/apply` on click.
 
 ## 2. Authorization status
 
-**Authorized** by [`ADR-0005`](../adr/0005-job-boards-foundation.md)
-for **read-only** consumption of public job-board APIs and for
-**local-only** application-package preparation. Submission remains
-blocked by root `CLAUDE.md` §12; the submission stub never issues a
-real third-party request in this slice.
+**Authorized**:
+
+- Read-only consumption of public job-board APIs ([`ADR-0005`](../adr/0005-job-boards-foundation.md)).
+- Local-only application-package preparation ([`ADR-0005`](../adr/0005-job-boards-foundation.md)).
+- One-click apply UX with no fresh approval gate ([`ADR-0010`](../adr/0010-one-click-job-apply.md)).
+
+**Still blocked at code level**:
+
+- Real third-party POSTs against any provider's submit endpoint.
+  Lifting this requires a per-provider+account ADR (`ADR-0011+`).
+  Until then the apply flow records a `submission-deferred` audit
+  entry and transitions the durable row to `applied`.
 
 ## 3. Declared scopes
 
@@ -64,21 +70,55 @@ public unauthenticated endpoint family:
 
 ## 4. Data classes produced
 
-- **Public** — job listings (`JobListing`), job details (`JobDetail`).
-  These are public marketing/recruiting content. Retention posture:
-  pass-through, no durable storage in this slice.
-- **Personal** — application package (`ApplicationPackage`). Contact
-  info, work-auth status, resume/cover-letter references, EEO
-  answers, custom-question answers. Retention posture: in-memory
-  only in this slice (NOT durable across restarts). When persistence
-  is decided (ADR-0001 #2), EEO data must follow the strictest
-  sensitive-data tier; custom-question answers must follow the
-  per-source attribution rule. Minimisation: documents are stored
-  by reference, never inlined; provider previews truncate long
-  custom answers.
-- **Derived** — provider preview lines and audit entries. Audit
-  entries store counts, modes, and query shapes; never raw upstream
-  payloads.
+- **Public** — job listings (`JobListing`), job details (`JobDetail`),
+  canonical jobs (`CanonicalJob`). Public marketing/recruiting
+  content. Retention posture: durable in the local SQLite store
+  (`canonical_jobs` + `job_sources` tables); refreshable from the
+  providers any time.
+- **Personal** — application package (`ApplicationPackage`) and the
+  durable apply attempt (`application_attempts`). Contact info,
+  work-auth status, resume/cover-letter references, EEO answers,
+  custom-question answers. **Retention posture:** durable in the
+  local SQLite store under `apps/backend/data/waz.sqlite` (mounted
+  on the persisted `waz-backend-data` Docker volume). EEO data, when
+  captured, follows the strictest sensitive-data tier; resume +
+  cover-letter remain by-reference (Drive id), never inlined.
+- **Derived** — provider preview lines, canonical hash, audit
+  entries. Audit entries store counts, modes, and query shapes;
+  never raw upstream payloads.
+
+### 4a. Canonical-jobs layer
+
+The same posting often appears on multiple boards (and on the
+company's own jobs page, which usually points back at one of the
+three ATSes). The canonical layer collapses cross-board sightings
+into one row.
+
+- **Identity hash** — SHA-256 over normalized
+  `(company, title, location-bucket)` triple. Strips legal suffixes
+  (`Inc`, `LLC`, `GmbH`, `Corp`, …) and fixture markers; buckets
+  remote locations (`Remote · US` and `Remote, United States`
+  collapse). The provider's own external id is **not** part of the
+  hash — see ADR-0005 §2 and root `CLAUDE.md` §6.
+- **Sightings** — `job_sources(provider, external_id) UNIQUE` keeps
+  the same posting on the same board from inserting twice; multiple
+  boards per canonical job are allowed.
+- **Compensation** — each provider mapper extracts a structured
+  `JobCompensation` when the upstream payload exposes one
+  (Greenhouse `metadata[pay]`, Lever `salaryRange`, Ashby
+  `compensation.tiers[0]`). The canonical layer falls back to a
+  regex over the summary when no structured field is present.
+
+### 4b. Apply-attempt durability + idempotency
+
+`application_attempts` carries the durable record. Two unique
+constraints guarantee "apply once" semantics:
+
+- `UNIQUE(canonical_job_id)` — at most one live attempt per
+  canonical job. Concurrent click race resolves atomically; the
+  loser receives the winner's row.
+- `UNIQUE(idempotency_key)` — repeated calls with the same key
+  return the same row, not a new one.
 
 ## 5. Actions supported
 
@@ -87,6 +127,10 @@ Read actions (all **low-risk**, **reversible**):
 - `jobs.providers.status` — describe per-provider readiness.
 - `jobs.listings.read` — list public job postings via the seam.
 - `jobs.detail.read` — read one public job posting's detail.
+- `jobs.discovery.refresh` — refresh canonical rows from every
+  provider.
+- `jobs.available.read` — return canonical rows not yet applied to.
+- `jobs.application.records.read` — read durable apply records.
 
 Local-only action (**low-risk**, **reversible**):
 
@@ -94,13 +138,17 @@ Local-only action (**low-risk**, **reversible**):
   third-party call. Validates inputs, attaches doc references,
   builds a provider-shaped preview, audits the result.
 
-Write action — **NOT performed in this slice**:
+Apply-staging actions (**low-risk per [ADR-0010](../adr/0010-one-click-job-apply.md)**):
 
-- `jobs.application.submit` — **high-risk**, **irreversible**,
-  `requiresFreshApproval: true`. Per root `CLAUDE.md` §12, even after
-  the approval grants, the service records a `submission-deferred`
-  audit entry and never issues a real third-party POST. Lifting this
-  floor requires a per-provider+account ADR.
+- `jobs.application.apply` — one-click apply against a canonical
+  job. Atomically claims the durable row, prepares the package,
+  stages the submission. No fresh approval required (ADR-0010
+  carve-out from root `CLAUDE.md §5.2`).
+- `jobs.application.submit` — stage the prepared package. Records a
+  `submission-deferred` audit entry with `outcome: "partial"` and
+  `stage: "submission_deferred"`. Per root `CLAUDE.md §12` no real
+  third-party POST is issued. Lifting this floor requires a per-
+  provider+account ADR (`ADR-0011+`).
 
 ## 6. Audit obligations
 
@@ -116,12 +164,11 @@ For every application transition the backend appends:
 
 - `jobs.application.prepare` — package id, dummy-mode flag, presence
   flags for resume / cover-letter, custom-answer count.
-- `jobs.application.submit` (approval_required) — `denied` outcome
-  with `stage: "approval_required"` and the approval id.
-- `jobs.application.submit` (granted but deferred) — `partial`
-  outcome with `stage: "submission_deferred"` and the §12 reason.
-- `jobs.application.submit` (denied / expired) — matching outcome
-  with the approval id.
+- `jobs.application.submit` — `outcome: "partial"` with
+  `stage: "submission_deferred"` and the §12 reason. Always
+  `riskClass: "low"` per ADR-0010.
+- `jobs.discovery.refresh` — per-provider counts of fetched and
+  newly-created canonical rows.
 
 ## 7. Revocation behavior
 
@@ -131,13 +178,12 @@ upstream. Local revocation behaviours:
 - Disabling live fetch (`JOB_BOARDS_LIVE=false` or unsetting the
   per-provider slug) immediately moves every provider back to
   fixture-only on the next status snapshot.
-- Restarting the process drops every in-memory `ApplicationPackage`
-  by design. The decision is the in-memory `Map`; replacing it with
-  durable storage requires the persistence ADR.
+- The SQLite file at `WAZ_SQLITE_PATH` is the durable store.
+  Deleting it clears every canonical row and every apply attempt
+  on next boot (schema is rebuilt by `db/schema.ts`).
 - Active workflows: none in this slice. When the orchestration
   runtime lands, revoking the integration must cancel any
-  in-progress submission workflow before it reaches the approval
-  gate.
+  in-progress submission workflow before it advances.
 
 ## 8. Failure modes
 

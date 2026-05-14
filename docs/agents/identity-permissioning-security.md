@@ -43,12 +43,46 @@ No other agent reaches outside Waz without consulting it.
   here.
 - **Run approval workflows** for medium- and high-risk actions per
   [`../risk-model/action-risk-classification.md`](../risk-model/action-risk-classification.md).
+- **Enforce fresh-approval semantics** for the action classes flagged
+  `requiresFreshApproval` in the permissions catalog. A grant cannot
+  be reused across action invocations; a new approval issuance is
+  required per call. Authorized fresh-approval classes today are
+  fixed by [`../adr/0006-gmail-send-authorized.md`](../adr/0006-gmail-send-authorized.md)
+  and [`../adr/0009-google-comprehensive-mutation.md`](../adr/0009-google-comprehensive-mutation.md)
+  §3 (deletes, sharing changes, externally-visible calendar
+  modifies, and send).
 - **Maintain the audit log** — append-only, source-attributed, queryable
-  by Wasif.
+  by Wasif. For mutation classes, emit the five-event chain in
+  [`../security/audit-logging.md`](../security/audit-logging.md) §7
+  (`prepare → approvals.issued → approvals.granted|denied →
+  execute attempt → execute outcome`).
+- **Enforce the OAuth-scope allowlist.** Per
+  [`../integrations/google.md`](../integrations/google.md) §3 (set
+  by [`ADR-0009 §1`](../adr/0009-google-comprehensive-mutation.md)),
+  the Google allowlist is exactly: `openid email profile`,
+  `gmail.modify`, `calendar`, `drive`, `documents`, `contacts`. A
+  token that carries any scope outside this set is rejected at
+  bootstrap and at refresh; the rejection is treated as a
+  configuration error to surface, not a license to broaden (root
+  [`CLAUDE.md`](../../CLAUDE.md) §5.1).
+- **Actively reject forbidden scope fragments.** Even though the
+  ADR-0009 allowlist is wider than ADR-0004's, the forbidden-fragment
+  filter still actively rejects: Workspace admin scopes
+  (`admin.directory.*`, `admin.reports.*`, `admin.datatransfer.*`,
+  and any other `admin.*` namespace), `drive.scripts` and any Apps
+  Script execution scope, `gmail.metadata`, Gmail settings scopes
+  (filters, forwarding addresses, vacation responder), and any
+  domain-wide-delegation scope.
 - **Detect anomalies** — unexpected scope expansions, action bursts,
   unfamiliar destinations, repeated approval rejections.
 - **Enforce least privilege.** When a request can be served with a
-  narrower scope, narrow it.
+  narrower scope, narrow it. ADR-0009 widened the *consent-time*
+  scope set so the existing wider-scoped refresh token at bootstrap
+  is accepted, but at runtime the gating layer is **action-level
+  authorization** — the action-class catalogue in
+  [`../integrations/google.md`](../integrations/google.md) §5 plus
+  the approval gate. A scope the token carries is **not** a license
+  to use it; only a classified, approved action class is.
 
 ## 4. Inputs
 

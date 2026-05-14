@@ -15,10 +15,15 @@ the runtime.
    TypeScript 5 + Fastify 4. Persistence is a Postgres 16 placeholder
    with no committed schema. Changing any of these requires a new
    ADR; route to `product-architect`.
-2. **OpenAI is authorized for `/api/chat` ONLY (ADR-0003).** No
-   other code path may import the OpenAI SDK or instantiate
-   `OpenAiProvider`. Adding a second LLM consumer requires the
-   LLM-routing ADR. The `LlmProvider` interface is the swap point.
+2. **LLM consumers are explicitly listed.** Currently authorised:
+   - `/api/chat` (ADR-0003) — foundation-test chat.
+   - `/api/google/gmail/draft-suggest` (ADR-0011) — Gmail reply
+     draft generation via the `LlmProvider` interface.
+
+   No other code path may import the OpenAI SDK or instantiate
+   `OpenAiProvider`; both authorised paths consume the
+   `LlmProvider` interface, which is the swap point. Adding a
+   third consumer requires a new ADR.
 3. **Every action runs through `services/permissions.ts:authorize`.**
    Action ids that aren't in the catalog throw — that is the
    intended behavior. Adding an action means adding a descriptor

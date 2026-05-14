@@ -4,20 +4,31 @@
 import type {
   ApplicationPackageResponse,
   ApplicationPreparationRequest,
+  ApplicationRecordsResponse,
   ApplicationSubmissionRequest,
   ApplicationSubmissionResponse,
+  ApplyCanonicalRequest,
+  ApplyCanonicalResponse,
   ApprovalDecisionRequest,
   ApprovalDecisionResponse,
+  ApprovalsListResponse,
+  AvailableJobsResponse,
   BankingAccountsResponse,
   BankingHealthResponse,
   BankingSummaryResponse,
   BankingTransactionsResponse,
+  CalendarEventDetailResponse,
   CalendarSnippetsResponse,
   CandidatePackageResponse,
   ChatRequest,
   ChatResponse,
+  DriveFileDetailResponse,
+  DriveFilePreviewResponse,
   DriveSnippetsResponse,
   ErrorEnvelope,
+  GmailDraftSuggestRequest,
+  GmailDraftSuggestResponse,
+  GmailMessageDetailResponse,
   GmailPrepareSendRequest,
   GmailPrepareSendResponse,
   GmailRecipientSuggestionsResponse,
@@ -89,9 +100,39 @@ export const api = {
     authUrl: () => request<GoogleAuthUrlResponse>("/api/google/auth/url"),
     disconnect: () =>
       request<GoogleDisconnectResponse>("/api/google/disconnect", { method: "POST" }),
-    gmail: () => request<GmailSnippetsResponse>("/api/google/gmail/recent"),
-    calendar: () => request<CalendarSnippetsResponse>("/api/google/calendar/upcoming"),
-    drive: () => request<DriveSnippetsResponse>("/api/google/drive/recent"),
+    gmail: (limit?: number) =>
+      request<GmailSnippetsResponse>(
+        `/api/google/gmail/recent${limit ? `?limit=${limit}` : ""}`,
+      ),
+    calendar: (limit?: number) =>
+      request<CalendarSnippetsResponse>(
+        `/api/google/calendar/upcoming${limit ? `?limit=${limit}` : ""}`,
+      ),
+    drive: (limit?: number) =>
+      request<DriveSnippetsResponse>(
+        `/api/google/drive/recent${limit ? `?limit=${limit}` : ""}`,
+      ),
+    gmailMessage: (id: string) =>
+      request<GmailMessageDetailResponse>(
+        `/api/google/gmail/message/${encodeURIComponent(id)}`,
+      ),
+    calendarEvent: (id: string) =>
+      request<CalendarEventDetailResponse>(
+        `/api/google/calendar/event/${encodeURIComponent(id)}`,
+      ),
+    driveFile: (id: string) =>
+      request<DriveFileDetailResponse>(
+        `/api/google/drive/file/${encodeURIComponent(id)}`,
+      ),
+    driveFilePreview: (id: string) =>
+      request<DriveFilePreviewResponse>(
+        `/api/google/drive/file/${encodeURIComponent(id)}/preview`,
+      ),
+    suggestDraft: (body: GmailDraftSuggestRequest) =>
+      request<GmailDraftSuggestResponse>("/api/google/gmail/draft-suggest", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
     gmailRecipientSuggestions: () =>
       request<GmailRecipientSuggestionsResponse>(
         "/api/google/gmail/recipient-suggestions",
@@ -108,6 +149,8 @@ export const api = {
       }),
   },
   approvals: {
+    list: () => request<ApprovalsListResponse>("/api/approvals"),
+    pending: () => request<ApprovalsListResponse>("/api/approvals/pending"),
     decide: (id: string, body: ApprovalDecisionRequest) =>
       request<ApprovalDecisionResponse>(
         `/api/approvals/${encodeURIComponent(id)}/decision`,
@@ -143,6 +186,17 @@ export const api = {
         `/api/jobs/applications/${encodeURIComponent(id)}/submit`,
         { method: "POST", body: JSON.stringify(body) },
       ),
+    available: (perProvider?: number) =>
+      request<AvailableJobsResponse>(
+        `/api/jobs/available${perProvider ? `?perProvider=${perProvider}` : ""}`,
+      ),
+    applyCanonical: (canonicalId: string, body: ApplyCanonicalRequest = {}) =>
+      request<ApplyCanonicalResponse>(
+        `/api/jobs/canonical/${encodeURIComponent(canonicalId)}/apply`,
+        { method: "POST", body: JSON.stringify(body) },
+      ),
+    applicationRecords: () =>
+      request<ApplicationRecordsResponse>("/api/jobs/application-records"),
   },
 };
 

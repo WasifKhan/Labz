@@ -21,7 +21,7 @@ function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     host: "127.0.0.1",
     port: 0,
     corsOrigins: ["http://localhost:5173"],
-    database: { url: null },
+    database: { url: null, sqlitePath: ":memory:" },
     llm: {
       openaiConfigured: false,
       openaiApiKey: null,

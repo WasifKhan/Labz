@@ -1,8 +1,16 @@
+/// <reference types="vitest" />
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 export default defineConfig({
   plugins: [react()],
+  // Vitest config — happy path: pure-function tests don't need a DOM,
+  // a handful of context/component tests opt into jsdom via a doc
+  // comment at the top of the file (`@vitest-environment jsdom`).
+  test: {
+    include: ["src/**/*.test.{ts,tsx}"],
+    environment: "node",
+  },
   server: {
     host: "0.0.0.0",
     port: 5173,

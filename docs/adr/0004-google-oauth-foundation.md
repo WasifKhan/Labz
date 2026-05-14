@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-05-13
 - **Owner:** Wasif
+- **Superseded-in-part by:** [ADR-0009](./0009-google-comprehensive-mutation.md) §1 (the read-only scope table is widened to the mutation scope set: `gmail.modify`, full `calendar`, full `drive`, `documents`, `contacts`). ADR-0004 §3 (server-side only), §4 (foundation-slice token storage), §6 (OAuth flow), §9 (audit), and §10 (modular structure) remain canonical.
 
 ## Context
 

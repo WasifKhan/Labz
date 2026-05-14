@@ -1,6 +1,14 @@
 import type {
+  CalendarEventDetail,
+  CalendarEventDetailResponse,
   CalendarSnippetsResponse,
+  DriveFileDetail,
+  DriveFileDetailResponse,
+  DriveFilePreview,
+  DriveFilePreviewKind,
+  DriveFilePreviewResponse,
   DriveSnippetsResponse,
+  GmailMessageDetailResponse,
   GmailSnippetsResponse,
   GoogleAuthUrlResponse,
   GoogleDisconnectResponse,
@@ -12,16 +20,29 @@ import type { AppConfig } from "../config.js";
 import { ServiceUnavailableError, UpstreamError, ValidationError } from "../errors.js";
 import {
   GOOGLE_REQUESTED_SCOPES,
-  GOOGLE_SCOPE_CALENDAR_READONLY,
-  GOOGLE_SCOPE_DRIVE_METADATA_READONLY,
-  GOOGLE_SCOPE_GMAIL_READONLY,
+  GOOGLE_SCOPE_CALENDAR,
+  GOOGLE_SCOPE_CONTACTS,
+  GOOGLE_SCOPE_DOCUMENTS,
+  GOOGLE_SCOPE_DRIVE,
+  GOOGLE_SCOPE_GMAIL_MODIFY,
   GoogleOAuthClient,
   OAuthScopeWidenedError,
   OAuthUpstreamError,
   CalendarClient,
+  ContactsClient,
+  DocsClient,
   DriveClient,
   FileTokenStore,
   GmailClient,
+  hasCalendarReadAccess,
+  hasContactsWriteAccess,
+  hasDocsWriteAccess,
+  hasDriveReadAccess,
+  hasGmailReadAccess,
+  hasGmailSendAccess,
+  hasGmailWriteAccess,
+  hasCalendarWriteAccess,
+  hasDriveWriteAccess,
   hasScope,
   type StoredTokens,
   type TokenStore,
@@ -30,6 +51,7 @@ import {
 import type { ApprovalsService } from "./approvals.js";
 import type { AuditLog } from "./audit.js";
 import { GmailSendService } from "./gmail-send.js";
+import { GoogleMutationsService } from "./google-mutations.js";
 import { authorize } from "./permissions.js";
 
 /**
@@ -56,10 +78,13 @@ export class GoogleService {
   private readonly gmail = new GmailClient();
   private readonly calendar = new CalendarClient();
   private readonly drive = new DriveClient();
+  private readonly docs = new DocsClient();
+  private readonly contacts = new ContactsClient();
   private bootstrapped = false;
   /** Cached identity for the current connection; null until first read. */
   private cachedIdentity: GoogleIdentity | null = null;
   readonly gmailSend: GmailSendService;
+  readonly mutations: GoogleMutationsService;
 
   constructor(
     private readonly config: AppConfig,
@@ -86,6 +111,18 @@ export class GoogleService {
       oauth: this.oauth,
       tokenStore: this.tokenStore,
       gmail: this.gmail,
+      approvals,
+      audit,
+      resolveSenderEmail: () => this.resolveSenderEmail(),
+    });
+    this.mutations = new GoogleMutationsService({
+      oauth: this.oauth,
+      tokenStore: this.tokenStore,
+      gmail: this.gmail,
+      calendar: this.calendar,
+      drive: this.drive,
+      docs: this.docs,
+      contacts: this.contacts,
       approvals,
       audit,
       resolveSenderEmail: () => this.resolveSenderEmail(),
@@ -131,10 +168,10 @@ export class GoogleService {
       return { items: [], note: "Google is not connected.", attempted: false };
     }
     const scopes = tokens.scope.split(/\s+/).filter(Boolean);
-    if (!hasScope(scopes, "https://www.googleapis.com/auth/drive.metadata.readonly")) {
+    if (!hasDriveReadAccess(scopes)) {
       return {
         items: [],
-        note: "Drive metadata scope is missing. Re-run consent to enable resume detection.",
+        note: "Drive scope is missing. Re-run consent to enable resume detection.",
         attempted: false,
       };
     }
@@ -160,7 +197,7 @@ export class GoogleService {
         target: "google:drive:user",
         outcome: "success",
         detail: {
-          scope: "https://www.googleapis.com/auth/drive.metadata.readonly",
+          scope: GOOGLE_SCOPE_DRIVE,
           hint,
           scanned: items.length,
           matched: filtered.length,
@@ -198,7 +235,7 @@ export class GoogleService {
     const tokens = await this.oauth.getAccessToken().catch(() => null);
     if (!tokens) return null;
     const scopes = tokens.scope.split(/\s+/).filter(Boolean);
-    if (!hasScope(scopes, GOOGLE_SCOPE_GMAIL_READONLY)) return null;
+    if (!hasGmailReadAccess(scopes)) return null;
     try {
       const { items } = await this.gmail.listRecentInbox(tokens.accessToken, 10);
       const sinceMs = Date.parse(since);
@@ -222,6 +259,19 @@ export class GoogleService {
 
   isConfigured(): boolean {
     return this.oauth !== null;
+  }
+
+  /**
+   * Accessors used by sibling services that share the same Google
+   * connection state. Currently consumed by GmailDraftSuggestService
+   * (ADR-0011) which reads the source message via the same surface
+   * client + token store so connection state stays consistent.
+   */
+  getOAuthClient(): GoogleOAuthClient | null {
+    return this.oauth;
+  }
+  getGmailClient(): GmailClient {
+    return this.gmail;
   }
 
   /** Idempotent boot step: if a refresh token is in env and no token file exists, seed one. */
@@ -483,7 +533,9 @@ export class GoogleService {
   async gmailRecent(limit?: number): Promise<GmailSnippetsResponse> {
     return this.runSnippet({
       actionClass: "google.gmail.snippet.read",
-      scope: GOOGLE_SCOPE_GMAIL_READONLY,
+      // ADR-0009 §1: gmail.modify subsumes gmail.readonly.
+      scope: GOOGLE_SCOPE_GMAIL_MODIFY,
+      scopeCheck: hasGmailReadAccess,
       target: "google:gmail:primary",
       queryShape: { q: "in:inbox", maxResults: limit ?? 5 },
       fetch: async (accessToken) => {
@@ -499,7 +551,9 @@ export class GoogleService {
   async calendarUpcoming(limit?: number): Promise<CalendarSnippetsResponse> {
     return this.runSnippet({
       actionClass: "google.calendar.snippet.read",
-      scope: GOOGLE_SCOPE_CALENDAR_READONLY,
+      // ADR-0009 §1: full calendar subsumes calendar.readonly.
+      scope: GOOGLE_SCOPE_CALENDAR,
+      scopeCheck: hasCalendarReadAccess,
       target: "google:calendar:primary",
       queryShape: { calendar: "primary", maxResults: limit ?? 5 },
       fetch: async (accessToken) => {
@@ -512,7 +566,9 @@ export class GoogleService {
   async driveRecent(limit?: number): Promise<DriveSnippetsResponse> {
     return this.runSnippet({
       actionClass: "google.drive.snippet.read",
-      scope: GOOGLE_SCOPE_DRIVE_METADATA_READONLY,
+      // ADR-0009 §1: full drive subsumes drive.metadata.readonly.
+      scope: GOOGLE_SCOPE_DRIVE,
+      scopeCheck: hasDriveReadAccess,
       target: "google:drive:user",
       queryShape: { orderBy: "modifiedTime desc", pageSize: limit ?? 5 },
       fetch: async (accessToken) => {
@@ -520,6 +576,600 @@ export class GoogleService {
         return { items };
       },
     });
+  }
+
+  // ---- Single-item detail reads --------------------------------------
+
+  /**
+   * Read one Gmail message in detail. Returns the plain-text body and
+   * minimised header / attachment metadata. Body bytes are never
+   * written to the audit log; only character length.
+   */
+  async gmailMessageDetail(id: string): Promise<GmailMessageDetailResponse> {
+    this.allow("google.gmail.message.read");
+    await this.ensureBootstrapped();
+    const timestamp = new Date().toISOString();
+    const safeId = id.trim();
+    if (!safeId) {
+      return { state: "not-found", reason: "Message id is required.", timestamp };
+    }
+    if (!this.oauth) {
+      return {
+        state: "disconnected",
+        reason: "GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET not set.",
+        timestamp,
+      };
+    }
+    let tokens: StoredTokens | null;
+    try {
+      tokens = await this.oauth.getAccessToken();
+    } catch (err) {
+      const handled = await this.handleAuthFailure("google.gmail.message.read", err);
+      if (handled.disconnected) {
+        return { state: "disconnected", reason: handled.reason, timestamp };
+      }
+      throw err;
+    }
+    if (!tokens) {
+      return {
+        state: "disconnected",
+        reason: "Google is not connected.",
+        timestamp,
+      };
+    }
+    const scopes = tokens.scope.split(/\s+/).filter(Boolean);
+    if (!hasGmailReadAccess(scopes)) {
+      return {
+        state: "disconnected",
+        reason:
+          "The stored token does not include the Gmail scope. Re-run consent.",
+        timestamp,
+      };
+    }
+    try {
+      const detail = await this.gmail.getMessageDetail(tokens.accessToken, safeId);
+      if (!detail) {
+        return {
+          state: "not-found",
+          reason: `Gmail message "${safeId}" was not found.`,
+          timestamp,
+        };
+      }
+      const entry = this.audit.append({
+        actor: "backend.services.google.gmail",
+        actionClass: "google.gmail.message.read",
+        riskClass: "low",
+        reversibility: "reversible",
+        target: `google:gmail:message:${safeId}`,
+        outcome: "success",
+        detail: {
+          scope: GOOGLE_SCOPE_GMAIL_MODIFY,
+          messageId: safeId,
+          threadId: detail.threadId,
+          bodyLength: detail.bodyText.length,
+          attachments: detail.attachments.length,
+        },
+      });
+      return {
+        state: "connected",
+        message: detail,
+        fetchedAt: entry.timestamp,
+        scope: GOOGLE_SCOPE_GMAIL_MODIFY,
+        auditId: entry.id,
+      };
+    } catch (err) {
+      const handled = await this.handleAuthFailure("google.gmail.message.read", err);
+      if (handled.disconnected) {
+        return { state: "disconnected", reason: handled.reason, timestamp };
+      }
+      this.audit.append({
+        actor: "backend.services.google.gmail",
+        actionClass: "google.gmail.message.read",
+        riskClass: "low",
+        reversibility: "reversible",
+        target: `google:gmail:message:${safeId}`,
+        outcome: "failure",
+        detail: { scope: GOOGLE_SCOPE_GMAIL_MODIFY, error: errorSummary(err) },
+      });
+      if (err instanceof OAuthUpstreamError) {
+        throw new UpstreamError(`Google API error (${err.status}).`, {
+          provider: "google",
+          upstreamStatus: err.status,
+        });
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Fetch one attachment's bytes for streaming. The route layer is
+   * responsible for the actual HTTP response (Content-Type,
+   * Content-Disposition); this method enforces auth + scope, re-reads
+   * the message detail so the served MIME type and filename come from
+   * Gmail (not from a request param), and audit-logs the call.
+   *
+   * Returns a discriminated union the route adapter consumes; bytes
+   * never appear in the audit log.
+   */
+  async gmailAttachment(
+    messageId: string,
+    attachmentId: string,
+  ): Promise<
+    | {
+        kind: "ok";
+        filename: string;
+        mimeType: string;
+        size: number;
+        bytes: Buffer;
+        auditId: string;
+      }
+    | { kind: "not-connected"; reason: string }
+    | { kind: "not-found"; reason: string }
+  > {
+    this.allow("google.gmail.attachment.read");
+    await this.ensureBootstrapped();
+    const safeMsg = messageId.trim();
+    const safeAtt = attachmentId.trim();
+    if (!safeMsg || !safeAtt) {
+      return { kind: "not-found", reason: "Message id and attachment id are required." };
+    }
+    if (!this.oauth) {
+      return {
+        kind: "not-connected",
+        reason: "GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET not set.",
+      };
+    }
+    let tokens: StoredTokens | null;
+    try {
+      tokens = await this.oauth.getAccessToken();
+    } catch (err) {
+      const handled = await this.handleAuthFailure("google.gmail.attachment.read", err);
+      if (handled.disconnected) {
+        return { kind: "not-connected", reason: handled.reason };
+      }
+      throw err;
+    }
+    if (!tokens) {
+      return { kind: "not-connected", reason: "Google is not connected." };
+    }
+    const scopes = tokens.scope.split(/\s+/).filter(Boolean);
+    if (!hasGmailReadAccess(scopes)) {
+      return {
+        kind: "not-connected",
+        reason: "The stored token does not include the Gmail scope. Re-run consent.",
+      };
+    }
+
+    // Step 1: re-read the message to look up the attachment metadata.
+    // The MIME type and filename we serve come from Gmail, never from
+    // a request parameter — preventing the route from being coerced
+    // into serving arbitrary bytes with an attacker-chosen MIME type.
+    let detail;
+    try {
+      detail = await this.gmail.getMessageDetail(tokens.accessToken, safeMsg);
+    } catch (err) {
+      const handled = await this.handleAuthFailure("google.gmail.attachment.read", err);
+      if (handled.disconnected) {
+        return { kind: "not-connected", reason: handled.reason };
+      }
+      this.audit.append({
+        actor: "backend.services.google.gmail",
+        actionClass: "google.gmail.attachment.read",
+        riskClass: "low",
+        reversibility: "reversible",
+        target: `google:gmail:message:${safeMsg}:attachment:${safeAtt}`,
+        outcome: "failure",
+        detail: { scope: GOOGLE_SCOPE_GMAIL_MODIFY, stage: "metadata", error: errorSummary(err) },
+      });
+      if (err instanceof OAuthUpstreamError) {
+        throw new UpstreamError(`Google API error (${err.status}).`, {
+          provider: "google",
+          upstreamStatus: err.status,
+        });
+      }
+      throw err;
+    }
+    if (!detail) {
+      return { kind: "not-found", reason: `Gmail message "${safeMsg}" was not found.` };
+    }
+    const meta = detail.attachments.find((a) => a.attachmentId === safeAtt);
+    if (!meta) {
+      return {
+        kind: "not-found",
+        reason: `No attachment "${safeAtt}" on message "${safeMsg}".`,
+      };
+    }
+
+    // Step 2: fetch the bytes.
+    try {
+      const fetched = await this.gmail.getAttachment(
+        tokens.accessToken,
+        safeMsg,
+        safeAtt,
+      );
+      if (!fetched) {
+        return {
+          kind: "not-found",
+          reason: `Attachment "${safeAtt}" not found upstream.`,
+        };
+      }
+      const entry = this.audit.append({
+        actor: "backend.services.google.gmail",
+        actionClass: "google.gmail.attachment.read",
+        riskClass: "low",
+        reversibility: "reversible",
+        target: `google:gmail:message:${safeMsg}:attachment:${safeAtt}`,
+        outcome: "success",
+        detail: {
+          scope: GOOGLE_SCOPE_GMAIL_MODIFY,
+          messageId: safeMsg,
+          attachmentId: safeAtt,
+          filename: meta.filename,
+          mimeType: meta.mimeType,
+          size: fetched.size,
+        },
+      });
+      return {
+        kind: "ok",
+        filename: meta.filename,
+        mimeType: meta.mimeType,
+        size: fetched.size,
+        bytes: fetched.bytes,
+        auditId: entry.id,
+      };
+    } catch (err) {
+      const handled = await this.handleAuthFailure("google.gmail.attachment.read", err);
+      if (handled.disconnected) {
+        return { kind: "not-connected", reason: handled.reason };
+      }
+      this.audit.append({
+        actor: "backend.services.google.gmail",
+        actionClass: "google.gmail.attachment.read",
+        riskClass: "low",
+        reversibility: "reversible",
+        target: `google:gmail:message:${safeMsg}:attachment:${safeAtt}`,
+        outcome: "failure",
+        detail: { scope: GOOGLE_SCOPE_GMAIL_MODIFY, stage: "bytes", error: errorSummary(err) },
+      });
+      if (err instanceof OAuthUpstreamError) {
+        throw new UpstreamError(`Google API error (${err.status}).`, {
+          provider: "google",
+          upstreamStatus: err.status,
+        });
+      }
+      throw err;
+    }
+  }
+
+  async calendarEventDetail(id: string): Promise<CalendarEventDetailResponse> {
+    this.allow("google.calendar.event.read");
+    await this.ensureBootstrapped();
+    const timestamp = new Date().toISOString();
+    const safeId = id.trim();
+    if (!safeId) {
+      return { state: "not-found", reason: "Event id is required.", timestamp };
+    }
+    if (!this.oauth) {
+      return {
+        state: "disconnected",
+        reason: "GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET not set.",
+        timestamp,
+      };
+    }
+    let tokens: StoredTokens | null;
+    try {
+      tokens = await this.oauth.getAccessToken();
+    } catch (err) {
+      const handled = await this.handleAuthFailure("google.calendar.event.read", err);
+      if (handled.disconnected) {
+        return { state: "disconnected", reason: handled.reason, timestamp };
+      }
+      throw err;
+    }
+    if (!tokens) {
+      return { state: "disconnected", reason: "Google is not connected.", timestamp };
+    }
+    const scopes = tokens.scope.split(/\s+/).filter(Boolean);
+    if (!hasCalendarReadAccess(scopes)) {
+      return {
+        state: "disconnected",
+        reason: "The stored token does not include the Calendar scope.",
+        timestamp,
+      };
+    }
+    try {
+      const resource = await this.calendar.getEvent(tokens.accessToken, safeId);
+      if (!resource) {
+        return {
+          state: "not-found",
+          reason: `Calendar event "${safeId}" was not found.`,
+          timestamp,
+        };
+      }
+      const detail = toCalendarEventDetail(resource);
+      const entry = this.audit.append({
+        actor: "backend.services.google.calendar",
+        actionClass: "google.calendar.event.read",
+        riskClass: "low",
+        reversibility: "reversible",
+        target: `google:calendar:event:${safeId}`,
+        outcome: "success",
+        detail: {
+          scope: GOOGLE_SCOPE_CALENDAR,
+          eventId: safeId,
+          hasAttendees: detail.attendees.length > 0,
+        },
+      });
+      return {
+        state: "connected",
+        event: detail,
+        fetchedAt: entry.timestamp,
+        scope: GOOGLE_SCOPE_CALENDAR,
+        auditId: entry.id,
+      };
+    } catch (err) {
+      const handled = await this.handleAuthFailure("google.calendar.event.read", err);
+      if (handled.disconnected) {
+        return { state: "disconnected", reason: handled.reason, timestamp };
+      }
+      this.audit.append({
+        actor: "backend.services.google.calendar",
+        actionClass: "google.calendar.event.read",
+        riskClass: "low",
+        reversibility: "reversible",
+        target: `google:calendar:event:${safeId}`,
+        outcome: "failure",
+        detail: { scope: GOOGLE_SCOPE_CALENDAR, error: errorSummary(err) },
+      });
+      if (err instanceof OAuthUpstreamError) {
+        throw new UpstreamError(`Google API error (${err.status}).`, {
+          provider: "google",
+          upstreamStatus: err.status,
+        });
+      }
+      throw err;
+    }
+  }
+
+  async driveFilePreview(id: string): Promise<DriveFilePreviewResponse> {
+    this.allow("google.drive.file.preview");
+    await this.ensureBootstrapped();
+    const timestamp = new Date().toISOString();
+    const safeId = id.trim();
+    if (!safeId) {
+      return { state: "not-found", reason: "File id is required.", timestamp };
+    }
+    if (!this.oauth) {
+      return {
+        state: "disconnected",
+        reason: "GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET not set.",
+        timestamp,
+      };
+    }
+    let tokens: StoredTokens | null;
+    try {
+      tokens = await this.oauth.getAccessToken();
+    } catch (err) {
+      const handled = await this.handleAuthFailure("google.drive.file.preview", err);
+      if (handled.disconnected) {
+        return { state: "disconnected", reason: handled.reason, timestamp };
+      }
+      throw err;
+    }
+    if (!tokens) {
+      return { state: "disconnected", reason: "Google is not connected.", timestamp };
+    }
+    const scopes = tokens.scope.split(/\s+/).filter(Boolean);
+    if (!hasDriveReadAccess(scopes)) {
+      return {
+        state: "disconnected",
+        reason: "The stored token does not include the Drive scope.",
+        timestamp,
+      };
+    }
+    try {
+      const resource = await this.drive.getFile(tokens.accessToken, safeId);
+      if (!resource) {
+        return {
+          state: "not-found",
+          reason: `Drive file "${safeId}" was not found.`,
+          timestamp,
+        };
+      }
+      const previewKind = pickPreviewKind(resource.mimeType);
+      if (previewKind === "unsupported") {
+        this.audit.append({
+          actor: "backend.services.google.drive",
+          actionClass: "google.drive.file.preview",
+          riskClass: "low",
+          reversibility: "reversible",
+          target: `google:drive:file:${safeId}`,
+          outcome: "denied",
+          detail: {
+            scope: GOOGLE_SCOPE_DRIVE,
+            fileId: safeId,
+            mimeType: resource.mimeType,
+            reason: "unsupported-mime-type",
+          },
+        });
+        return {
+          state: "unsupported",
+          reason:
+            "Preview not available for this MIME type. Open the file in Drive instead.",
+          mimeType: resource.mimeType,
+          timestamp,
+        };
+      }
+      const cap = DRIVE_PREVIEW_CAP_BYTES;
+      const fetched = await this.drive.fetchTextPreview(
+        tokens.accessToken,
+        safeId,
+        { mimeType: resource.mimeType, capBytes: cap },
+      );
+      if (!fetched) {
+        return {
+          state: "unsupported",
+          reason: "Preview not available for this file.",
+          mimeType: resource.mimeType,
+          timestamp,
+        };
+      }
+      const preview: DriveFilePreview = {
+        fileId: resource.id,
+        name: resource.name,
+        mimeType: resource.mimeType,
+        kind: previewKind,
+        truncated: fetched.truncated,
+        byteSize: fetched.byteSize,
+        text: fetched.text,
+      };
+      const entry = this.audit.append({
+        actor: "backend.services.google.drive",
+        actionClass: "google.drive.file.preview",
+        riskClass: "low",
+        reversibility: "reversible",
+        target: `google:drive:file:${safeId}`,
+        outcome: "success",
+        detail: {
+          scope: GOOGLE_SCOPE_DRIVE,
+          fileId: safeId,
+          mimeType: resource.mimeType,
+          kind: previewKind,
+          via: fetched.via,
+          truncated: fetched.truncated,
+          byteSize: fetched.byteSize,
+          previewLength: preview.text.length,
+          // Body bytes are never written to the audit log.
+        },
+      });
+      return {
+        state: "connected",
+        preview,
+        fetchedAt: entry.timestamp,
+        scope: GOOGLE_SCOPE_DRIVE,
+        auditId: entry.id,
+      };
+    } catch (err) {
+      const handled = await this.handleAuthFailure("google.drive.file.preview", err);
+      if (handled.disconnected) {
+        return { state: "disconnected", reason: handled.reason, timestamp };
+      }
+      this.audit.append({
+        actor: "backend.services.google.drive",
+        actionClass: "google.drive.file.preview",
+        riskClass: "low",
+        reversibility: "reversible",
+        target: `google:drive:file:${safeId}`,
+        outcome: "failure",
+        detail: { scope: GOOGLE_SCOPE_DRIVE, error: errorSummary(err) },
+      });
+      if (err instanceof OAuthUpstreamError) {
+        throw new UpstreamError(`Google API error (${err.status}).`, {
+          provider: "google",
+          upstreamStatus: err.status,
+        });
+      }
+      throw err;
+    }
+  }
+
+  async driveFileDetail(id: string): Promise<DriveFileDetailResponse> {
+    this.allow("google.drive.file.read");
+    await this.ensureBootstrapped();
+    const timestamp = new Date().toISOString();
+    const safeId = id.trim();
+    if (!safeId) {
+      return { state: "not-found", reason: "File id is required.", timestamp };
+    }
+    if (!this.oauth) {
+      return {
+        state: "disconnected",
+        reason: "GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET not set.",
+        timestamp,
+      };
+    }
+    let tokens: StoredTokens | null;
+    try {
+      tokens = await this.oauth.getAccessToken();
+    } catch (err) {
+      const handled = await this.handleAuthFailure("google.drive.file.read", err);
+      if (handled.disconnected) {
+        return { state: "disconnected", reason: handled.reason, timestamp };
+      }
+      throw err;
+    }
+    if (!tokens) {
+      return { state: "disconnected", reason: "Google is not connected.", timestamp };
+    }
+    const scopes = tokens.scope.split(/\s+/).filter(Boolean);
+    if (!hasDriveReadAccess(scopes)) {
+      return {
+        state: "disconnected",
+        reason: "The stored token does not include the Drive scope.",
+        timestamp,
+      };
+    }
+    try {
+      const resource = await this.drive.getFile(tokens.accessToken, safeId);
+      if (!resource) {
+        return {
+          state: "not-found",
+          reason: `Drive file "${safeId}" was not found.`,
+          timestamp,
+        };
+      }
+      const detail: DriveFileDetail = {
+        id: resource.id,
+        name: resource.name,
+        mimeType: resource.mimeType,
+        size: resource.size,
+        modifiedAt: resource.modifiedAt,
+        webViewLink: resource.webViewLink,
+        parents: resource.parents,
+        trashed: resource.trashed,
+      };
+      const entry = this.audit.append({
+        actor: "backend.services.google.drive",
+        actionClass: "google.drive.file.read",
+        riskClass: "low",
+        reversibility: "reversible",
+        target: `google:drive:file:${safeId}`,
+        outcome: "success",
+        detail: {
+          scope: GOOGLE_SCOPE_DRIVE,
+          fileId: safeId,
+          mimeType: detail.mimeType,
+        },
+      });
+      return {
+        state: "connected",
+        file: detail,
+        fetchedAt: entry.timestamp,
+        scope: GOOGLE_SCOPE_DRIVE,
+        auditId: entry.id,
+      };
+    } catch (err) {
+      const handled = await this.handleAuthFailure("google.drive.file.read", err);
+      if (handled.disconnected) {
+        return { state: "disconnected", reason: handled.reason, timestamp };
+      }
+      this.audit.append({
+        actor: "backend.services.google.drive",
+        actionClass: "google.drive.file.read",
+        riskClass: "low",
+        reversibility: "reversible",
+        target: `google:drive:file:${safeId}`,
+        outcome: "failure",
+        detail: { scope: GOOGLE_SCOPE_DRIVE, error: errorSummary(err) },
+      });
+      if (err instanceof OAuthUpstreamError) {
+        throw new UpstreamError(`Google API error (${err.status}).`, {
+          provider: "google",
+          upstreamStatus: err.status,
+        });
+      }
+      throw err;
+    }
   }
 
   // ---- Internals -------------------------------------------------------
@@ -540,50 +1190,58 @@ export class GoogleService {
       },
       {
         id: "gmail",
-        enabled: hasScope(grantedScopes, GOOGLE_SCOPE_GMAIL_READONLY),
-        note: "Read-only recent inbox snippets (no body access beyond Gmail's snippet field).",
+        enabled: hasGmailReadAccess(grantedScopes),
+        note:
+          "Recent inbox snippets. ADR-0009 §1 authorizes `gmail.modify` which " +
+          "subsumes readonly and send.",
       },
       {
         id: "gmail-send",
-        enabled: hasScope(grantedScopes, "https://www.googleapis.com/auth/gmail.send"),
+        enabled: hasGmailSendAccess(grantedScopes),
         note:
-          "Per-action approval-gated plain-text send from the connected account (ADR-0006). " +
-          "Disabled until re-consent grants the gmail.send scope.",
+          "Per-action approval-gated plain-text send from the connected account " +
+          "(ADR-0006; coexists under `gmail.modify` per ADR-0009 §2).",
       },
       {
         id: "calendar",
-        enabled: hasScope(grantedScopes, GOOGLE_SCOPE_CALENDAR_READONLY),
-        note: "Read-only upcoming events on the primary calendar.",
+        enabled: hasCalendarReadAccess(grantedScopes),
+        note:
+          hasCalendarWriteAccess(grantedScopes)
+            ? "Read + write on the primary calendar (ADR-0009 §1)."
+            : "Read-only upcoming events on the primary calendar.",
       },
       {
         id: "drive",
-        enabled: hasScope(
-          grantedScopes,
-          GOOGLE_SCOPE_DRIVE_METADATA_READONLY,
-        ),
-        note: "Read-only recent file metadata. No file content.",
+        enabled: hasDriveReadAccess(grantedScopes),
+        note:
+          hasDriveWriteAccess(grantedScopes)
+            ? "Read + write on My Drive files; permission edits gate behind fresh approval (ADR-0009 §2)."
+            : "Read-only recent file metadata.",
       },
       {
         id: "docs",
-        enabled: grantedScopes.includes(
-          "https://www.googleapis.com/auth/documents.readonly",
-        ),
-        note: "Scope reserved; doc snippet endpoint not yet exposed.",
+        enabled:
+          hasScope(grantedScopes, GOOGLE_SCOPE_DOCUMENTS) ||
+          grantedScopes.includes("https://www.googleapis.com/auth/documents.readonly"),
+        note: hasDocsWriteAccess(grantedScopes)
+          ? "Read + batchUpdate on Docs (ADR-0009 §2)."
+          : "Scope reserved; doc edit surface not enabled.",
       },
       {
         id: "contacts",
-        enabled: grantedScopes.includes(
-          "https://www.googleapis.com/auth/contacts.readonly",
-        ),
-        note: "Scope reserved; sender-name resolver not yet exposed.",
+        enabled:
+          hasScope(grantedScopes, GOOGLE_SCOPE_CONTACTS) ||
+          grantedScopes.includes("https://www.googleapis.com/auth/contacts.readonly"),
+        note: hasContactsWriteAccess(grantedScopes)
+          ? "Read + write on Contacts (ADR-0009 §2)."
+          : "Scope reserved; contact edits not enabled.",
       },
       {
         id: "maps",
         enabled: false,
         note:
-          "Not authorized in the foundation slice. Maps / location are tracked as a " +
-          "future integration (docs/integrations/google.md §10) and require a " +
-          "separate ADR before any code is written.",
+          "Not authorized. Maps / location are tracked as a future integration " +
+          "(docs/integrations/google.md §10) and require a separate ADR.",
       },
     ];
   }
@@ -593,7 +1251,10 @@ export class GoogleService {
       | "google.gmail.snippet.read"
       | "google.calendar.snippet.read"
       | "google.drive.snippet.read";
+    /** Scope name used in audit-log detail. */
     scope: string;
+    /** Whether the granted scopes are sufficient for this surface. */
+    scopeCheck: (grantedScopes: string[]) => boolean;
     target: string;
     queryShape: Record<string, unknown>;
     fetch: (accessToken: string) => Promise<{ items: T[]; partialFailures?: number }>;
@@ -627,7 +1288,7 @@ export class GoogleService {
       };
     }
     const scopes = tokens.scope.split(/\s+/).filter(Boolean);
-    if (!hasScope(scopes, opts.scope)) {
+    if (!opts.scopeCheck(scopes)) {
       return {
         state: "disconnected",
         reason:
@@ -770,6 +1431,93 @@ function actorSurface(actionClass: string): "gmail" | "calendar" | "drive" {
   if (actionClass.startsWith("google.gmail.")) return "gmail";
   if (actionClass.startsWith("google.calendar.")) return "calendar";
   return "drive";
+}
+
+/**
+ * Hard size cap on Drive previews. 64 KB is large enough to render a
+ * typical README / Google Doc and small enough to keep the response
+ * snappy. Anything larger is reported as `truncated: true`.
+ */
+const DRIVE_PREVIEW_CAP_BYTES = 64 * 1024;
+
+function pickPreviewKind(mime: string): DriveFilePreviewKind {
+  if (mime === "application/vnd.google-apps.document") return "google-doc";
+  if (mime === "application/vnd.google-apps.spreadsheet") return "google-sheet-csv";
+  if (mime === "application/vnd.google-apps.presentation") return "google-doc";
+  if (
+    mime.startsWith("text/") ||
+    mime === "application/json" ||
+    mime === "application/x-yaml" ||
+    mime === "application/x-ndjson"
+  ) {
+    return "text";
+  }
+  return "unsupported";
+}
+
+function toCalendarEventDetail(
+  e: import("../providers/google/index.js").CalendarEventResource,
+): CalendarEventDetail {
+  const start = e.start.dateTime ?? e.start.date ?? "";
+  const end = e.end.dateTime ?? e.end.date ?? "";
+  const allDay = Boolean(e.start.date && !e.start.dateTime);
+  const attendees: CalendarEventDetail["attendees"] = (e.attendees ?? []).map((a) => {
+    const apiAttendee = a as {
+      email?: string;
+      displayName?: string;
+      self?: boolean;
+      responseStatus?: string;
+    };
+    const status = apiAttendee.responseStatus ?? "needsAction";
+    const normalised: CalendarEventDetail["attendees"][number]["responseStatus"] =
+      status === "needsAction" ||
+      status === "declined" ||
+      status === "tentative" ||
+      status === "accepted"
+        ? status
+        : "unknown";
+    return {
+      email: apiAttendee.email ?? "",
+      displayName: apiAttendee.displayName ?? null,
+      self: Boolean(apiAttendee.self),
+      responseStatus: normalised,
+    };
+  });
+  // Look for an obvious meeting link in description / location. Conservative —
+  // surfaces it only when we can match a Meet / Zoom / Teams / generic https URL.
+  const meetingLink = findMeetingLink(e.description ?? "", e.location ?? "");
+  const organizerEmail = attendees.find((a) => a.self)?.email ?? null;
+  return {
+    id: e.id,
+    summary: e.summary,
+    description: e.description,
+    location: e.location,
+    start,
+    end,
+    allDay,
+    htmlLink: e.htmlLink,
+    status: e.status,
+    attendees,
+    meetingLink,
+    organizerEmail,
+  };
+}
+
+function findMeetingLink(description: string, location: string): string | null {
+  // Order matters: prefer the dedicated meeting providers over a generic URL.
+  const haystack = `${location}\n${description}`;
+  const patterns: RegExp[] = [
+    /https:\/\/meet\.google\.com\/[a-zA-Z0-9-]+/,
+    /https:\/\/[\w-]*zoom\.us\/(?:j|my|w)\/[\w?=&./-]+/,
+    /https:\/\/teams\.microsoft\.com\/l\/meetup-join\/[\w%./&?=-]+/,
+    /https:\/\/teams\.live\.com\/[\w%./&?=-]+/,
+    /https:\/\/[\w.-]+\/[\w%/.?=&-]*meet[\w%/.?=&-]*/i,
+  ];
+  for (const re of patterns) {
+    const m = haystack.match(re);
+    if (m) return m[0];
+  }
+  return null;
 }
 
 function errorSummary(err: unknown): string {

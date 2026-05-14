@@ -134,12 +134,23 @@ Every action Waz can take must be classified by risk before execution. See
   approval, but must still be audit-logged.
 - **Medium-risk** — changes personal state, reversible or low-impact.
   Default to approval; policy may allow standing pre-approval per category.
-- **High-risk** — external communication, deletion, public posting, job
-  applications, account changes, sensitive-data access, financial
-  commitments, anything irreversible. **Always require explicit per-action
-  approval** unless Wasif has issued an explicit, time-bounded, scope-bounded
-  standing approval for a specific action class. There is no implicit
-  high-risk approval.
+- **High-risk** — external communication, deletion, public posting,
+  account changes, sensitive-data access, financial commitments, anything
+  irreversible. **Always require explicit per-action approval** unless
+  Wasif has issued an explicit, time-bounded, scope-bounded standing
+  approval for a specific action class. There is no implicit high-risk
+  approval.
+
+**Named carve-out — `jobs.application.*`
+([ADR-0010](./docs/adr/0010-one-click-job-apply.md)).** The
+`jobs.application.apply` and `jobs.application.submit` action classes
+are **low-risk** and do **not** require a fresh approval. This is the
+only named carve-out from the "high-risk always requires approval" rule
+and does **not** generalise. The substantive safety guarantee for job
+applications is the §12 code-level deferral of the real third-party
+POST, not the approval gate. Every other historically-high-risk action
+class — Gmail send, Drive delete, calendar mutations, contact deletes —
+keeps its fresh-approval requirement.
 
 ### 5.3 Hard prohibitions
 
@@ -320,7 +331,13 @@ referencing this section):
 - Deleting email, files, posts, comments, calendar events, or repository
   content.
 - Posting publicly or replying publicly on any platform.
-- Applying to jobs.
+- **Real third-party `POST` against a job-board ATS.** The apply *flow*
+  itself is authorized by [ADR-0010](./docs/adr/0010-one-click-job-apply.md):
+  Waz may stage an application package, audit-log it, and transition the
+  durable record to `applied`. What stays blocked is the actual outbound
+  HTTP POST against a provider's submit endpoint — that requires a future
+  per-provider+account ADR (`ADR-0011+`) before any wire traffic leaves
+  the process.
 - Modifying calendar commitments.
 - Reading highly private data (health/biometric streams, location history,
   full inbox content).
@@ -335,7 +352,78 @@ explicit, current authorization must stop and ask.
 
 ---
 
-## 13. Open questions
+## 13. Home-screen layout constitution
+
+Waz's home screen is a **personal AI command center** — a wide,
+monitor-shaped dashboard. It is **not** a webpage you scroll through.
+This is a product-level invariant, not a stylistic preference. Every
+implementer (human or agent) must treat the rules below as hard
+constraints.
+
+1. **Horizontal-dominant by default.** The home screen must always
+   feel wider than tall on a maximized desktop browser. Use a spatial
+   composition (grid / dock / rail) — not a vertical stack of
+   sections.
+
+2. **The page itself does not scroll on desktop.** Individual rails
+   or panels may scroll **inside their own column**, but the home
+   page's `<main>` must fit in a typical maximized viewport
+   (≥ 1280×800) without producing a body-level scroll bar.
+
+3. **The central interaction / viewing surface is a first-class
+   architectural unit.** It hosts the *currently focused thing* —
+   nothing module-specific is hard-wired into it. By default it shows
+   Waz (presence + chat). Clicking an item in any module rail
+   replaces the default with that item's detail. This surface is
+   called the **Focus Panel** in the code
+   ([`docs/product/home-layout.md`](./docs/product/home-layout.md)).
+   It must **not** be modeled as the Google-details panel, the
+   email-details panel, or any other module-specific concept.
+
+4. **New features fit into the horizontal model.** If a new feature
+   needs detail, that detail goes in the Focus Panel — not as a new
+   row below the existing layout. If a new feature needs glanceable
+   data, it goes in a rail-mounted module panel. The number of rail
+   panels is allowed to grow; the rails handle overflow with
+   independent scroll.
+
+5. **Complexity goes to overlays, not to vertical sections.** Where
+   in-place detail would crowd the Focus Panel, use:
+   contextual popovers, modals, drawers, tabs within the focus
+   surface, or compact floating action panels — **never** a new
+   vertical section on the home page.
+
+6. **Responsive degradation is allowed; layout inversion is not.**
+   On small screens the layout may fall back to a stack, but the
+   primary design target is desktop / maximized. Optimisations
+   that turn the desktop experience into a long vertical feed are
+   violations.
+
+7. **The Waz/chat entry point must always be reachable.** It is the
+   Focus Panel's default state; clearing the active selection
+   (or pressing Escape, when implemented) returns to Waz. Pinning
+   chat as a separate rail-mounted module is acceptable when chat
+   itself needs to remain visible *while* another item is in focus,
+   but the default must keep Waz central.
+
+8. **Forbidden patterns:**
+
+   - A `body { overflow-y: auto }` home page.
+   - A "stacked dashboard" where each module owns a full-width row.
+   - A module-specific detail panel (e.g. "Google details on the
+     right") — every detail surface must go through the Focus Panel.
+   - A layout that requires a new vertical row each time a module
+     is added.
+   - Brittle hard-coded N-panel grids that don't scale to N+1.
+
+A change that turns the home screen into a vertical feed, or that
+introduces a parallel "details panel" outside the Focus Panel, is a
+constitutional regression. Reviewers must reject it and route the
+work back to `product-architect` / `designer-ux-engineer`.
+
+---
+
+## 14. Open questions
 
 These are intentionally unresolved. Do not invent answers; propose ADRs
 when ready to decide. The living version of this list is maintained in
@@ -360,7 +448,7 @@ When any of these are decided, write an ADR and link it from this list
 
 ---
 
-## 14. Agentic development workflow
+## 15. Agentic development workflow
 
 Waz is developed by Claude Code sessions routed through a small roster
 of specialist development agents. These are **not** the runtime agents

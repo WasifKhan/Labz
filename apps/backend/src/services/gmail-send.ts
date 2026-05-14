@@ -4,18 +4,19 @@ import type {
   GmailPrepareSendResponse,
   GmailRecipientSuggestion,
   GmailRecipientSuggestionsResponse,
+  GmailReplyContext,
   GmailSendDraft,
   GmailSendResponse,
 } from "@waz/contracts";
 
 import { ApprovalRequiredError, ForbiddenError, NotFoundError, ServiceUnavailableError, UpstreamError, ValidationError } from "../errors.js";
 import {
-  GOOGLE_SCOPE_GMAIL_READONLY,
-  GOOGLE_SCOPE_GMAIL_SEND,
+  GOOGLE_SCOPE_GMAIL_MODIFY,
   GmailClient,
   GoogleOAuthClient,
   OAuthUpstreamError,
-  hasScope,
+  hasGmailReadAccess,
+  hasGmailSendAccess,
   type TokenStore,
 } from "../providers/google/index.js";
 
@@ -53,6 +54,8 @@ const PREPARE_RATE_MAX = 10;
 interface InternalDraft extends GmailSendDraft {
   /** Approval consumed flag — set on the first successful execute. */
   consumedAt: string | null;
+  /** Reply threading context — passed through to Gmail at send time. */
+  reply: GmailReplyContext | null;
 }
 
 export interface GmailSendDependencies {
@@ -95,11 +98,11 @@ export class GmailSendService {
       };
     }
     const scopes = tokens.scope.split(/\s+/).filter(Boolean);
-    if (!hasScope(scopes, GOOGLE_SCOPE_GMAIL_READONLY)) {
+    if (!hasGmailReadAccess(scopes)) {
       return {
         state: "disconnected",
         reason:
-          "The stored token does not include gmail.readonly. Re-run consent " +
+          "The stored token does not grant Gmail read access. Re-run consent " +
           "to enable recipient suggestions.",
         timestamp,
       };
@@ -135,7 +138,7 @@ export class GmailSendService {
         target: "google:gmail:primary",
         outcome: "success",
         detail: {
-          scope: GOOGLE_SCOPE_GMAIL_READONLY,
+          scope: GOOGLE_SCOPE_GMAIL_MODIFY,
           resultCount: out.length,
         },
       });
@@ -143,7 +146,7 @@ export class GmailSendService {
         state: "connected",
         items: out,
         fetchedAt: entry.timestamp,
-        scope: GOOGLE_SCOPE_GMAIL_READONLY,
+        scope: GOOGLE_SCOPE_GMAIL_MODIFY,
         auditId: entry.id,
       };
     } catch (err) {
@@ -183,10 +186,10 @@ export class GmailSendService {
       );
     }
     const scopes = tokens.scope.split(/\s+/).filter(Boolean);
-    if (!hasScope(scopes, GOOGLE_SCOPE_GMAIL_SEND)) {
+    if (!hasGmailSendAccess(scopes)) {
       throw new ServiceUnavailableError(
-        "Stored token is missing the gmail.send scope (ADR-0006). Re-run " +
-          "consent — Google requires re-consent to grant a new scope.",
+        "Stored token does not grant Gmail send (ADR-0006 / ADR-0009 §1: gmail.modify). " +
+          "Re-run consent — Google requires re-consent to grant a new scope.",
       );
     }
 
@@ -213,17 +216,22 @@ export class GmailSendService {
       : [];
 
     const draftId = `gmsend-${randomUUID()}`;
+    const reply = input.replyTo ?? null;
+    const intent = reply
+      ? `Reply in-thread from ${from} to ${validation.to}.`
+      : `Send a plain-text email from ${from} to ${validation.to}.`;
     const approval = this.deps.approvals.create({
       actionClass: "google.gmail.send.execute",
       riskClass: "high",
       reversibility: "irreversible",
-      intent: `Send a plain-text email from ${from} to ${validation.to}.`,
+      intent,
       target: `google:gmail:send:${validation.to}`,
       payloadPreview: buildApprovalPreview({
         from,
         to: validation.to,
         subject,
         text: validation.text,
+        replyThreadId: reply?.threadId ?? null,
       }),
     });
     const now = new Date().toISOString();
@@ -240,6 +248,7 @@ export class GmailSendService {
         to: validation.to,
         subjectLength: subject.length,
         bodyLength: validation.text.length,
+        reply: reply ? { threadId: reply.threadId } : null,
         // The body itself is NEVER recorded here.
       },
     });
@@ -259,7 +268,9 @@ export class GmailSendService {
       lastTransitionAuditId: preparedEntry.id,
       providerMessageId: null,
       failureReason: null,
+      threadId: reply?.threadId ?? null,
       consumedAt: null,
+      reply,
     };
     this.drafts.set(draftId, draft);
 
@@ -345,9 +356,9 @@ export class GmailSendService {
       throw new ServiceUnavailableError("Google is not connected.");
     }
     const scopes = tokens.scope.split(/\s+/).filter(Boolean);
-    if (!hasScope(scopes, GOOGLE_SCOPE_GMAIL_SEND)) {
+    if (!hasGmailSendAccess(scopes)) {
       throw new ServiceUnavailableError(
-        "Stored token is missing the gmail.send scope (ADR-0006).",
+        "Stored token is missing Gmail send scope (ADR-0006 / ADR-0009 §1).",
       );
     }
     // Mark consumed BEFORE the call so a failure cannot be re-tried
@@ -359,6 +370,7 @@ export class GmailSendService {
         to: draft.to,
         subject: draft.subject,
         text: draft.body,
+        ...(draft.reply ? { reply: draft.reply } : {}),
       });
       const entry = this.deps.audit.append({
         actor: "backend.services.gmail.send",
@@ -464,9 +476,10 @@ export class GmailSendService {
 }
 
 function toPublic(draft: InternalDraft): GmailSendDraft {
-  // Strip the `consumedAt` field; clients don't need it.
-  const { consumedAt: _consumedAt, ...rest } = draft;
+  // Strip internal-only fields; clients don't need them.
+  const { consumedAt: _consumedAt, reply: _reply, ...rest } = draft;
   void _consumedAt;
+  void _reply;
   return rest;
 }
 
@@ -515,17 +528,19 @@ function buildApprovalPreview(args: {
   to: string;
   subject: string;
   text: string;
+  replyThreadId?: string | null;
 }): string {
   const bodyPreview = args.text.length > 800
     ? `${args.text.slice(0, 800)}\n…(${args.text.length - 800} more chars)`
     : args.text;
-  return [
+  const lines = [
     `From: ${args.from}`,
     `To: ${args.to}`,
     `Subject: ${args.subject}`,
-    "",
-    bodyPreview,
-  ].join("\n");
+  ];
+  if (args.replyThreadId) lines.push(`In-Thread: ${args.replyThreadId}`);
+  lines.push("", bodyPreview);
+  return lines.join("\n");
 }
 
 function errorSummary(err: unknown): string {

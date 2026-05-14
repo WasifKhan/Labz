@@ -1,4 +1,5 @@
 import type {
+  JobCompensation,
   JobDetail,
   JobListing,
   JobProviderState,
@@ -142,6 +143,19 @@ interface AshbyJob {
   location?: string;
   locationName?: string;
   employmentType?: string;
+  /**
+   * Ashby exposes pay on some boards under `compensation.tiers[*]`
+   * with `{ minValue, maxValue, currency, interval }`. When absent
+   * the canonical layer falls back to the summary regex.
+   */
+  compensation?: {
+    tiers?: Array<{
+      minValue?: number;
+      maxValue?: number;
+      currency?: string;
+      interval?: string;
+    }>;
+  };
 }
 
 function toListings(data: unknown, org: string): JobListing[] {
@@ -168,7 +182,42 @@ function toListing(j: AshbyJob, company: string): JobListing | null {
     summary: summarisePlain(
       j.descriptionPlain ?? stripHtml(j.descriptionHtml ?? ""),
     ),
+    compensation: extractCompensation(j.compensation),
     fixture: false,
+  };
+}
+
+function extractCompensation(
+  c: AshbyJob["compensation"],
+): JobCompensation | null {
+  const tier = c?.tiers?.[0];
+  if (!tier || (tier.minValue === undefined && tier.maxValue === undefined)) {
+    return null;
+  }
+  const intervalRaw = tier.interval?.toLowerCase() ?? "";
+  const period: JobCompensation["period"] = intervalRaw.includes("year")
+    ? "year"
+    : intervalRaw.includes("month")
+      ? "month"
+      : intervalRaw.includes("hour")
+        ? "hour"
+        : "unknown";
+  const currency = tier.currency?.toUpperCase() ?? null;
+  const min = typeof tier.minValue === "number" ? tier.minValue : null;
+  const max = typeof tier.maxValue === "number" ? tier.maxValue : null;
+  const sym = currency === "USD" ? "$" : currency === "EUR" ? "€" : currency === "GBP" ? "£" : "";
+  const fmt = (n: number) =>
+    n >= 1000 ? `${sym}${Math.round(n / 1000)}k` : `${sym}${n}`;
+  const range =
+    min !== null && max !== null && min !== max
+      ? `${fmt(min)} – ${fmt(max)}`
+      : fmt((min ?? max)!);
+  return {
+    display: period === "year" ? range : `${range} / ${period}`,
+    min,
+    max,
+    currency,
+    period,
   };
 }
 

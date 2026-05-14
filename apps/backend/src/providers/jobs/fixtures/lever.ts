@@ -25,6 +25,7 @@ export const LEVER_FIXTURE_LISTINGS: JobListing[] = [
     summary:
       "Own the identity, scoped-permissioning, and audit pipeline for a " +
       "personal AI operating system. Fixture data.",
+    compensation: null,
     fixture: true,
   },
   {
@@ -41,6 +42,7 @@ export const LEVER_FIXTURE_LISTINGS: JobListing[] = [
     summary:
       "Design approval prompts, audit timelines, and revocation surfaces " +
       "that make agentic actions legible and reversible. Fixture data.",
+    compensation: null,
     fixture: true,
   },
   {
@@ -57,6 +59,7 @@ export const LEVER_FIXTURE_LISTINGS: JobListing[] = [
     summary:
       "Run the background-execution runtime that powers scheduled jobs " +
       "and reactive workflows in a multi-agent personal AI. Fixture data.",
+    compensation: null,
     fixture: true,
   },
 ];

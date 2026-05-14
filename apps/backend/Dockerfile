@@ -11,9 +11,14 @@ RUN npm --prefix /workspace/packages/contracts install --no-audit --no-fund \
  && npm --prefix /workspace/packages/contracts run build
 
 # Install backend deps once contracts is built.
+# better-sqlite3 ships musl prebuilds for node 20; on the off-chance the
+# prebuild is missing we install a virtual build chain and tear it down
+# in the same layer so the builder image stays small.
 COPY apps/backend/package.json apps/backend/tsconfig.json apps/backend/
 WORKDIR /workspace/apps/backend
-RUN npm install --no-audit --no-fund
+RUN apk add --no-cache --virtual .build-deps python3 make g++ \
+ && npm install --no-audit --no-fund \
+ && apk del .build-deps
 
 COPY apps/backend/src ./src
 RUN npm run build
@@ -29,6 +34,14 @@ RUN addgroup -S waz && adduser -S waz -G waz \
 COPY --from=builder /workspace/apps/backend/package.json /app/apps/backend/package.json
 COPY --from=builder /workspace/apps/backend/dist /app/apps/backend/dist
 COPY --from=builder /workspace/apps/backend/node_modules /app/apps/backend/node_modules
+
+# Pre-create the token-store dir with waz ownership + 0700. A named
+# volume mounted here will inherit these perms on first mount; without
+# this the volume initializes root-owned and the non-root runtime user
+# cannot write google-tokens.json.
+RUN mkdir -p /app/apps/backend/data \
+ && chown waz:waz /app/apps/backend/data \
+ && chmod 0700 /app/apps/backend/data
 
 WORKDIR /app/apps/backend
 USER waz

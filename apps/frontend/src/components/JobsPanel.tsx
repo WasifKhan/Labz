@@ -1,706 +1,463 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type {
-  ApplicationDocumentRef,
-  ApplicationPackage,
-  ApplicationPreparationRequest,
-  CandidatePackageResponse,
-  JobListing,
+  ApplicationRecord,
+  AvailableJobsResponse,
+  CanonicalJob,
+  JobApplicationStatus,
   JobProviderId,
-  JobProviderStatus,
-  JobProviderStatusResponse,
 } from "@waz/contracts";
 
 import { api, errorMessage, type Loadable } from "../lib/api";
-import { IntegrationCard, type ConnectionState } from "./IntegrationCard";
 
 /**
- * Job-boards panel.
+ * Jobs feed — single scrollable list of canonical (cross-board-
+ * deduplicated) job rows. Already-applied jobs are filtered out
+ * server-side; the panel never shows the same posting twice even
+ * when it appears on multiple boards.
  *
- * Renders one sample card per provider (Greenhouse, Lever, Ashby)
- * sourced from the backend. Per ADR-0005 the providers are read-only
- * and fixture-first; applying remains §12-blocked and is gated
- * through the approvals surface.
+ * Per-row state machine (ADR-0010, one-click):
+ *   default → applying (request in flight) → applied
+ *                                          → needs_user_review
+ *                                          → failed
+ *
+ * There is no operator-facing confirm step. Per ADR-0010 the apply
+ * action class is low-risk and no approval is issued — the backend
+ * drives the durable record straight to `applied` (with the §12
+ * deferral on the real third-party POST persisted as the row's
+ * statusReason).
+ *
+ * The Apply click is idempotent: the backend's `UNIQUE` constraint
+ * on canonical_job_id collapses duplicate clicks to a single row.
+ * The frontend tracks an in-flight set to dim the button visually.
  */
+
+const PROVIDER_LABEL: Record<JobProviderId, string> = {
+  greenhouse: "Greenhouse",
+  lever: "Lever",
+  ashby: "Ashby",
+};
+
+const REFRESH_MS = 30_000;
+
+interface RowStatus {
+  status: JobApplicationStatus;
+  reason: string | null;
+  approvalId: string | null;
+  recordId: string | null;
+}
+
+type AvailableState =
+  | { state: "loading" }
+  | { state: "ok"; value: AvailableJobsResponse }
+  | { state: "error"; message: string; code?: string };
+
+type RecordsState =
+  | { state: "loading" }
+  | { state: "ok"; value: ApplicationRecord[] }
+  | { state: "error"; message: string; code?: string };
+
 export function JobsPanel() {
-  const [status, setStatus] = useState<Loadable<JobProviderStatusResponse>>({
-    state: "loading",
-  });
-  const [listings, setListings] = useState<Loadable<JobListing[]>>({ state: "loading" });
-  const [activeProvider, setActiveProvider] = useState<JobProviderId | null>(null);
-  const [prepResult, setPrepResult] = useState<PrepResultState>({ state: "idle" });
-  const [candidate, setCandidate] = useState<CandidateState>({ state: "idle" });
+  const [available, setAvailable] = useState<AvailableState>({ state: "loading" });
+  const [records, setRecords] = useState<RecordsState>({ state: "loading" });
+  /** Canonical-job-id → most recent row status (mirrors records + local clicks). */
+  const [rowStatus, setRowStatus] = useState<Map<string, RowStatus>>(new Map());
+  /** Per-row click-in-flight set. */
+  const [busy, setBusy] = useState<Set<string>>(new Set());
+  /** Per-row error message (transient, cleared on retry). */
+  const [errorByRow, setErrorByRow] = useState<Map<string, string>>(new Map());
 
-  useEffect(() => {
-    let cancelled = false;
-    void api.jobs.status()
-      .then((v) => { if (!cancelled) setStatus({ state: "ok", value: v }); })
-      .catch((e) => {
-        if (cancelled) return;
-        const { message, code } = errorMessage(e);
-        setStatus({ state: "error", message, code });
-      });
-    void api.jobs.listings(1)
-      .then((v) => { if (!cancelled) setListings({ state: "ok", value: v.listings }); })
-      .catch((e) => {
-        if (cancelled) return;
-        const { message, code } = errorMessage(e);
-        setListings({ state: "error", message, code });
-      });
-    return () => { cancelled = true; };
-  }, []);
-
-  const byProvider = useMemo(() => indexByProvider(listings, status), [listings, status]);
-
-  async function runPrepareDryRun(listing: JobListing) {
-    setActiveProvider(listing.provider);
-    setPrepResult({ state: "loading", provider: listing.provider });
+  const refresh = useCallback(async () => {
     try {
-      const body = sampleApplicationFor(listing);
-      const result = await api.jobs.prepareApplication(body);
-      setPrepResult({
-        state: "prepared",
-        provider: listing.provider,
-        pkg: result.package,
-        warnings: result.warnings,
-      });
-    } catch (e) {
-      const { message } = errorMessage(e);
-      setPrepResult({ state: "error", provider: listing.provider, message });
-    }
-  }
-
-  async function runApply(listing: JobListing) {
-    setActiveProvider(listing.provider);
-    setCandidate({ state: "loading", provider: listing.provider });
-    setPrepResult({ state: "idle" });
-    try {
-      const cand = await api.jobs.candidatePackage(listing.id);
-      setCandidate({
-        state: "review",
-        provider: listing.provider,
-        package: cand,
-        editedPrep: cand.recommendedPreparation,
-      });
-    } catch (e) {
-      const { message } = errorMessage(e);
-      setCandidate({ state: "error", provider: listing.provider, message });
-    }
-  }
-
-  async function submitCandidate(prep: ApplicationPreparationRequest) {
-    setCandidate((prev) =>
-      prev.state === "review"
-        ? { ...prev, state: "preparing" }
-        : prev,
-    );
-    try {
-      const prepared = await api.jobs.prepareApplication({
-        ...prep,
-        consent: { reviewed: true, authorizesSubmission: true },
-      });
-      setPrepResult({
-        state: "prepared",
-        provider: prep.jobId.split(":")[0] as JobProviderId,
-        pkg: prepared.package,
-        warnings: prepared.warnings,
-      });
-      setCandidate({ state: "idle" });
-    } catch (e) {
-      const { message } = errorMessage(e);
-      setCandidate((prev) =>
-        prev.state === "preparing" || prev.state === "review"
-          ? { state: "error", provider: prev.provider, message }
-          : { state: "error", provider: null, message },
-      );
-    }
-  }
-
-  function dismissCandidate() {
-    setCandidate({ state: "idle" });
-  }
-
-  async function runSubmitDryRun(pkg: ApplicationPackage) {
-    setPrepResult((prev) => ({
-      ...(prev as PrepResultPrepared),
-      state: "submitting",
-    } as PrepResultState));
-    try {
-      const result = await api.jobs.submitApplication(pkg.id, {
-        acknowledgeStub: true,
-      });
-      // Granted-but-deferred path. With no prior approval the backend
-      // returns 409 with an approval id; that path falls into catch.
-      setPrepResult({
-        state: "submitted-stub",
-        provider: pkg.provider,
-        pkg: result.package,
-        reason: result.reason,
-      });
+      const [avail, recs] = await Promise.all([
+        api.jobs.available(5),
+        api.jobs.applicationRecords(),
+      ]);
+      setAvailable({ state: "ok", value: avail });
+      setRecords({ state: "ok", value: recs.records });
+      setRowStatus(buildStatusMap(recs.records));
     } catch (e) {
       const { message, code } = errorMessage(e);
-      setPrepResult({
-        state: "approval-required",
-        provider: pkg.provider,
-        message,
-        code,
-        pkg,
-      });
+      setAvailable((prev) =>
+        prev.state === "ok" ? prev : { state: "error", message, code },
+      );
+      setRecords((prev) =>
+        prev.state === "ok" ? prev : { state: "error", message, code },
+      );
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+    const id = window.setInterval(() => void refresh(), REFRESH_MS);
+    return () => window.clearInterval(id);
+  }, [refresh]);
+
+  const onApply = useCallback(
+    async (job: CanonicalJob) => {
+      const idempKey = `apply:${job.id}`;
+      // Optimistic local transition: button immediately shows
+      // "Applying…" while the request is in flight. ADR-0010 means
+      // the network round-trip is the whole flow — no inbox round-
+      // trip, no second click.
+      setRowStatus((prev) => {
+        const next = new Map(prev);
+        next.set(job.id, {
+          status: "applying",
+          reason: null,
+          approvalId: null,
+          recordId: null,
+        });
+        return next;
+      });
+      setBusy((prev) => new Set(prev).add(job.id));
+      setErrorByRow((prev) => {
+        const next = new Map(prev);
+        next.delete(job.id);
+        return next;
+      });
+      try {
+        const res = await api.jobs.applyCanonical(job.id, {
+          idempotencyKey: idempKey,
+        });
+        applyResultToState(res.record, setRowStatus);
+        if (
+          res.record.status === "applied" ||
+          res.record.status === "needs_user_review"
+        ) {
+          void refresh();
+        }
+      } catch (e) {
+        const { message } = errorMessage(e);
+        setErrorByRow((prev) => new Map(prev).set(job.id, message));
+        // Roll the optimistic transition back so the user can retry.
+        setRowStatus((prev) => {
+          const next = new Map(prev);
+          next.delete(job.id);
+          return next;
+        });
+      } finally {
+        setBusy((prev) => {
+          const next = new Set(prev);
+          next.delete(job.id);
+          return next;
+        });
+      }
+    },
+    [refresh],
+  );
+
+  const headerCopy = useMemo(() => {
+    if (available.state !== "ok") return null;
+    const { jobs, discoveredCount, appliedCount } = available.value;
+    return `${jobs.length} open · ${discoveredCount} discovered · ${appliedCount} hidden (already applied)`;
+  }, [available]);
 
   return (
-    <section className="panel">
-      <header className="panel-head">
-        <h2>Jobs</h2>
-        <p className="panel-sub">
-          Read-only public listings from Greenhouse, Lever, and Ashby.
-          Applying is a high-risk action: submission stays stubbed and
-          requires explicit per-action approval (CLAUDE.md §12).
+    <section className="jobs-feed-panel" aria-label="Jobs feed">
+      <header className="jobs-feed-head">
+        <h2>Jobs for Wasif</h2>
+        <p className="muted">
+          One-click apply, cross-board deduplicated. Per{" "}
+          <a href="https://github.com/wasif/Waz/blob/main/docs/adr/0010-one-click-job-apply.md" target="_blank" rel="noreferrer">
+            ADR-0010
+          </a>{" "}
+          the apply action is low-risk — no confirm step. The actual
+          third-party POST stays code-level §12-deferred until a per-
+          provider ADR authorizes a specific pairing. Apply clicks still
+          produce a durable, audit-logged record and never run twice for
+          the same posting.
         </p>
+        {headerCopy ? <p className="jobs-feed-meta muted">{headerCopy}</p> : null}
       </header>
-      <div className="card-grid">
-        {(["greenhouse", "lever", "ashby"] as JobProviderId[]).map((id) => (
-          <ProviderCard
-            key={id}
-            providerId={id}
-            data={byProvider[id]}
-            onPrepare={runPrepareDryRun}
-            onApply={runApply}
-            active={activeProvider === id}
-            prepResult={prepResult.provider === id ? prepResult : null}
-            onSubmit={runSubmitDryRun}
-          />
-        ))}
-      </div>
-      {candidate.state === "loading" ? (
-        <p className="prep-note" role="status">Loading candidate package…</p>
-      ) : null}
-      {candidate.state === "error" ? (
-        <div className="prep-result error" role="alert">
-          <p>Apply failed: {candidate.message}</p>
-        </div>
-      ) : null}
-      {candidate.state === "review" || candidate.state === "preparing" ? (
-        <CandidateReviewBlock
-          state={candidate}
-          onSubmit={submitCandidate}
-          onCancel={dismissCandidate}
-          onEdit={(prep) =>
-            setCandidate((prev) =>
-              prev.state === "review" ? { ...prev, editedPrep: prep } : prev,
-            )
-          }
-        />
-      ) : null}
+      <JobsFeedBody
+        state={available}
+        recordsState={records}
+        rowStatus={rowStatus}
+        busy={busy}
+        errorByRow={errorByRow}
+        onApply={onApply}
+      />
     </section>
   );
 }
 
-interface ProviderCardProps {
-  providerId: JobProviderId;
-  data: ProviderRow;
-  onPrepare: (l: JobListing) => void;
-  onApply: (l: JobListing) => void;
-  onSubmit: (pkg: ApplicationPackage) => void;
-  active: boolean;
-  prepResult: PrepResultState | null;
-}
-
-function ProviderCard({
-  providerId,
-  data,
-  onPrepare,
-  onApply,
-  onSubmit,
-  active,
-  prepResult,
-}: ProviderCardProps) {
-  const meta = PROVIDER_META[providerId];
-  const state = data.state;
-  const note = data.note;
-  return (
-    <IntegrationCard
-      title={meta.title}
-      subtitle={meta.subtitle}
-      icon={<JobIcon />}
-      state={state}
-      stateNote={note}
-      devLabel={data.mode === "live" ? `live · ${providerId}` : `fixture · ${providerId}`}
-    >
-      {state === "loading" ? (
-        <SkeletonRows lines={2} />
-      ) : state === "error" ? (
-        <p className="error" role="alert">{note}</p>
-      ) : data.listing ? (
-        <>
-          <ul className="snippet-list" aria-label={`${meta.title} sample listing`}>
-            <li className="snippet-row">
-              <span className="snippet-tag">
-                {data.listing.fixture ? "FIXTURE" : "LIVE"}
-              </span>
-              <div className="snippet-main">
-                <p className="snippet-primary">
-                  <a href={data.listing.url} target="_blank" rel="noopener noreferrer">
-                    {data.listing.title}
-                  </a>
-                </p>
-                <p className="snippet-secondary">
-                  {data.listing.company} · {data.listing.location}
-                  {data.listing.team ? ` · ${data.listing.team}` : ""}
-                </p>
-                <p className="snippet-secondary">{data.listing.summary}</p>
-              </div>
-              <span className="snippet-meta">
-                {formatPostedAt(data.listing.postedAt)}
-              </span>
-            </li>
-          </ul>
-          <div className="card-actions">
-            <button
-              type="button"
-              className="card-action primary"
-              onClick={() => onApply(data.listing!)}
-            >
-              Apply
-            </button>
-            <button
-              type="button"
-              className="card-action"
-              disabled={active && prepResult?.state === "loading"}
-              onClick={() => onPrepare(data.listing!)}
-            >
-              {active && prepResult?.state === "loading"
-                ? "Preparing…"
-                : "Prepare (dry run)"}
-            </button>
-            {prepResult ? (
-              <PrepStateBlock result={prepResult} onSubmit={onSubmit} />
-            ) : null}
-          </div>
-        </>
-      ) : (
-        <p className="error" role="alert">
-          {note ?? "No sample listing returned."}
-        </p>
-      )}
-    </IntegrationCard>
-  );
-}
-
-function PrepStateBlock({
-  result,
-  onSubmit,
-}: {
-  result: PrepResultState;
-  onSubmit: (pkg: ApplicationPackage) => void;
-}) {
-  if (result.state === "loading" || result.state === "idle") return null;
-  if (result.state === "error") {
-    return (
-      <p className="error" role="alert">
-        Prepare failed: {result.message}
-      </p>
-    );
-  }
-  if (result.state === "prepared") {
-    return (
-      <div className="prep-result">
-        <p className="prep-note">
-          Prepared package <code>{result.pkg.id.slice(0, 12)}…</code>{" "}
-          (dummy mode: {result.pkg.dummyMode ? "on" : "off"}).
-        </p>
-        {result.warnings.length > 0 ? (
-          <ul className="prep-warnings">
-            {result.warnings.map((w) => (
-              <li key={w}>⚠ {w}</li>
-            ))}
-          </ul>
-        ) : null}
-        <details className="prep-preview">
-          <summary>Provider preview ({result.pkg.providerPreview.shape})</summary>
-          <pre>
-            {result.pkg.providerPreview.summaryLines.join("\n")}
-          </pre>
-        </details>
-        <button
-          type="button"
-          className="card-action"
-          onClick={() => onSubmit(result.pkg)}
-        >
-          Request submission approval
-        </button>
-      </div>
-    );
-  }
-  if (result.state === "submitting") {
-    return <p className="prep-note">Requesting approval…</p>;
-  }
-  if (result.state === "approval-required") {
-    return (
-      <p className="prep-note" role="status">
-        Approval required ({result.code ?? "approval_required"}): {result.message}{" "}
-        Decide it at <code>/api/approvals/pending</code>, then retry with the id.
-      </p>
-    );
-  }
-  if (result.state === "submitted-stub") {
-    return (
-      <p className="prep-note" role="status">
-        Submission stub recorded: {result.reason}
-      </p>
-    );
-  }
-  return null;
-}
-
-interface ProviderRow {
-  state: ConnectionState;
-  note: string;
-  mode: "fixture" | "live";
-  listing: JobListing | null;
-}
-
-const PROVIDER_META: Record<
-  JobProviderId,
-  { title: string; subtitle: string }
-> = {
-  greenhouse: { title: "Greenhouse", subtitle: "ATS · public board API" },
-  lever: { title: "Lever", subtitle: "ATS · public postings API" },
-  ashby: { title: "Ashby", subtitle: "ATS · public posting API" },
-};
-
-function indexByProvider(
-  listings: Loadable<JobListing[]>,
-  status: Loadable<JobProviderStatusResponse>,
-): Record<JobProviderId, ProviderRow> {
-  const out: Record<JobProviderId, ProviderRow> = {
-    greenhouse: emptyRow("loading", "Loading…", "fixture"),
-    lever: emptyRow("loading", "Loading…", "fixture"),
-    ashby: emptyRow("loading", "Loading…", "fixture"),
-  };
-  const statusByProvider = new Map<JobProviderId, JobProviderStatus>();
-  if (status.state === "ok") {
-    for (const p of status.value.providers) statusByProvider.set(p.id, p);
-  }
-  for (const id of Object.keys(out) as JobProviderId[]) {
-    const s = statusByProvider.get(id);
-    const mode = s?.mode ?? "fixture";
-    if (listings.state === "loading" || status.state === "loading") {
-      out[id] = { state: "loading", note: "Loading…", mode, listing: null };
-      continue;
-    }
-    if (listings.state === "error") {
-      out[id] = {
-        state: "error",
-        note: listings.message,
-        mode,
-        listing: null,
-      };
-      continue;
-    }
-    const listing = listings.value.find((l) => l.provider === id) ?? null;
-    const baseState: ConnectionState = s?.state === "error"
-      ? "error"
-      : mode === "fixture"
-        ? "mocked"
-        : "connected";
-    out[id] = {
-      state: baseState,
-      note: s?.notes ?? "",
-      mode,
-      listing,
-    };
+function buildStatusMap(records: ApplicationRecord[]): Map<string, RowStatus> {
+  const out = new Map<string, RowStatus>();
+  for (const r of records) {
+    out.set(r.canonicalJobId, {
+      status: r.status,
+      reason: r.statusReason,
+      approvalId: r.approvalId,
+      recordId: r.id,
+    });
   }
   return out;
 }
 
-function emptyRow(
-  state: ConnectionState,
-  note: string,
-  mode: "fixture" | "live",
-): ProviderRow {
-  return { state, note, mode, listing: null };
+function applyResultToState(
+  record: ApplicationRecord,
+  setRowStatus: React.Dispatch<React.SetStateAction<Map<string, RowStatus>>>,
+) {
+  setRowStatus((prev) => {
+    const next = new Map(prev);
+    next.set(record.canonicalJobId, {
+      status: record.status,
+      reason: record.statusReason,
+      approvalId: record.approvalId,
+      recordId: record.id,
+    });
+    return next;
+  });
 }
 
-function formatPostedAt(iso: string | null): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+interface JobsFeedBodyProps {
+  state: AvailableState;
+  recordsState: RecordsState;
+  rowStatus: Map<string, RowStatus>;
+  busy: Set<string>;
+  errorByRow: Map<string, string>;
+  onApply: (job: CanonicalJob) => void;
 }
 
-type CandidateIdle = { state: "idle"; provider?: undefined };
-type CandidateLoading = { state: "loading"; provider: JobProviderId };
-type CandidateReview = {
-  state: "review";
-  provider: JobProviderId;
-  package: CandidatePackageResponse;
-  editedPrep: ApplicationPreparationRequest;
-};
-type CandidatePreparing = {
-  state: "preparing";
-  provider: JobProviderId;
-  package: CandidatePackageResponse;
-  editedPrep: ApplicationPreparationRequest;
-};
-type CandidateError = {
-  state: "error";
-  provider: JobProviderId | null;
-  message: string;
-};
-type CandidateState =
-  | CandidateIdle
-  | CandidateLoading
-  | CandidateReview
-  | CandidatePreparing
-  | CandidateError;
-
-type PrepResultIdle = { state: "idle"; provider?: undefined };
-type PrepResultLoading = { state: "loading"; provider: JobProviderId };
-type PrepResultPrepared = {
-  state: "prepared";
-  provider: JobProviderId;
-  pkg: ApplicationPackage;
-  warnings: string[];
-};
-type PrepResultSubmitting = {
-  state: "submitting";
-  provider: JobProviderId;
-  pkg: ApplicationPackage;
-};
-type PrepResultApprovalRequired = {
-  state: "approval-required";
-  provider: JobProviderId;
-  message: string;
-  code: string | undefined;
-  pkg: ApplicationPackage;
-};
-type PrepResultSubmittedStub = {
-  state: "submitted-stub";
-  provider: JobProviderId;
-  pkg: ApplicationPackage;
-  reason: string;
-};
-type PrepResultError = {
-  state: "error";
-  provider: JobProviderId;
-  message: string;
-};
-type PrepResultState =
-  | PrepResultIdle
-  | PrepResultLoading
-  | PrepResultPrepared
-  | PrepResultSubmitting
-  | PrepResultApprovalRequired
-  | PrepResultSubmittedStub
-  | PrepResultError;
-
-function sampleApplicationFor(listing: JobListing): ApplicationPreparationRequest {
-  // Invented, clearly-non-real applicant data per frontend/CLAUDE.md §4.
-  return {
-    jobId: listing.id,
-    contact: {
-      firstName: "Sample",
-      lastName: "Applicant",
-      email: "sample.applicant@example.invalid",
-      phone: null,
-      location: "Remote",
-      linkedinUrl: null,
-      portfolioUrl: null,
-      githubUrl: null,
-    },
-    resume: {
-      id: "fixture-resume",
-      source: "local-fixture",
-      name: "Resume-sample.pdf",
-      mimeType: "application/pdf",
-      webViewLink: null,
-    },
-    coverLetter: null,
-    workAuthorization: "decline-to-state",
-    preferredLocation: null,
-    customAnswers: [],
-    source: "waz-dry-run",
-    referral: null,
-    eeo: null,
-    consent: {
-      reviewed: true,
-      authorizesSubmission: true,
-    },
-  };
-}
-
-function SkeletonRows({ lines }: { lines: number }) {
-  return (
-    <ul className="skeleton" aria-hidden="true">
-      {Array.from({ length: lines }).map((_, i) => (
-        <li key={i} className="skeleton-line" />
-      ))}
-    </ul>
-  );
-}
-
-function CandidateReviewBlock({
-  state,
-  onSubmit,
-  onCancel,
-  onEdit,
-}: {
-  state: CandidateReview | CandidatePreparing;
-  onSubmit: (prep: ApplicationPreparationRequest) => void;
-  onCancel: () => void;
-  onEdit: (prep: ApplicationPreparationRequest) => void;
-}) {
-  const { package: pkg, editedPrep } = state;
-  const isSubmitting = state.state === "preparing";
-  return (
-    <div className="prep-result candidate-review" role="region" aria-label="Application review">
-      <header className="candidate-head">
-        <h3>{pkg.job.title}</h3>
-        <p className="muted">
-          {pkg.job.company} · {pkg.job.location} · {pkg.job.provider}
-        </p>
-        <p className="muted">
-          Submission mode: <strong>{pkg.submissionMode}</strong>
-          {pkg.testMode ? " (test mode)" : ""}
-        </p>
-        {pkg.submissionMode === "handoff-only" ? (
-          <p className="prep-note">
-            Per CLAUDE.md §12 this slice does NOT submit applications to
-            third-party boards. The prepared package will be inspectable
-            via the approval surface and the audit log; final submission
-            is a manual hand-off (use the job URL above).
-          </p>
-        ) : null}
-      </header>
-
-      <dl className="email-preview">
-        <dt>Resume</dt>
-        <dd>
-          <ResumeChooser
-            candidates={pkg.resumeCandidates}
-            current={editedPrep.resume}
-            onChange={(ref) => onEdit({ ...editedPrep, resume: ref })}
-            note={pkg.driveLookupAttempted ? pkg.driveLookupNote : "Drive lookup skipped — connect Google to detect resumes."}
-            disabled={isSubmitting}
-          />
-        </dd>
-
-        <dt>Contact</dt>
-        <dd>
-          {editedPrep.contact.firstName} {editedPrep.contact.lastName}
-          {" — "}
-          <a href={`mailto:${editedPrep.contact.email}`}>{editedPrep.contact.email}</a>
-          {editedPrep.contact.phone ? ` · ${editedPrep.contact.phone}` : ""}
-          {editedPrep.contact.location ? ` · ${editedPrep.contact.location}` : ""}
-        </dd>
-
-        {pkg.job.customQuestions.length > 0 ? (
-          <>
-            <dt>Custom questions</dt>
-            <dd>
-              <ul className="prep-warnings">
-                {pkg.job.customQuestions.map((q) => (
-                  <li key={q.id}>
-                    {q.required ? "★ " : ""}
-                    {q.label} ({q.kind})
-                  </li>
-                ))}
-              </ul>
-            </dd>
-          </>
-        ) : null}
-
-        {pkg.missingRequiredFields.length > 0 ? (
-          <>
-            <dt>Missing</dt>
-            <dd>
-              <ul className="prep-warnings">
-                {pkg.missingRequiredFields.map((f) => (
-                  <li key={f}>⚠ {f}</li>
-                ))}
-              </ul>
-            </dd>
-          </>
-        ) : null}
-      </dl>
-
-      <div className="email-actions">
-        <button
-          type="button"
-          className="card-action primary"
-          disabled={isSubmitting}
-          onClick={() => onSubmit(editedPrep)}
-        >
-          {isSubmitting ? "Preparing…" : "Approve & prepare package"}
-        </button>
-        <button
-          type="button"
-          className="card-action"
-          disabled={isSubmitting}
-          onClick={onCancel}
-        >
-          Cancel
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function ResumeChooser({
-  candidates,
-  current,
-  onChange,
-  note,
-  disabled,
-}: {
-  candidates: ApplicationDocumentRef[];
-  current: ApplicationDocumentRef | null;
-  onChange: (ref: ApplicationDocumentRef | null) => void;
-  note: string;
-  disabled: boolean;
-}) {
-  if (candidates.length === 0) {
+function JobsFeedBody(props: JobsFeedBodyProps) {
+  if (props.state.state === "loading") {
+    return <p className="muted body-msg">Loading jobs…</p>;
+  }
+  if (props.state.state === "error") {
     return (
-      <p className="muted">
-        {note}
+      <p className="error body-msg" role="alert">
+        Failed to load jobs: {props.state.message}
       </p>
+    );
+  }
+  const { jobs, providers } = props.state.value;
+  // Show the rows from records that aren't in the available list (the
+  // applied/needs_review/applying ones) below the open list as a small
+  // history strip. Available stays the focal list.
+  const appliedHistory = applicationHistory(props.recordsState);
+  if (jobs.length === 0 && appliedHistory.length === 0) {
+    return (
+      <div className="jobs-feed-empty">
+        <p className="muted">
+          No jobs in the canonical feed yet. The boards are likely in
+          fixture mode — set <code>JOB_BOARDS_LIVE=true</code> with a
+          board slug to fetch real public listings.
+        </p>
+        <ProviderBadges providers={providers} />
+      </div>
     );
   }
   return (
     <>
-      <select
-        className="email-input"
-        value={current?.id ?? ""}
-        disabled={disabled}
-        onChange={(e) => {
-          const id = e.target.value;
-          const ref = candidates.find((c) => c.id === id) ?? null;
-          onChange(ref);
-        }}
-      >
-        {candidates.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.name} ({c.mimeType})
-          </option>
+      <ProviderBadges providers={providers} />
+      <ul className="jobs-feed-list" aria-label="Open jobs">
+        {jobs.map((job) => (
+          <JobRow
+            key={job.id}
+            job={job}
+            row={props.rowStatus.get(job.id) ?? null}
+            busy={props.busy.has(job.id)}
+            error={props.errorByRow.get(job.id) ?? null}
+            onApply={props.onApply}
+          />
         ))}
-      </select>
-      {current?.webViewLink ? (
-        <p className="prep-note">
-          <a href={current.webViewLink} target="_blank" rel="noreferrer">
-            Open in Drive ↗
-          </a>
-        </p>
+      </ul>
+      {appliedHistory.length > 0 ? (
+        <details className="jobs-feed-history">
+          <summary>
+            {appliedHistory.length} application{appliedHistory.length === 1 ? "" : "s"} on file
+          </summary>
+          <ul className="jobs-feed-list jobs-feed-list-history">
+            {appliedHistory.map((rec) => (
+              <JobRow
+                key={rec.canonicalJobId}
+                job={rec.canonicalJob}
+                row={{
+                  status: rec.status,
+                  reason: rec.statusReason,
+                  approvalId: rec.approvalId,
+                  recordId: rec.id,
+                }}
+                busy={props.busy.has(rec.canonicalJobId)}
+                error={props.errorByRow.get(rec.canonicalJobId) ?? null}
+                onApply={props.onApply}
+              />
+            ))}
+          </ul>
+        </details>
       ) : null}
     </>
   );
 }
 
-function JobIcon() {
+function applicationHistory(state: RecordsState): ApplicationRecord[] {
+  if (state.state !== "ok") return [];
+  return state.value;
+}
+
+interface JobRowProps {
+  job: CanonicalJob;
+  row: RowStatus | null;
+  busy: boolean;
+  error: string | null;
+  onApply: (job: CanonicalJob) => void;
+}
+
+function JobRow({ job, row, busy, error, onApply }: JobRowProps) {
+  const status: JobApplicationStatus = row?.status ?? "available";
   return (
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6">
-      <rect x="3" y="7" width="18" height="13" rx="2" />
-      <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18" />
-    </svg>
+    <li className={`jobs-row jobs-row-${status}`}>
+      <div className="jobs-row-main">
+        <h3 className="jobs-row-title">
+          <a href={job.primaryUrl} target="_blank" rel="noopener noreferrer">
+            {job.title}
+          </a>
+        </h3>
+        <p className="jobs-row-meta">
+          <span className="jobs-row-company">{job.company}</span>
+          <span className="muted"> · </span>
+          <span>{job.location}</span>
+          {job.compensation ? (
+            <>
+              <span className="muted"> · </span>
+              <span className="jobs-row-comp">{job.compensation.display}</span>
+            </>
+          ) : null}
+          {job.employmentType ? (
+            <>
+              <span className="muted"> · </span>
+              <span>{job.employmentType}</span>
+            </>
+          ) : null}
+        </p>
+        <p className="jobs-row-summary">{job.summary}</p>
+        <div className="jobs-row-tags">
+          {job.sources.map((s) => (
+            <span key={`${s.provider}:${s.externalId}`} className="jobs-row-tag">
+              {PROVIDER_LABEL[s.provider]}
+              {s.fixture ? " · fixture" : ""}
+            </span>
+          ))}
+          {job.remote ? <span className="jobs-row-tag remote">Remote</span> : null}
+        </div>
+        {error ? (
+          <p className="error body-msg" role="alert">
+            {error}
+          </p>
+        ) : null}
+        {row?.reason && status !== "available" ? (
+          <p className={statusReasonClass(status)} role="status">
+            {row.reason}
+          </p>
+        ) : null}
+      </div>
+      <div className="jobs-row-actions">
+        <ApplyButton
+          status={status}
+          busy={busy}
+          onApply={() => onApply(job)}
+        />
+      </div>
+    </li>
   );
 }
+
+function statusReasonClass(status: JobApplicationStatus): string {
+  if (status === "applied") return "jobs-row-status ok";
+  if (status === "failed") return "jobs-row-status err";
+  if (status === "needs_user_review") return "jobs-row-status warn";
+  return "jobs-row-status muted";
+}
+
+function ApplyButton({
+  status,
+  busy,
+  onApply,
+}: {
+  status: JobApplicationStatus;
+  busy: boolean;
+  onApply: () => void;
+}) {
+  if (status === "applied") {
+    return (
+      <button
+        type="button"
+        className="card-action applied"
+        disabled
+        aria-label="Applied"
+      >
+        ✓ Applied
+      </button>
+    );
+  }
+  if (status === "applying") {
+    // Transient: the apply request is in flight. Button stays disabled
+    // and shows the spinner copy until the response lands and the
+    // status transitions to applied / needs_user_review / failed.
+    return (
+      <button
+        type="button"
+        className="card-action primary"
+        disabled
+        aria-busy="true"
+      >
+        Applying…
+      </button>
+    );
+  }
+  if (status === "needs_user_review") {
+    return (
+      <button
+        type="button"
+        className="card-action warn"
+        onClick={onApply}
+        disabled={busy}
+      >
+        Retry · needs review
+      </button>
+    );
+  }
+  if (status === "failed") {
+    return (
+      <button
+        type="button"
+        className="card-action err"
+        onClick={onApply}
+        disabled={busy}
+      >
+        Retry
+      </button>
+    );
+  }
+  // available
+  return (
+    <button
+      type="button"
+      className="card-action primary"
+      onClick={onApply}
+      disabled={busy}
+      aria-busy={busy}
+    >
+      {busy ? "Applying…" : "Apply"}
+    </button>
+  );
+}
+
+function ProviderBadges({
+  providers,
+}: {
+  providers: { id: JobProviderId; state: string; mode: string }[];
+}) {
+  if (providers.length === 0) return null;
+  return (
+    <ul className="jobs-feed-providers" aria-label="Job board status">
+      {providers.map((p) => (
+        <li key={p.id} className={`jobs-feed-provider state-${p.state}`}>
+          <span className="jobs-feed-provider-name">{PROVIDER_LABEL[p.id]}</span>
+          <span className="muted">{p.mode}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+

@@ -1,4 +1,5 @@
 import type {
+  JobCompensation,
   JobDetail,
   JobListing,
   JobProviderState,
@@ -140,6 +141,17 @@ interface LvPosting {
     commitment?: string;
     department?: string;
   };
+  /**
+   * Lever exposes structured pay on some public postings:
+   * `salaryRange: { min, max, currency, interval }`. When absent we
+   * fall back to the summary regex in canonical.ts.
+   */
+  salaryRange?: {
+    min?: number;
+    max?: number;
+    currency?: string;
+    interval?: "per-year-salary" | "per-month" | "per-hour" | "per-year-bonus";
+  };
   // Lever uses `text` for title; `lists` for description bullets.
   lists?: Array<{ text?: string; content?: string }>;
 }
@@ -167,8 +179,44 @@ function toListing(p: LvPosting, company: string): JobListing | null {
       ? new Date(p.createdAt).toISOString()
       : null,
     summary: summarisePlain(p.descriptionPlain ?? stripHtml(p.description ?? "")),
+    compensation: extractCompensation(p.salaryRange),
     fixture: false,
   };
+}
+
+function extractCompensation(
+  sr: LvPosting["salaryRange"],
+): JobCompensation | null {
+  if (!sr || (sr.min === undefined && sr.max === undefined)) return null;
+  const period: JobCompensation["period"] =
+    sr.interval === "per-year-salary" || sr.interval === "per-year-bonus"
+      ? "year"
+      : sr.interval === "per-month"
+        ? "month"
+        : sr.interval === "per-hour"
+          ? "hour"
+          : "unknown";
+  const currency = sr.currency?.toUpperCase() ?? null;
+  const min = typeof sr.min === "number" ? sr.min : null;
+  const max = typeof sr.max === "number" ? sr.max : null;
+  const display = formatRange(min, max, currency, period);
+  return { display, min, max, currency, period };
+}
+
+function formatRange(
+  min: number | null,
+  max: number | null,
+  currency: string | null,
+  period: JobCompensation["period"],
+): string {
+  const sym = currency === "USD" ? "$" : currency === "EUR" ? "€" : currency === "GBP" ? "£" : "";
+  const fmt = (n: number) =>
+    n >= 1000 ? `${sym}${Math.round(n / 1000)}k` : `${sym}${n}`;
+  const range =
+    min !== null && max !== null && min !== max
+      ? `${fmt(min)} – ${fmt(max)}`
+      : fmt((min ?? max)!);
+  return period === "year" ? range : `${range} / ${period}`;
 }
 
 function toDetail(data: unknown, company: string): JobDetail | null {

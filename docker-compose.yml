@@ -21,6 +21,13 @@ services:
       DATABASE_URL: postgres://waz:waz@postgres:5432/waz
     ports:
       - "4000:4000"
+    # Persist the Google OAuth token file across container rebuilds.
+    # The file is mode 0600 inside the container; the named volume
+    # keeps it durable so a successful consent flow only has to
+    # happen once. GOOGLE_REFRESH_TOKEN in .env remains the cold-
+    # start fallback if the volume is ever wiped.
+    volumes:
+      - waz-backend-data:/app/apps/backend/data
     depends_on:
       postgres:
         condition: service_healthy
@@ -76,4 +83,6 @@ services:
 
 volumes:
   waz-pg-data:
+    driver: local
+  waz-backend-data:
     driver: local

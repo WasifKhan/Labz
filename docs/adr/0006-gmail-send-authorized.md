@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-05-13
 - **Owner:** Wasif
+- **Superseded-in-part by:** [ADR-0009](./0009-google-comprehensive-mutation.md) §1 (scope table; `gmail.send` is now subsumed by `gmail.modify`). The ADR-0006 §3 approval-payload-shows-real-content principle remains canonical and is cited by ADR-0009 §3.
 
 ## Context
 

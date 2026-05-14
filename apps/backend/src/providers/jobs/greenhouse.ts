@@ -1,4 +1,5 @@
 import type {
+  JobCompensation,
   JobDetail,
   JobListing,
   JobProviderState,
@@ -170,8 +171,64 @@ function toListing(j: GhJob, boardSlug: string): JobListing | null {
     url: j.absolute_url,
     postedAt: (j.first_published ?? j.updated_at) ?? null,
     summary: summariseHtml(j.content ?? ""),
+    compensation: extractCompensation(j.metadata ?? []),
     fixture: false,
   };
+}
+
+/**
+ * Greenhouse exposes optional compensation in the `metadata` array
+ * (`[{ name: "Pay Range", value: "$120,000 - $160,000", value_type:
+ * "single_select" }]`). The field name and shape vary per company —
+ * we scan for any entry whose name contains pay/salary/comp and parse
+ * the value with a conservative regex.
+ */
+function extractCompensation(
+  metadata: Array<{ name?: string; value?: unknown }>,
+): JobCompensation | null {
+  for (const entry of metadata) {
+    const name = entry?.name?.toLowerCase() ?? "";
+    if (!/pay|salary|comp|wage/.test(name)) continue;
+    const raw = typeof entry.value === "string" ? entry.value : null;
+    if (!raw) continue;
+    const parsed = parseCompensationRange(raw);
+    if (parsed) return parsed;
+  }
+  return null;
+}
+
+function parseCompensationRange(raw: string): JobCompensation | null {
+  const m = raw.match(
+    /(\$|USD\s?|CAD\s?|EUR\s?|£|€)\s?([\d.,]+\s?[kK]?)\s?(?:-|to|–|—)\s?(\$|USD\s?|CAD\s?|EUR\s?|£|€)?\s?([\d.,]+\s?[kK]?)/,
+  );
+  if (m) {
+    const sym = m[1]!;
+    const currency = /USD|\$/.test(sym)
+      ? "USD"
+      : /CAD/.test(sym)
+        ? "CAD"
+        : /EUR|€/.test(sym)
+          ? "EUR"
+          : /£/.test(sym)
+            ? "GBP"
+            : null;
+    return {
+      display: `${m[1]}${m[2]} – ${m[3] ?? m[1]}${m[4]}`,
+      min: parseAmount(m[2]!),
+      max: parseAmount(m[4]!),
+      currency,
+      period: "year",
+    };
+  }
+  return null;
+}
+
+function parseAmount(raw: string): number | null {
+  const trimmed = raw.replace(/,/g, "").trim();
+  const k = /k$/i.test(trimmed);
+  const num = Number(trimmed.replace(/k$/i, ""));
+  if (!Number.isFinite(num)) return null;
+  return k ? num * 1000 : num;
 }
 
 function toDetail(data: unknown, boardSlug: string): JobDetail | null {

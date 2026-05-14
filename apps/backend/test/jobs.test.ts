@@ -20,7 +20,7 @@ function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     host: "127.0.0.1",
     port: 0,
     corsOrigins: ["http://localhost:5173"],
-    database: { url: null },
+    database: { url: null, sqlitePath: ":memory:" },
     llm: {
       openaiConfigured: false,
       openaiApiKey: null,
@@ -258,7 +258,7 @@ describe("POST /api/jobs/applications/:id/submit", () => {
     assert.equal(res.statusCode, 400);
   });
 
-  it("issues an approval handle (409) on first submit and records the deferral on grant", async () => {
+  it("records the §12-deferred submission directly (no approval gate per ADR-0010)", async () => {
     const listings = await app.inject({ method: "GET", url: "/api/jobs/listings" });
     const jobId = (listings.json() as { listings: Array<{ id: string }> }).listings[0]!.id;
     const prep = await app.inject({
@@ -268,73 +268,53 @@ describe("POST /api/jobs/applications/:id/submit", () => {
     });
     const pkg = (prep.json() as { package: { id: string; provider: string } }).package;
 
-    const first = await app.inject({
+    const res = await app.inject({
       method: "POST",
       url: `/api/jobs/applications/${pkg.id}/submit`,
       payload: { acknowledgeStub: true },
     });
-    assert.equal(first.statusCode, 409);
-    const firstBody = first.json() as {
-      error: { code: string; details: { approvalId: string } };
-    };
-    assert.equal(firstBody.error.code, "approval_required");
-    const approvalId = firstBody.error.details.approvalId;
-    assert.ok(approvalId, "approval id must be returned");
-
-    // Grant the approval.
-    const grant = await app.inject({
-      method: "POST",
-      url: `/api/approvals/${approvalId}/decision`,
-      payload: { decision: "grant", reason: "test" },
-    });
-    assert.equal(grant.statusCode, 200);
-
-    // Now submitting again with the approval id MUST NOT actually submit.
-    const second = await app.inject({
-      method: "POST",
-      url: `/api/jobs/applications/${pkg.id}/submit`,
-      payload: { acknowledgeStub: true, approvalId },
-    });
-    assert.equal(second.statusCode, 200);
-    const secondBody = second.json() as {
+    assert.equal(res.statusCode, 200, "ADR-0010: submit is no longer approval-gated");
+    const body = res.json() as {
       package: { state: string };
       submitted: boolean;
       auditId: string;
       reason: string;
     };
-    assert.equal(secondBody.submitted, false, "real submission must NEVER occur in this slice");
-    assert.equal(secondBody.package.state, "submission-deferred");
-    assert.ok(secondBody.auditId);
-    assert.match(secondBody.reason, /§12|stub|Stub|defer/);
+    assert.equal(body.submitted, false, "real third-party POST must NEVER occur (§12)");
+    assert.equal(body.package.state, "submission-deferred");
+    assert.ok(body.auditId);
+    assert.match(body.reason, /§12|defer|staged/);
 
-    // Audit must contain the submit attempts (denied + partial).
+    // Audit must carry the staged-submission entry, attributed to the
+    // low-risk action class per ADR-0010.
     const audit = await app.inject({ method: "GET", url: "/api/audit" });
     const auditBody = audit.json() as {
       entries: Array<{
         actionClass: string;
+        riskClass: string;
         outcome: string;
-        approvalId?: string;
         target: string;
       }>;
     };
     const submitEntries = auditBody.entries.filter(
       (e) => e.actionClass === "jobs.application.submit",
     );
+    assert.ok(submitEntries.length >= 1);
     assert.ok(
-      submitEntries.length >= 2,
-      "must record at least an approval_required and a deferred attempt",
+      submitEntries.every((e) => e.riskClass === "low"),
+      "ADR-0010: submit is low-risk; high-risk classification is a regression",
     );
     assert.ok(
       submitEntries.every((e) => /^jobs:[a-z]+:[^:]+$/.test(e.target)),
-      "submit audit targets must be 'jobs:{provider}:{externalId}' with no duplicate provider segment",
+      "submit audit targets must be 'jobs:{provider}:{externalId}'",
     );
     assert.ok(
       submitEntries.some((e) => e.outcome === "partial"),
-      "must record the deferred submission as 'partial'",
+      "must record the staged submission as 'partial'",
     );
   });
 
-  it("records 'approval-denied' state when the approval is denied", async () => {
+  it("does NOT create an approval request for the apply flow (ADR-0010)", async () => {
     const listings = await app.inject({ method: "GET", url: "/api/jobs/listings" });
     const jobId = (listings.json() as { listings: Array<{ id: string }> }).listings[1]!.id;
     const prep = await app.inject({
@@ -343,27 +323,22 @@ describe("POST /api/jobs/applications/:id/submit", () => {
       payload: VALID_PREP_BODY(jobId),
     });
     const pkg = (prep.json() as { package: { id: string } }).package;
-    const first = await app.inject({
+    await app.inject({
       method: "POST",
       url: `/api/jobs/applications/${pkg.id}/submit`,
       payload: { acknowledgeStub: true },
     });
-    const approvalId = (first.json() as { error: { details: { approvalId: string } } }).error
-      .details.approvalId;
-    const deny = await app.inject({
-      method: "POST",
-      url: `/api/approvals/${approvalId}/decision`,
-      payload: { decision: "deny", reason: "test deny" },
+
+    const pending = await app.inject({
+      method: "GET",
+      url: "/api/approvals/pending",
     });
-    assert.equal(deny.statusCode, 200);
-    const second = await app.inject({
-      method: "POST",
-      url: `/api/jobs/applications/${pkg.id}/submit`,
-      payload: { acknowledgeStub: true, approvalId },
-    });
-    assert.equal(second.statusCode, 200);
-    const body = second.json() as { submitted: boolean; package: { state: string } };
-    assert.equal(body.submitted, false);
-    assert.equal(body.package.state, "approval-denied");
+    const body = pending.json() as {
+      approvals: Array<{ actionClass: string }>;
+    };
+    assert.ok(
+      !body.approvals.some((a) => a.actionClass.startsWith("jobs.application.")),
+      "jobs.application.* must not appear in the approval inbox per ADR-0010",
+    );
   });
 });

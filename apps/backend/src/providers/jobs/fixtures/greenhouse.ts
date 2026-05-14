@@ -29,6 +29,13 @@ export const GREENHOUSE_FIXTURE_LISTINGS: JobListing[] = [
       "Lead the design of a multi-agent runtime that serves personal AI " +
       "delegates. You will own service contracts across orchestration, " +
       "memory, and approval surfaces. (Fixture data.)",
+    compensation: {
+      display: "$210k – $260k",
+      min: 210_000,
+      max: 260_000,
+      currency: "USD",
+      period: "year",
+    },
     fixture: true,
   },
   {
@@ -45,6 +52,7 @@ export const GREENHOUSE_FIXTURE_LISTINGS: JobListing[] = [
     summary:
       "Build the human-in-the-loop surfaces (approval prompts, audit log, " +
       "revocation) for a permissioned personal-AI product. (Fixture data.)",
+    compensation: null,
     fixture: true,
   },
   {
@@ -61,6 +69,7 @@ export const GREENHOUSE_FIXTURE_LISTINGS: JobListing[] = [
     summary:
       "Iterate on planner and tool-use scoring for a multi-agent operating " +
       "system. Strong ML eval / experimentation focus. (Fixture data.)",
+    compensation: null,
     fixture: true,
   },
 ];

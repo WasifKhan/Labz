@@ -29,12 +29,24 @@ lives here.
    approval gate "for development convenience".
 8. **Attention discipline.** Alerts and briefings respect the
    monitoring spec; the UI is not a louder spam channel.
-9. **Waz-centered home layout
-   ([ADR-0007](../../docs/adr/0007-wasif-first-identity.md)).** The
-   home page is a personal command surface for Wasif, not a SaaS
-   dashboard. WazPresence is the visual centerpiece, surrounded by
-   capability panels. The page must fit a normal desktop viewport
-   without scrolling; small-screen scrolling is acceptable.
+9. **Waz-centered horizontal command center
+   ([ADR-0007](../../docs/adr/0007-wasif-first-identity.md) + root
+   [`CLAUDE.md` §13](../../CLAUDE.md)).** The home page is a
+   personal command surface for Wasif, not a SaaS dashboard. The
+   architecture is:
+   - a **Focus Panel** in the middle (the central interaction /
+     viewing surface — generic, not Google-specific) whose idle
+     state shows Waz presence + chat,
+   - **module rails** on the left and right with compact glanceable
+     panels (Google, Jobs, Finance, Approvals, …),
+   - items clicked in any rail panel render into the Focus Panel.
+
+   The page must fit a normal desktop viewport without producing a
+   body-level scroll bar. Rails scroll inside their own column.
+   Vertical stacking of full-width sections is a constitutional
+   regression — see root `CLAUDE.md` §13. The pattern is
+   documented in
+   [`docs/product/home-layout.md`](../../docs/product/home-layout.md).
 10. **Required-integration health is first-class.** If a required
     integration (Google, the LLM, identity config) is missing or
     broken on app load, render an explicit, named error state at
