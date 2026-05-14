@@ -1,0 +1,40 @@
+# syntax=docker/dockerfile:1.7
+# ---- builder ----
+FROM node:20-alpine AS builder
+WORKDIR /workspace
+
+# Build the shared contracts package first so its dist/ exists when
+# the backend resolves `file:../../packages/contracts`.
+COPY packages/contracts/package.json packages/contracts/tsconfig.json packages/contracts/
+COPY packages/contracts/src packages/contracts/src
+RUN npm --prefix /workspace/packages/contracts install --no-audit --no-fund \
+ && npm --prefix /workspace/packages/contracts run build
+
+# Install backend deps once contracts is built.
+COPY apps/backend/package.json apps/backend/tsconfig.json apps/backend/
+WORKDIR /workspace/apps/backend
+RUN npm install --no-audit --no-fund
+
+COPY apps/backend/src ./src
+RUN npm run build
+
+# ---- runtime ----
+FROM node:20-alpine AS runtime
+ENV NODE_ENV=production
+WORKDIR /app
+
+RUN addgroup -S waz && adduser -S waz -G waz \
+ && apk add --no-cache wget
+
+COPY --from=builder /workspace/apps/backend/package.json /app/apps/backend/package.json
+COPY --from=builder /workspace/apps/backend/dist /app/apps/backend/dist
+COPY --from=builder /workspace/apps/backend/node_modules /app/apps/backend/node_modules
+
+WORKDIR /app/apps/backend
+USER waz
+
+EXPOSE 4000
+HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:4000/health >/dev/null 2>&1 || exit 1
+
+CMD ["node", "dist/server.js"]

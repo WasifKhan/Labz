@@ -1,0 +1,245 @@
+import type {
+  PersonalContextSource,
+  PersonalContextSourceState,
+  PersonalContextStatus,
+} from "@waz/contracts";
+
+import type { AppConfig } from "../config.js";
+import type { GoogleService } from "./google.js";
+
+/**
+ * Personal-context resolver — Wasif-first identity seam (ADR-0007).
+ *
+ * Owns two responsibilities at the foundation slice:
+ *
+ *   1. Expose the canonical Wasif identity record (display name +
+ *      primary email) loaded from the local environment. This is
+ *      what the chat system prompt embeds so the LLM stops behaving
+ *      like a generic assistant.
+ *
+ *   2. Report per-source readiness for the home page. Each source
+ *      has a stable id, a human label, a state enum that distinguishes
+ *      `not-configured` / `not-connected` / `scope-missing` / `ready`,
+ *      and a `required` flag. The frontend uses the aggregate to
+ *      decide whether to render the load-time error state instead of
+ *      letting individual panels silently degrade (root CLAUDE.md §5.5).
+ *
+ * Future personal-fact resolution (DOB, hometown, …) will plug into
+ * this module as a `resolveFact(kind)` method. The current slice
+ * does not pull real facts from Drive/Gmail; the chat prompt simply
+ * names the sources Waz can reach so the LLM does not refuse to
+ * answer personal questions outright.
+ *
+ * Out of scope here:
+ *   - Memory writes (Personal Context and Memory agent's purview).
+ *   - Authorization decisions (delegated to permissions.ts).
+ *   - Side-effecting reads — every source query is read-only and
+ *     already audit-logged by the underlying service.
+ */
+export class PersonalContextService {
+  constructor(
+    private readonly config: AppConfig,
+    private readonly google: GoogleService,
+  ) {}
+
+  /** The Wasif identity record. Non-secret, safe to render server-side. */
+  identity(): WasifIdentity {
+    const displayName = formatDisplayName(
+      this.config.applicant.firstName,
+      this.config.applicant.lastName,
+    );
+    const primaryEmail = this.config.applicant.email.trim();
+    return {
+      displayName: displayName || null,
+      primaryEmail: primaryEmail || null,
+      identityLoaded: Boolean(displayName && primaryEmail),
+    };
+  }
+
+  /**
+   * Per-source readiness for the home page. The Google sources are
+   * marked required because the home page surfaces them as the
+   * baseline personal-context panels; OpenAI is required because the
+   * chat surface depends on it. Job-boards is informational only.
+   */
+  async describe(): Promise<PersonalContextStatus> {
+    const identity = this.identity();
+    const sources: PersonalContextSource[] = [];
+
+    sources.push(toSource("identity", "Identity", {
+      state: identity.identityLoaded ? "ready" : "not-configured",
+      required: true,
+      reason: identity.identityLoaded
+        ? `Loaded as ${identity.displayName} <${identity.primaryEmail}>.`
+        : "Identity not loaded. Set WAZ_APPLICANT_FIRST_NAME / WAZ_APPLICANT_LAST_NAME / WAZ_APPLICANT_EMAIL in .env.",
+    }));
+
+    sources.push(toSource("llm.openai", "Chat model", {
+      state: this.config.llm.openaiConfigured ? "ready" : "not-configured",
+      required: true,
+      reason: this.config.llm.openaiConfigured
+        ? `OpenAI configured (model ${this.config.llm.openaiModel}).`
+        : "OPENAI_API_KEY not set in .env. /api/chat returns 503.",
+    }));
+
+    // Google read-only foundation surfaces. We ask GoogleService for
+    // its current status once and derive per-surface state from the
+    // returned shape rather than making three round-trips.
+    let googleSummary: GoogleSummary;
+    try {
+      googleSummary = await summarizeGoogle(this.google);
+    } catch {
+      googleSummary = {
+        connected: false,
+        state: "error",
+        reason: "Google status unavailable.",
+        enabledSurfaces: new Set(),
+        identityEmail: null,
+      };
+    }
+
+    sources.push(toSource("google.identity", "Google account", {
+      state: googleSummary.state === "ready" ? "ready" : googleSummary.state,
+      required: true,
+      reason: googleSummary.reason,
+    }));
+    sources.push(toSource("google.gmail", "Gmail (read)", {
+      state: deriveSurfaceState(googleSummary, "gmail"),
+      required: true,
+      reason: deriveSurfaceReason(googleSummary, "gmail"),
+    }));
+    sources.push(toSource("google.calendar", "Calendar (read)", {
+      state: deriveSurfaceState(googleSummary, "calendar"),
+      required: true,
+      reason: deriveSurfaceReason(googleSummary, "calendar"),
+    }));
+    sources.push(toSource("google.drive", "Drive (read)", {
+      state: deriveSurfaceState(googleSummary, "drive"),
+      required: true,
+      reason: deriveSurfaceReason(googleSummary, "drive"),
+    }));
+
+    const allReady = sources.every((s) => !s.required || s.state === "ready");
+    const layerState = allReady
+      ? "ready"
+      : sources.some((s) => s.required && s.state === "error")
+        ? "degraded"
+        : "not-configured";
+
+    return {
+      name: "personal",
+      status: layerState,
+      notes: allReady
+        ? `Wasif-first identity ready. Sources: ${sources.length}.`
+        : "One or more required sources are not ready. See sources[] for which.",
+      identityLoaded: identity.identityLoaded,
+      displayName: identity.displayName,
+      primaryEmail: identity.primaryEmail,
+      sources,
+    };
+  }
+}
+
+export interface WasifIdentity {
+  displayName: string | null;
+  primaryEmail: string | null;
+  identityLoaded: boolean;
+}
+
+interface GoogleSummary {
+  connected: boolean;
+  state: PersonalContextSourceState;
+  reason: string;
+  enabledSurfaces: Set<string>;
+  identityEmail: string | null;
+}
+
+async function summarizeGoogle(google: GoogleService): Promise<GoogleSummary> {
+  const s = await google.status();
+  if (s.state === "not-configured") {
+    return {
+      connected: false,
+      state: "not-configured",
+      reason: s.reason,
+      enabledSurfaces: new Set(),
+      identityEmail: null,
+    };
+  }
+  if (s.state === "disconnected") {
+    return {
+      connected: false,
+      state: "not-connected",
+      reason: s.reason,
+      enabledSurfaces: new Set(),
+      identityEmail: null,
+    };
+  }
+  if (s.state === "error") {
+    return {
+      connected: false,
+      state: "error",
+      reason: s.reason,
+      enabledSurfaces: new Set(),
+      identityEmail: null,
+    };
+  }
+  const enabled = new Set(
+    s.surfaces.filter((x) => x.enabled).map((x) => x.id),
+  );
+  return {
+    connected: true,
+    state: "ready",
+    reason: s.identity?.email
+      ? `Connected as ${s.identity.email}.`
+      : "Connected.",
+    enabledSurfaces: enabled,
+    identityEmail: s.identity?.email ?? null,
+  };
+}
+
+function deriveSurfaceState(
+  summary: GoogleSummary,
+  surface: "gmail" | "calendar" | "drive",
+): PersonalContextSourceState {
+  if (!summary.connected) {
+    // When Google is not configured / not connected / errored, every
+    // surface inherits that state — the frontend already shows the
+    // top-level reason in the Google identity row.
+    if (summary.state === "ready") return "ready";
+    return summary.state;
+  }
+  return summary.enabledSurfaces.has(surface) ? "ready" : "scope-missing";
+}
+
+function deriveSurfaceReason(summary: GoogleSummary, surface: string): string {
+  if (!summary.connected) return summary.reason;
+  if (summary.enabledSurfaces.has(surface)) {
+    return `${capitalize(surface)} scope granted.`;
+  }
+  return `Connected, but the ${surface} scope is not granted on the stored token. Re-run consent to enable.`;
+}
+
+function toSource(
+  id: string,
+  label: string,
+  body: { state: PersonalContextSourceState; required: boolean; reason: string },
+): PersonalContextSource {
+  return {
+    id,
+    label,
+    state: body.state,
+    required: body.required,
+    reason: body.reason,
+  };
+}
+
+function formatDisplayName(first: string, last: string): string {
+  const f = first.trim();
+  const l = last.trim();
+  if (f && l) return `${f} ${l}`;
+  return f || l || "";
+}
+
+function capitalize(s: string): string {
+  return s.length === 0 ? s : s[0]!.toUpperCase() + s.slice(1);
+}

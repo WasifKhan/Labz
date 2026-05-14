@@ -20,6 +20,17 @@ to write durable memory.
 - Source attribution on every record.
 - Enforcement of per-layer retention and access policy.
 - Serving read views to other agents on a need-to-know basis.
+- **Personal-fact resolution** — given a request for a fact about
+  Wasif (date of birth, primary email, next calendar event, recent
+  inbox subject lines, …), return either a source-attributed answer
+  or a structured *cannot-resolve* reason
+  (`not-configured`, `not-connected`, `scope-missing`, `not-found`).
+  This is the seam the chat path consults before falling back to the
+  LLM (see [ADR-0007](../adr/0007-wasif-first-identity.md) §4).
+- **Pronoun resolution.** When agents receive user-authored text,
+  "I / me / my / myself / mine" reference Wasif. The personal-
+  context agent owns the canonical Wasif identity record (display
+  name + primary email) loaded from local configuration at boot.
 
 **Out of scope**
 
@@ -84,6 +95,12 @@ to write durable memory.
   alert.
 - **Schema drift in an integration.** Quarantine the affected records;
   do not write to durable memory until reviewed.
+- **Personal-fact requested but source is unavailable.** Return a
+  structured *cannot-resolve* reason that distinguishes
+  `not-configured` from `not-connected` from `scope-missing` from
+  `not-found`. Callers must surface the broken plumbing instead of
+  degrading into "I don't know" (root CLAUDE.md §5.5 /
+  [ADR-0007](../adr/0007-wasif-first-identity.md) §4).
 
 ## 8. Open questions
 

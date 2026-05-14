@@ -42,10 +42,23 @@ Thumbs.db
 *~
 
 # --- Language-agnostic build artifacts -----------------------------------
-# Add language-specific ignores in an ADR once a language is chosen.
 dist/
 build/
 out/
 tmp/
 .tmp/
 *.log
+
+# --- Node / npm (foundation stack is Node+TS per ADR-0002) ---------------
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+.eslintcache
+.parcel-cache/
+.vite/
+
+# --- Docker -------------------------------------------------------------
+# docker-compose local volumes are managed by Docker, not by git.
+docker-data/

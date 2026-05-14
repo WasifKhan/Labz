@@ -1,0 +1,272 @@
+/* WazPresence — the central agent visual.
+ *
+ * Pure CSS animation (no JS frames). State classes override timing and
+ * hue so the visual identity stays consistent across modes. Respect
+ * prefers-reduced-motion: collapse to a soft pulse only.
+ */
+
+.waz-presence {
+  --waz-size: 280px;
+  --hue-a: 220;   /* deep blue */
+  --hue-b: 285;   /* violet */
+  --hue-c: 175;   /* cyan-teal */
+  --tempo: 1;
+  --intensity: 1;
+
+  position: relative;
+  width: var(--waz-size);
+  height: var(--waz-size);
+  margin: 0 auto;
+  isolation: isolate;
+  pointer-events: none;
+}
+
+.waz-sr-only {
+  position: absolute;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* --- aura: two soft, breathing radial glows ----------------------- */
+
+.waz-aura {
+  position: absolute;
+  inset: -28%;
+  border-radius: 50%;
+  filter: blur(28px);
+  opacity: 0.55;
+  animation: waz-breathe calc(9s / var(--tempo)) ease-in-out infinite;
+}
+.waz-aura-outer {
+  inset: -40%;
+  filter: blur(48px);
+  opacity: 0.4;
+  background: radial-gradient(
+    circle at 50% 50%,
+    hsla(var(--hue-b), 80%, 60%, 0.55) 0%,
+    hsla(var(--hue-a), 90%, 50%, 0.35) 35%,
+    transparent 70%
+  );
+  animation-duration: calc(11s / var(--tempo));
+}
+.waz-aura-inner {
+  background: radial-gradient(
+    circle at 50% 45%,
+    hsla(var(--hue-c), 90%, 65%, 0.6) 0%,
+    hsla(var(--hue-a), 95%, 55%, 0.45) 40%,
+    transparent 72%
+  );
+}
+
+/* --- core: the sphere itself -------------------------------------- */
+
+.waz-core {
+  position: absolute;
+  inset: 8%;
+  border-radius: 50%;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 35% 30%,
+      hsla(var(--hue-c), 95%, 70%, 0.55) 0%,
+      hsla(var(--hue-b), 90%, 45%, 0.55) 45%,
+      hsla(var(--hue-a), 95%, 18%, 0.85) 80%,
+      hsla(var(--hue-a), 90%, 8%, 1) 100%);
+  box-shadow:
+    inset 0 0 60px hsla(var(--hue-a), 80%, 12%, 0.9),
+    inset 0 0 8px hsla(var(--hue-c), 95%, 75%, 0.4),
+    0 0 40px hsla(var(--hue-b), 90%, 50%, 0.35);
+}
+
+.waz-nebula {
+  position: absolute;
+  inset: -20%;
+  background:
+    radial-gradient(circle at 30% 35%, hsla(var(--hue-c), 90%, 60%, 0.55), transparent 45%),
+    radial-gradient(circle at 70% 65%, hsla(var(--hue-b), 90%, 55%, 0.5), transparent 50%),
+    radial-gradient(circle at 60% 25%, hsla(310, 90%, 65%, 0.35), transparent 55%);
+  mix-blend-mode: screen;
+  filter: blur(6px);
+  animation: waz-drift calc(22s / var(--tempo)) ease-in-out infinite;
+}
+.waz-nebula-alt {
+  background:
+    radial-gradient(circle at 65% 40%, hsla(var(--hue-c), 95%, 70%, 0.35), transparent 45%),
+    radial-gradient(circle at 30% 70%, hsla(var(--hue-a), 100%, 55%, 0.45), transparent 55%);
+  animation-duration: calc(36s / var(--tempo));
+  animation-direction: reverse;
+  opacity: 0.8;
+}
+
+/* mesh: rotating knowledge graph inside the sphere */
+.waz-mesh {
+  position: absolute;
+  inset: 6%;
+  width: 88%; height: 88%;
+  opacity: 0.55;
+  color: hsla(var(--hue-c), 95%, 80%, 0.9);
+  mix-blend-mode: screen;
+}
+.waz-mesh-rot {
+  transform-origin: 50% 50%;
+  animation: waz-spin calc(48s / var(--tempo)) linear infinite;
+}
+.waz-mesh-edges line {
+  stroke: currentColor;
+  stroke-width: 0.4;
+  opacity: 0.45;
+}
+.waz-mesh-nodes circle {
+  fill: currentColor;
+  opacity: 0.85;
+}
+.waz-mesh-center {
+  fill: hsla(var(--hue-c), 95%, 88%, 1);
+  filter: drop-shadow(0 0 3px hsla(var(--hue-c), 95%, 70%, 0.9));
+}
+
+.waz-shine {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 32% 22%,
+      hsla(0, 0%, 100%, 0.6) 0%,
+      hsla(0, 0%, 100%, 0.18) 18%,
+      transparent 32%);
+  pointer-events: none;
+}
+
+/* --- orbits: three satellites at different radii ------------------ */
+
+.waz-orbit {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  animation: waz-spin calc(18s / var(--tempo)) linear infinite;
+}
+.waz-orbit-1 { transform: rotateZ(0deg) rotateX(72deg); }
+.waz-orbit-2 {
+  transform: rotateZ(60deg) rotateX(58deg);
+  animation-duration: calc(26s / var(--tempo));
+  animation-direction: reverse;
+}
+.waz-orbit-3 {
+  transform: rotateZ(120deg) rotateX(78deg);
+  animation-duration: calc(34s / var(--tempo));
+}
+.waz-orbit .waz-sat {
+  position: absolute;
+  top: 50%; left: -3px;
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: hsla(var(--hue-c), 95%, 80%, 1);
+  box-shadow:
+    0 0 10px hsla(var(--hue-c), 95%, 70%, 0.9),
+    0 0 18px hsla(var(--hue-b), 90%, 60%, 0.6);
+  transform: translateY(-50%);
+}
+
+/* --- rings: outward pulse ----------------------------------------- */
+
+.waz-ring {
+  position: absolute;
+  inset: 4%;
+  border-radius: 50%;
+  border: 1px solid hsla(var(--hue-c), 90%, 70%, 0.4);
+  opacity: 0;
+  animation: waz-pulse calc(4.5s / var(--tempo)) ease-out infinite;
+}
+.waz-ring-b { animation-delay: calc(2.2s / var(--tempo)); }
+
+/* --- state overrides ---------------------------------------------- */
+
+.waz-state-idle {
+  --tempo: 1;
+  --intensity: 1;
+}
+.waz-state-thinking {
+  --tempo: 2.4;
+  --intensity: 1.4;
+  --hue-c: 195;
+}
+.waz-state-listening {
+  --tempo: 1.6;
+  --hue-c: 165;
+  --hue-b: 260;
+}
+.waz-state-speaking {
+  --tempo: 1.9;
+  --hue-b: 300;
+  --hue-c: 195;
+}
+.waz-state-attention {
+  --tempo: 0.9;
+  --hue-a: 28;
+  --hue-b: 38;
+  --hue-c: 48;
+}
+.waz-state-error {
+  --tempo: 0.6;
+  --hue-a: 0;
+  --hue-b: 10;
+  --hue-c: 28;
+}
+.waz-state-error .waz-mesh-rot,
+.waz-state-error .waz-orbit {
+  animation-play-state: paused;
+}
+
+/* --- keyframes ---------------------------------------------------- */
+
+@keyframes waz-spin {
+  to { transform: rotateZ(360deg); }
+}
+.waz-orbit-1 { animation-name: waz-spin-1; }
+.waz-orbit-2 { animation-name: waz-spin-2; }
+.waz-orbit-3 { animation-name: waz-spin-3; }
+@keyframes waz-spin-1 {
+  from { transform: rotateZ(0deg) rotateX(72deg); }
+  to   { transform: rotateZ(360deg) rotateX(72deg); }
+}
+@keyframes waz-spin-2 {
+  from { transform: rotateZ(60deg) rotateX(58deg); }
+  to   { transform: rotateZ(-300deg) rotateX(58deg); }
+}
+@keyframes waz-spin-3 {
+  from { transform: rotateZ(120deg) rotateX(78deg); }
+  to   { transform: rotateZ(480deg) rotateX(78deg); }
+}
+
+@keyframes waz-breathe {
+  0%, 100% { transform: scale(0.96); opacity: calc(0.45 * var(--intensity)); }
+  50%      { transform: scale(1.04); opacity: calc(0.62 * var(--intensity)); }
+}
+
+@keyframes waz-drift {
+  0%   { transform: translate(0%, 0%) rotate(0deg); }
+  33%  { transform: translate(6%, -4%) rotate(40deg); }
+  66%  { transform: translate(-4%, 5%) rotate(-30deg); }
+  100% { transform: translate(0%, 0%) rotate(0deg); }
+}
+
+@keyframes waz-pulse {
+  0%   { transform: scale(0.72); opacity: 0.0; }
+  20%  { opacity: calc(0.55 * var(--intensity)); }
+  100% { transform: scale(1.35); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .waz-mesh-rot,
+  .waz-orbit,
+  .waz-nebula,
+  .waz-ring {
+    animation: none !important;
+  }
+  .waz-aura {
+    animation-duration: 12s;
+  }
+}

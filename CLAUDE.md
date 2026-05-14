@@ -9,7 +9,23 @@ rules here.
 
 ## 1. Product identity
 
-Waz is a **persistent, multi-agent personal AI operating system** for Wasif.
+Waz is a **persistent, multi-agent personal AI operating system** for
+Wasif. It has **exactly one user** — Wasif — and is designed to behave
+as a mirrored AI version of him, not as a generic assistant talking to
+an unknown person. There is no anonymous-user mode, no demo mode, and
+no tenant model.
+
+When the user writes "I", "me", "my", "myself", or "mine", every agent
+and prompt **must** interpret those as references to Wasif. See
+[ADR-0007](./docs/adr/0007-wasif-first-identity.md) for the canonical
+pronoun-resolution table; the short version:
+
+| User says                  | Resolves to                                |
+|----------------------------|--------------------------------------------|
+| "when am I born?"          | "what is Wasif's date of birth?"           |
+| "email myself"             | "send to Wasif's configured primary email" |
+| "what's on my calendar?"   | "what's on Wasif's connected calendar?"    |
+| "search my drive"          | "search Wasif's connected Google Drive"    |
 
 Long-term, Waz should:
 
@@ -150,6 +166,27 @@ Waz must never:
 - Standing approvals are time-bounded and revocable; expiration is enforced
   by the system, not by trust.
 - See [`docs/workflows/human-in-the-loop.md`](./docs/workflows/human-in-the-loop.md).
+
+### 5.5 Missing integration ≠ missing fact (ADR-0007)
+
+When Wasif asks Waz a personal-fact question that depends on a
+configured integration, agents **must** distinguish three states and
+respond accordingly:
+
+1. **Integration not configured** (e.g., `GOOGLE_CLIENT_ID` missing
+   from `.env`) — treat as an **app-level configuration error**, not
+   as a conversational "I don't know." Surface the missing config key
+   in the UI and in any chat reply.
+2. **Configured but not connected / scope missing** — same posture:
+   name the broken integration and the remedy (run consent, re-grant
+   scope). The chat reply must not pretend the data is unavailable.
+3. **Reachable but data genuinely absent** — only here is "unable to
+   verify" valid, and it must say *what was checked*.
+
+This rule sits next to §5.1 — it is not a license to read sources
+Wasif has not authorized. It is a license to *report broken plumbing*
+instead of silently degrading into "I don't have access to personal
+information."
 
 ---
 
@@ -301,18 +338,93 @@ explicit, current authorization must stop and ask.
 ## 13. Open questions
 
 These are intentionally unresolved. Do not invent answers; propose ADRs
-when ready to decide.
+when ready to decide. The living version of this list is maintained in
+[`docs/context/open-questions.md`](./docs/context/open-questions.md);
+the bullets below are the snapshot at initialization.
 
 - Implementation language(s) and runtime(s).
 - Persistence layer (relational, document, graph, vector — likely a mix,
   but unchosen).
 - Deployment target (local-first, cloud, hybrid).
 - Notification surface (mobile push, email, dedicated app, terminal).
-- Identity model (single-user is the assumption; multi-device is a
-  separate question).
+- Identity model. **Single-user (Wasif) is fixed by
+  [ADR-0007](./docs/adr/0007-wasif-first-identity.md).** Multi-
+  device remains an open question.
 - Secrets backend.
 - Background-execution runtime.
 - LLM provider(s) and model routing policy.
 - Local vs. cloud inference for sensitive data.
 
-When any of these are decided, write an ADR and link it from this list.
+When any of these are decided, write an ADR and link it from this list
+(and from the living version under `docs/context/`).
+
+---
+
+## 14. Agentic development workflow
+
+Waz is developed by Claude Code sessions routed through a small roster
+of specialist development agents. These are **not** the runtime agents
+that compose Waz itself (those live in [`docs/agents/`](./docs/agents/)
+as specs and will be implemented under [`runtime/`](./runtime/)). The
+development agents are personas Claude Code spawns to build the
+product.
+
+- Development agent definitions live in [`.claude/agents/`](./.claude/agents/).
+- Slash-command workflows live in [`.claude/commands/`](./.claude/commands/).
+- The loop they implement is documented in
+  [`docs/agentic-workflow/`](./docs/agentic-workflow/).
+
+The canonical loop:
+
+```
+understand → /start → /plan → /implement → /validate → /review → /update-memory
+```
+
+- **understand** — read this file, the nearest scoped `CLAUDE.md`, and
+  the relevant spec(s) under `docs/`.
+- **/start** — `principal-orchestrator` classifies, scopes, risk-reads,
+  and routes.
+- **/plan** — produce a concrete plan; wait for Wasif's approval before
+  writing code. If a decision is missing, route to `product-architect`
+  for an ADR first.
+- **/implement** — the routed specialist(s) write code in their own
+  directory; `qa-test-engineer` writes tests in parallel. Specs change
+  *before* the code that implements them.
+- **/validate** — run lint, type-check, tests, and safety-critical
+  assertions. Report what actually ran.
+- **/review** — `code-reviewer` (always) and `security-privacy-engineer`
+  (when triggered). Non-approve verdicts route back to `/implement`.
+- **/update-memory** — update `docs/` and nested `CLAUDE.md` for any
+  contract or convention that shifted. File ADRs for reversible /
+  experimental decisions.
+- **/ship-check** — before any deploy, runs the §12 / secrets / audit
+  / approval / rollback checklist.
+
+Specialist routing principles:
+
+- One specialist per directory. Cross-directory edits trigger a
+  re-route through `principal-orchestrator`.
+- `security-privacy-engineer` is **additive** to other reviewers, not
+  alternative, for any diff touching auth, secrets, audit, retention,
+  data classes, risk, approval, or prompt-injection-prone paths.
+- `code-reviewer` is the last gate before "done". `/validate` and
+  `/review` are not optional, even for "small" changes.
+- A change that touches a contract is incomplete until
+  `/update-memory` lands the spec / `CLAUDE.md` update.
+
+When to push back:
+
+- The request would invent an integration, scope, vendor, language, or
+  framework not fixed by an accepted ADR → route to `product-architect`.
+- The request would cross a §5 or §12 line → stop and surface the
+  conflict.
+- The request is ambiguous about scope, risk, or success criteria →
+  surface assumptions explicitly before writing code.
+
+Response discipline:
+
+- Be terse. Lead with the routing, risk read, and assumptions, not a
+  preamble.
+- Cite files by path and (where useful) line.
+- Report what was actually done — files touched, validation actually
+  run, reviewers actually invoked — not what was intended.

@@ -1,0 +1,29 @@
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+
+export default defineConfig({
+  plugins: [react()],
+  server: {
+    host: "0.0.0.0",
+    port: 5173,
+    strictPort: true,
+    proxy: {
+      // Forward API calls to the backend container. The browser hits
+      // the dev server on :5173 and never talks to a third-party
+      // directly — see apps/frontend/CLAUDE.md §2.
+      "/api": {
+        target: process.env.VITE_BACKEND_URL ?? "http://backend:4000",
+        changeOrigin: true,
+      },
+      "/health": {
+        target: process.env.VITE_BACKEND_URL ?? "http://backend:4000",
+        changeOrigin: true,
+      },
+    },
+  },
+  preview: {
+    host: "0.0.0.0",
+    port: 5173,
+    strictPort: true,
+  },
+});

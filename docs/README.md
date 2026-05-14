@@ -3,20 +3,22 @@
 This directory is Waz's **durable operating memory**. Files here describe
 stable decisions, contracts, and policies that every Claude session and
 every future implementer must respect. See the root
-[`CLAUDE.md`](../CLAUDE.md) for the global rules.
+[`CLAUDE.md`](../CLAUDE.md) for the global rules and the scoped
+[`./CLAUDE.md`](./CLAUDE.md) for rules specific to editing the docs tree.
 
 ## Map
 
 - [`architecture/`](./architecture/) — System overview, conceptual diagrams,
   agent roster, data flow at a high level.
-- [`agents/`](./agents/) — Specifications for each conceptual agent in the
-  Waz system. Scoped [`CLAUDE.md`](./agents/CLAUDE.md) applies.
+- [`agents/`](./agents/) — Specifications for each conceptual **runtime**
+  agent in the Waz system. Scoped [`CLAUDE.md`](./agents/CLAUDE.md) applies.
 - [`security/`](./security/) — Threat model, secrets handling, privacy and
   retention policy, audit logging. Scoped
   [`CLAUDE.md`](./security/CLAUDE.md) applies.
 - [`integrations/`](./integrations/) — How external accounts and data
   sources are connected, scoped, and revoked. Scoped
-  [`CLAUDE.md`](./integrations/CLAUDE.md) applies.
+  [`CLAUDE.md`](./integrations/CLAUDE.md) applies. Implementation code
+  for authorized connectors lives in [`../integrations/`](../integrations/).
 - [`risk-model/`](./risk-model/) — Action-risk classification and approval
   gates.
 - [`memory/`](./memory/) — Memory architecture and policies (durable,
@@ -25,6 +27,14 @@ every future implementer must respect. See the root
   background execution patterns.
 - [`adr/`](./adr/) — Architectural Decision Records. The only place that
   changes a "should we" question into a "we did".
+- [`product/`](./product/) — Product vision and UX design notes.
+- [`agentic-workflow/`](./agentic-workflow/) — How Claude Code develops
+  Waz: development-agent roster, slash-command reference, and the
+  understand → /start → /plan → /implement → /validate → /review →
+  /update-memory loop. Distinct from `agents/` (which specifies the
+  runtime agents Waz itself runs).
+- [`context/`](./context/) — Living context (open questions; future
+  glossary).
 
 ## What does NOT belong here
 

@@ -67,3 +67,11 @@ requires its own ADR before becoming `Authorized` (see
   Permissioning / Security Agent's authorization-and-audit core**,
   with no integrations attached — because every other agent
   depends on it.
+
+## Subsequent ADRs
+
+- [ADR-0002](./0002-foundation-stack.md) — fixed the language,
+  framework, persistence placeholder, and local runtime needed to
+  make the first runnable slice exist. Items #1, #3, and (partially)
+  #2 of the deferred list above are addressed for the foundation
+  slice; the remaining items remain deferred.
