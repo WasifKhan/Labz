@@ -1,36 +1,17 @@
-import { ErrorBoundary } from "../../ErrorBoundary";
-import { WazPresence, type WazState } from "../../WazPresence";
-import { WazPrompt } from "../../WazPrompt";
+import { WazPresence } from "../../WazPresence";
 
 /**
- * Idle state of the Focus Panel.
+ * Idle surface for the Focus Panel.
  *
- * Waz (presence orb + prompt input) is the central thing the user
- * sees when nothing else is selected — ADR-0007 keeps Waz as the
- * visual centerpiece, and root `CLAUDE.md` §13 keeps the chat entry
- * point always reachable from the home screen.
+ * Waz lives in the persistent header above this panel, so the idle
+ * body is purely decorative — a large, calm presence orb that
+ * anchors the workspace visually. No helper text, no "ask Waz
+ * anything" microcopy — Wasif knows what the panel is.
  */
-export interface IdleFocusProps {
-  wazState: WazState;
-  onWazStateChange: (s: WazState) => void;
-  backendDown: boolean;
-  /** Optional dev surface; rendered only when devMode is true. */
-  dev?: React.ReactNode;
-}
-
-export function IdleFocus({
-  wazState,
-  onWazStateChange,
-  backendDown,
-  dev,
-}: IdleFocusProps) {
+export function IdleFocus() {
   return (
-    <div className="focus-idle">
-      <WazPresence state={wazState} size={300} />
-      <ErrorBoundary label="Waz prompt">
-        <WazPrompt onStateChange={onWazStateChange} disabled={backendDown} />
-      </ErrorBoundary>
-      {dev ?? null}
+    <div className="focus-idle" aria-hidden="true">
+      <WazPresence state="idle" size={280} />
     </div>
   );
 }

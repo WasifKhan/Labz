@@ -47,6 +47,7 @@ import {
   type StoredTokens,
   type TokenStore,
 } from "../providers/google/index.js";
+import { isContentStreamSupported } from "../providers/google/surfaces.js";
 
 import type { ApprovalsService } from "./approvals.js";
 import type { AuditLog } from "./audit.js";
@@ -1073,6 +1074,258 @@ export class GoogleService {
     }
   }
 
+  /**
+   * Drive content streaming (ADR-0012). Returns the bytes for a single
+   * file. The route layer wraps this in HTTP headers (defanged
+   * Content-Type via `pickServeMime`, `Content-Disposition`,
+   * `X-Content-Type-Options: nosniff`).
+   *
+   * Discipline:
+   *   - MIME and filename are re-read from Drive; never trusted from
+   *     query / header / URL parameters.
+   *   - Files larger than `DRIVE_CONTENT_CAP_BYTES` are refused.
+   *   - On Google-app types the response is a PDF export, not the
+   *     native format.
+   *   - Audit-log records filename + size + mimeType, never bytes.
+   */
+  async driveFileContent(id: string): Promise<
+    | {
+        kind: "ok";
+        filename: string;
+        mimeType: string;
+        byteSize: number;
+        bytes: Buffer;
+        via: "alt-media" | "export-pdf";
+        auditId: string;
+      }
+    | { kind: "not-connected"; reason: string }
+    | { kind: "not-found"; reason: string }
+    | { kind: "unsupported"; reason: string; mimeType: string }
+    | { kind: "too-large"; reason: string; size: number; cap: number }
+  > {
+    this.allow("google.drive.file.content.stream");
+    await this.ensureBootstrapped();
+    const safeId = id.trim();
+    if (!safeId) {
+      return { kind: "not-found", reason: "File id is required." };
+    }
+    if (!this.oauth) {
+      return {
+        kind: "not-connected",
+        reason: "GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET not set.",
+      };
+    }
+    let tokens: StoredTokens | null;
+    try {
+      tokens = await this.oauth.getAccessToken();
+    } catch (err) {
+      const handled = await this.handleAuthFailure(
+        "google.drive.file.content.stream",
+        err,
+      );
+      if (handled.disconnected) {
+        return { kind: "not-connected", reason: handled.reason };
+      }
+      throw err;
+    }
+    if (!tokens) {
+      return { kind: "not-connected", reason: "Google is not connected." };
+    }
+    const scopes = tokens.scope.split(/\s+/).filter(Boolean);
+    if (!hasDriveReadAccess(scopes)) {
+      return {
+        kind: "not-connected",
+        reason: "The stored token does not include the Drive scope.",
+      };
+    }
+
+    // Step 1: server-trusted metadata read. Filename + MIME come
+    // from Drive, never from the request.
+    let resource;
+    try {
+      resource = await this.drive.getFile(tokens.accessToken, safeId);
+    } catch (err) {
+      const handled = await this.handleAuthFailure(
+        "google.drive.file.content.stream",
+        err,
+      );
+      if (handled.disconnected) {
+        return { kind: "not-connected", reason: handled.reason };
+      }
+      this.audit.append({
+        actor: "backend.services.google.drive",
+        actionClass: "google.drive.file.content.stream",
+        riskClass: "low",
+        reversibility: "reversible",
+        target: `google:drive:file:${safeId}`,
+        outcome: "failure",
+        detail: {
+          scope: GOOGLE_SCOPE_DRIVE,
+          stage: "metadata",
+          error: errorSummary(err),
+        },
+      });
+      if (err instanceof OAuthUpstreamError) {
+        throw new UpstreamError(`Google API error (${err.status}).`, {
+          provider: "google",
+          upstreamStatus: err.status,
+        });
+      }
+      throw err;
+    }
+    if (!resource) {
+      return { kind: "not-found", reason: `Drive file "${safeId}" was not found.` };
+    }
+
+    if (!isContentStreamSupported(resource.mimeType)) {
+      this.audit.append({
+        actor: "backend.services.google.drive",
+        actionClass: "google.drive.file.content.stream",
+        riskClass: "low",
+        reversibility: "reversible",
+        target: `google:drive:file:${safeId}`,
+        outcome: "denied",
+        detail: {
+          scope: GOOGLE_SCOPE_DRIVE,
+          fileId: safeId,
+          mimeType: resource.mimeType,
+          reason: "unsupported-mime-type",
+        },
+      });
+      return {
+        kind: "unsupported",
+        reason:
+          "Inline preview is not available for this file type. " +
+          "Open the file in Drive instead.",
+        mimeType: resource.mimeType,
+      };
+    }
+
+    if (
+      typeof resource.size === "number" &&
+      resource.size > DRIVE_CONTENT_CAP_BYTES
+    ) {
+      this.audit.append({
+        actor: "backend.services.google.drive",
+        actionClass: "google.drive.file.content.stream",
+        riskClass: "low",
+        reversibility: "reversible",
+        target: `google:drive:file:${safeId}`,
+        outcome: "denied",
+        detail: {
+          scope: GOOGLE_SCOPE_DRIVE,
+          fileId: safeId,
+          mimeType: resource.mimeType,
+          size: resource.size,
+          cap: DRIVE_CONTENT_CAP_BYTES,
+          reason: "exceeds-content-cap",
+        },
+      });
+      return {
+        kind: "too-large",
+        reason:
+          `File is ${resource.size} bytes; the preview cap is ${DRIVE_CONTENT_CAP_BYTES}.`,
+        size: resource.size,
+        cap: DRIVE_CONTENT_CAP_BYTES,
+      };
+    }
+
+    // Step 2: stream the bytes.
+    try {
+      const fetched = await this.drive.fetchContentBytes(
+        tokens.accessToken,
+        safeId,
+        { mimeType: resource.mimeType, maxBytes: DRIVE_CONTENT_CAP_BYTES },
+      );
+      if (!fetched) {
+        return {
+          kind: "not-found",
+          reason: `Drive content for "${safeId}" was not found.`,
+        };
+      }
+      const entry = this.audit.append({
+        actor: "backend.services.google.drive",
+        actionClass: "google.drive.file.content.stream",
+        riskClass: "low",
+        reversibility: "reversible",
+        target: `google:drive:file:${safeId}`,
+        outcome: "success",
+        detail: {
+          scope: GOOGLE_SCOPE_DRIVE,
+          fileId: safeId,
+          filename: resource.name,
+          mimeType: resource.mimeType,
+          servedMimeType: fetched.servedMimeType,
+          byteSize: fetched.byteSize,
+          via: fetched.via,
+        },
+      });
+      return {
+        kind: "ok",
+        filename: resource.name,
+        mimeType: fetched.servedMimeType,
+        byteSize: fetched.byteSize,
+        bytes: fetched.bytes,
+        via: fetched.via,
+        auditId: entry.id,
+      };
+    } catch (err) {
+      if (
+        err instanceof OAuthUpstreamError &&
+        err.status === 413
+      ) {
+        this.audit.append({
+          actor: "backend.services.google.drive",
+          actionClass: "google.drive.file.content.stream",
+          riskClass: "low",
+          reversibility: "reversible",
+          target: `google:drive:file:${safeId}`,
+          outcome: "denied",
+          detail: {
+            scope: GOOGLE_SCOPE_DRIVE,
+            fileId: safeId,
+            mimeType: resource.mimeType,
+            cap: DRIVE_CONTENT_CAP_BYTES,
+            reason: "exceeds-content-cap-late",
+          },
+        });
+        return {
+          kind: "too-large",
+          reason: "File exceeds the preview cap.",
+          size: -1,
+          cap: DRIVE_CONTENT_CAP_BYTES,
+        };
+      }
+      const handled = await this.handleAuthFailure(
+        "google.drive.file.content.stream",
+        err,
+      );
+      if (handled.disconnected) {
+        return { kind: "not-connected", reason: handled.reason };
+      }
+      this.audit.append({
+        actor: "backend.services.google.drive",
+        actionClass: "google.drive.file.content.stream",
+        riskClass: "low",
+        reversibility: "reversible",
+        target: `google:drive:file:${safeId}`,
+        outcome: "failure",
+        detail: {
+          scope: GOOGLE_SCOPE_DRIVE,
+          stage: "bytes",
+          error: errorSummary(err),
+        },
+      });
+      if (err instanceof OAuthUpstreamError) {
+        throw new UpstreamError(`Google API error (${err.status}).`, {
+          provider: "google",
+          upstreamStatus: err.status,
+        });
+      }
+      throw err;
+    }
+  }
+
   async driveFileDetail(id: string): Promise<DriveFileDetailResponse> {
     this.allow("google.drive.file.read");
     await this.ensureBootstrapped();
@@ -1439,6 +1692,15 @@ function actorSurface(actionClass: string): "gmail" | "calendar" | "drive" {
  * snappy. Anything larger is reported as `truncated: true`.
  */
 const DRIVE_PREVIEW_CAP_BYTES = 64 * 1024;
+
+/**
+ * ADR-0012: hard refusal cap for inline image / PDF previews. 25 MB is
+ * large enough for typical phone photos and most working PDFs and
+ * small enough that a single request can't tie up the worker. Files
+ * above the cap are refused with a 413 envelope; the operator still
+ * has the Drive `webViewLink` for full-fidelity viewing.
+ */
+const DRIVE_CONTENT_CAP_BYTES = 25 * 1024 * 1024;
 
 function pickPreviewKind(mime: string): DriveFilePreviewKind {
   if (mime === "application/vnd.google-apps.document") return "google-doc";

@@ -3,6 +3,7 @@ import type { AvailableJobsResponse, CanonicalJob } from "@waz/contracts";
 
 import { api, errorMessage, type Loadable } from "../../lib/api";
 import { isFocused, useFocus } from "../focus/context";
+import { useCommand } from "../command/context";
 
 /**
  * Jobs rail module — compact list of currently-open canonical jobs.
@@ -20,6 +21,7 @@ export function JobsModule() {
     state: "loading",
   });
   const { focus, toggleFocus } = useFocus();
+  const { registerEntries } = useCommand();
 
   useEffect(() => {
     let cancelled = false;
@@ -42,6 +44,20 @@ export function JobsModule() {
       window.clearInterval(id);
     };
   }, []);
+
+  // Register the visible jobs as `job` entries so commands like
+  // "show the job details" or "open the Acme posting" can resolve to
+  // a focus selection.
+  useEffect(() => {
+    if (state.state !== "ok") return;
+    return registerEntries(
+      "job",
+      state.value.jobs.map((j) => ({
+        id: j.id,
+        label: `${j.title} ${j.company} ${j.location ?? ""}`.trim(),
+      })),
+    );
+  }, [registerEntries, state]);
 
   return (
     <section className="rail-module" aria-label="Jobs">

@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { CanonicalJob, JobProviderId } from "@waz/contracts";
 
 import { api, errorMessage, type Loadable } from "../../../lib/api";
+import { speak } from "../../../lib/voice";
+import { useCommand } from "../../command/context";
 
 const PROVIDER_LABEL: Record<JobProviderId, string> = {
   greenhouse: "Greenhouse",
@@ -22,6 +24,7 @@ export function JobRenderer({
   );
   const [applying, setApplying] = useState(false);
   const [applyMessage, setApplyMessage] = useState<string | null>(null);
+  const { registerHandlers } = useCommand();
 
   useEffect(() => {
     if (job) {
@@ -34,7 +37,7 @@ export function JobRenderer({
       .available()
       .then((v) => {
         if (cancelled) return;
-        const match = v.jobs.find((j) => j.id === canonicalId);
+        const match = v.jobs.find((jj) => jj.id === canonicalId);
         if (match) setState({ state: "ok", value: match });
         else
           setState({
@@ -52,6 +55,40 @@ export function JobRenderer({
     };
   }, [canonicalId, job]);
 
+  const onApply = useCallback(async () => {
+    if (state.state !== "ok") return;
+    const j = state.value;
+    setApplying(true);
+    setApplyMessage(null);
+    try {
+      const res = await api.jobs.applyCanonical(j.id, {
+        idempotencyKey: `apply:${j.id}`,
+      });
+      if (res.record.status === "applied") {
+        setApplyMessage("Applied (submission staged — §12-deferred).");
+        speak("Application started.");
+      } else {
+        setApplyMessage(res.reason);
+        speak("That failed.");
+      }
+    } catch (e) {
+      const { message } = errorMessage(e);
+      setApplyMessage(`Apply failed: ${message}`);
+      speak("That failed.");
+    } finally {
+      setApplying(false);
+    }
+  }, [state]);
+
+  // Expose `apply` as a command while this job is the active focus.
+  useEffect(() => {
+    if (state.state !== "ok") return;
+    const unregister = registerHandlers({
+      apply: () => onApply(),
+    });
+    return unregister;
+  }, [registerHandlers, state.state, onApply]);
+
   if (state.state === "loading") {
     return <p className="muted body-msg">Loading job…</p>;
   }
@@ -63,26 +100,6 @@ export function JobRenderer({
     );
   }
   const j = state.value;
-
-  const onApply = async () => {
-    setApplying(true);
-    setApplyMessage(null);
-    try {
-      const res = await api.jobs.applyCanonical(j.id, {
-        idempotencyKey: `apply:${j.id}`,
-      });
-      setApplyMessage(
-        res.record.status === "applied"
-          ? "Applied (submission staged — §12-deferred)."
-          : res.reason,
-      );
-    } catch (e) {
-      const { message } = errorMessage(e);
-      setApplyMessage(`Apply failed: ${message}`);
-    } finally {
-      setApplying(false);
-    }
-  };
 
   return (
     <article className="focus-job">

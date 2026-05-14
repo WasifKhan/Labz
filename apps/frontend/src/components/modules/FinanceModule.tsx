@@ -7,6 +7,7 @@ import type {
 
 import { api, errorMessage, type Loadable } from "../../lib/api";
 import { isFocused, useFocus } from "../focus/context";
+import { useCommand } from "../command/context";
 
 /**
  * Finance rail module — glanceable balances + recent-purchase
@@ -22,6 +23,7 @@ export function FinanceModule() {
     state: "loading",
   });
   const { focus, toggleFocus } = useFocus();
+  const { registerEntries } = useCommand();
 
   useEffect(() => {
     let cancelled = false;
@@ -49,6 +51,19 @@ export function FinanceModule() {
       cancelled = true;
     };
   }, []);
+
+  // Surface accounts as `bank-account` entries so commands like
+  // "show recent transactions" resolve to the first account.
+  useEffect(() => {
+    if (accounts.state !== "ok") return;
+    return registerEntries(
+      "bank-account",
+      accounts.value.accounts.map((a) => ({
+        id: a.id,
+        label: `${a.displayName} ${a.kind} ${a.mask ?? ""}`.trim(),
+      })),
+    );
+  }, [registerEntries, accounts]);
 
   return (
     <section className="rail-module" aria-label="Finance">

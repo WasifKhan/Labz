@@ -971,6 +971,44 @@ export function pickExportMimeType(mime: string): string | null {
   }
 }
 
+/**
+ * Drive Google-app MIME types that get exported to PDF for inline
+ * preview (ADR-0012). Non-Google MIMEs return null — the caller
+ * streams the bytes verbatim via `?alt=media`.
+ */
+export function pickContentExportMimeType(mime: string): string | null {
+  switch (mime) {
+    case "application/vnd.google-apps.document":
+    case "application/vnd.google-apps.spreadsheet":
+    case "application/vnd.google-apps.presentation":
+    case "application/vnd.google-apps.drawing":
+      return "application/pdf";
+    default:
+      return null;
+  }
+}
+
+/**
+ * MIME types ADR-0012 authorises for inline content streaming. Used
+ * by the service layer to short-circuit known-unsupported types
+ * before doing a network round-trip. Anything outside this set falls
+ * back to a metadata-only response with a deep link to Drive.
+ */
+const CONTENT_STREAM_SUPPORTED = new Set<string>([
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+  // Google-app types are handled separately via pickContentExportMimeType.
+]);
+
+export function isContentStreamSupported(mime: string): boolean {
+  if (!mime) return false;
+  if (pickContentExportMimeType(mime)) return true;
+  return CONTENT_STREAM_SUPPORTED.has(mime);
+}
+
 /** Build a multipart/related body for a Drive metadata + content upload. */
 function buildMultipartBody(
   metadata: Record<string, unknown>,

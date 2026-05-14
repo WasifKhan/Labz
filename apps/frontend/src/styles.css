@@ -100,6 +100,34 @@ code {
   overflow: hidden;
 }
 
+/* Skip-link cluster — visually hidden until keyboard-focused. A
+ * keyboard user can hit Tab once at page load and jump straight to
+ * any landmark. The Escape handler in FocusProvider returns from
+ * the Focus Panel to Waz at any time. */
+.waz-skip-links {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.waz-skip-link {
+  position: absolute;
+  left: -9999px;
+  top: -9999px;
+  background: var(--panel-strong);
+  color: var(--accent);
+  padding: 6px 10px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  text-decoration: none;
+}
+.waz-skip-link:focus,
+.waz-skip-link:focus-visible {
+  left: 8px;
+  top: 8px;
+  z-index: 100;
+}
+
 .waz-top-bar {
   display: flex;
   align-items: center;
@@ -196,11 +224,136 @@ code {
   scrollbar-gutter: stable;
 }
 
+/* Center column: persistent Waz header + Focus Panel below.
+   Waz is never displaced — opened content fills the panel under
+   the header. There is no "Back to Waz" affordance. */
 .waz-focus {
   display: flex;
+  flex-direction: column;
   min-height: 0;
+  gap: 12px;
 }
 
+/* ---- Waz header (always-visible command bar) -------------------- */
+.waz-header {
+  background: var(--panel-strong);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 0 0 auto;
+  backdrop-filter: blur(8px);
+}
+.waz-header-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.waz-header-orb {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+}
+.waz-header-form {
+  flex: 1;
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 6px;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.waz-header-form:focus-within {
+  border-color: rgba(138, 180, 255, 0.5);
+  box-shadow: 0 0 0 4px rgba(138, 180, 255, 0.1);
+}
+.waz-header-input {
+  flex: 1;
+  resize: none;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  padding: 8px 10px;
+  font-size: 15px;
+  color: var(--text);
+  font: inherit;
+  line-height: 1.4;
+}
+.waz-header-input::placeholder { color: var(--muted); }
+.waz-header-mic,
+.waz-header-send {
+  flex: 0 0 auto;
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  border-radius: 10px;
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, transform 80ms ease;
+}
+.waz-header-send {
+  background: linear-gradient(135deg, #8ab4ff, #b58bff 65%, #c39bff);
+  color: #0b0d14;
+  border-color: transparent;
+}
+.waz-header-mic:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+}
+.waz-header-mic.listening {
+  background: rgba(255, 108, 124, 0.15);
+  color: var(--err);
+  border-color: rgba(255, 108, 124, 0.45);
+}
+.waz-header-send:hover:not(:disabled) { filter: brightness(1.08); }
+.waz-header-send:active:not(:disabled) { transform: translateY(1px); }
+.waz-header-send:disabled,
+.waz-header-mic:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.waz-header-reply {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-dim);
+  padding: 4px 4px 0 72px; /* align under input, past the orb */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.waz-header-reply-error { color: var(--err); }
+.waz-header-reply-ok { color: var(--text); }
+.waz-header-reply-muted {
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.waz-header-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: waz-header-dot-pulse 1.2s ease-in-out infinite;
+}
+@keyframes waz-header-dot-pulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+
+/* ---- Focus Panel (body) ----------------------------------------- */
 .focus-panel {
   flex: 1;
   display: flex;
@@ -215,51 +368,33 @@ code {
   align-items: center;
   justify-content: center;
 }
-.focus-panel-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--border);
-  background: var(--panel-strong);
-}
-.focus-panel-close {
-  background: transparent;
-  color: var(--accent);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 3px 10px;
-  font-size: 12px;
-  cursor: pointer;
-}
-.focus-panel-close:hover {
-  background: rgba(138, 180, 255, 0.1);
-}
 .focus-panel-kind {
   font-size: 11px;
   letter-spacing: 0.05em;
   text-transform: uppercase;
+  margin-bottom: 12px;
+  color: var(--muted);
 }
 .focus-panel-body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   padding: 22px 26px;
+  width: 100%;
 }
 .focus-panel[data-mode="idle"] .focus-panel-body {
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 0;
 }
 .focus-idle {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 18px;
-  width: min(640px, 100%);
-}
-.focus-idle .waz-prompt {
+  justify-content: center;
   width: 100%;
+  height: 100%;
+  opacity: 0.85;
 }
 .focus-loading {
   padding: 24px;
@@ -2642,3 +2777,25 @@ button.status-pill.status-pill-action:focus-visible {
   overflow: auto;
 }
 .gw-preview-note { font-size: 11.5px; margin: 0; }
+
+/* ADR-0012 — inline image / PDF preview. The image / iframe lives
+   inside the same .gw-preview container as the text variant; only
+   the inner body element differs. */
+.gw-preview-binary { gap: 8px; }
+.gw-preview-image {
+  display: block;
+  width: 100%;
+  max-height: 560px;
+  object-fit: contain;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.gw-preview-iframe {
+  display: block;
+  width: 100%;
+  height: 560px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.02);
+}

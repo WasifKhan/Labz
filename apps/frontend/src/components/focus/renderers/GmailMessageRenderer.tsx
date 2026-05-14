@@ -7,6 +7,8 @@ import type {
 } from "@waz/contracts";
 
 import { api, errorMessage, type Loadable } from "../../../lib/api";
+import { speak } from "../../../lib/voice";
+import { useCommand } from "../../command/context";
 
 /**
  * Focus renderer for a single Gmail message.
@@ -29,6 +31,7 @@ export function GmailMessageRenderer({ messageId }: { messageId: string }) {
     state: "loading",
   });
   const [replyState, setReplyState] = useState<ReplyState>({ kind: "hidden" });
+  const { registerHandlers } = useCommand();
 
   useEffect(() => {
     let cancelled = false;
@@ -65,9 +68,11 @@ export function GmailMessageRenderer({ messageId }: { messageId: string }) {
       .then((res) => {
         const body = res.body.trim().length > 0 ? res.body : fallback();
         setReplyState({ kind: "editing", body });
+        speak("Draft created.");
       })
       .catch(() => {
         setReplyState({ kind: "editing", body: fallback() });
+        speak("Draft created.");
       });
   }, [message]);
 
@@ -144,17 +149,36 @@ export function GmailMessageRenderer({ messageId }: { messageId: string }) {
           draft: sendResult.draft,
           reason: sendResult.reason,
         });
+        speak("Email sent.");
       } else {
         setReplyState({
           kind: "failed",
           draft: sendResult.draft,
           reason: sendResult.reason,
         });
+        speak("That failed.");
       }
     } catch (e) {
       setReplyState({ kind: "error", message: errorMessage(e).message });
+      speak("That failed.");
     }
   }, [message, replyState]);
+
+  // Expose draft/send/cancel as commands while this renderer is mounted.
+  // The Waz header routes natural-language commands to these handlers
+  // when this message is the active focus.
+  useEffect(() => {
+    const unregister = registerHandlers({
+      draft: () => {
+        if (replyState.kind === "hidden") onDraft();
+      },
+      send: () => {
+        if (replyState.kind === "editing") void onSend();
+      },
+      cancel: () => onCancelReply(),
+    });
+    return unregister;
+  }, [registerHandlers, replyState.kind, onDraft, onSend, onCancelReply]);
 
   if (state.state === "loading") {
     return <p className="muted body-msg">Loading message…</p>;
