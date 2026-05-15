@@ -26,6 +26,29 @@ function readOptional(name: string): string | null {
   return v === undefined || v === "" ? null : v;
 }
 
+/**
+ * Merge an optional primary slug + an optional comma-separated list
+ * of secondary slugs into one de-duplicated array. Preserves input
+ * order so the primary appears first when present. Empty / blank
+ * entries are dropped.
+ */
+function mergeSlugs(
+  primary: string | null,
+  csv: string | null,
+): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const push = (raw: string) => {
+    const v = raw.trim();
+    if (v.length === 0 || seen.has(v)) return;
+    seen.add(v);
+    out.push(v);
+  };
+  if (primary) push(primary);
+  if (csv) for (const raw of csv.split(",")) push(raw);
+  return out;
+}
+
 export interface AppConfig {
   nodeEnv: "development" | "production" | "test";
   host: string;
@@ -95,14 +118,34 @@ export interface AppConfig {
      * provider+account pairings.
      */
     submissionsAuthorized: false;
-    /** Public Greenhouse board slug used in live mode. */
+    /** Primary public Greenhouse board slug used in live mode. */
     greenhouseBoard: string | null;
-    /** Public Lever company slug used in live mode. */
+    /**
+     * Optional additional Greenhouse board slugs to fan out across in
+     * live mode (comma-separated env). Empty when only the primary
+     * slug is configured. Including the primary in this list is fine —
+     * de-duplicated at runtime.
+     */
+    greenhouseBoards: string[];
+    /** Primary public Lever company slug used in live mode. */
     leverCompany: string | null;
-    /** Public Ashby org slug used in live mode. */
+    /** Optional additional Lever company slugs (multi-board fan-out). */
+    leverCompanies: string[];
+    /** Primary public Ashby org slug used in live mode. */
     ashbyOrg: string | null;
+    /** Optional additional Ashby org slugs (multi-board fan-out). */
+    ashbyOrgs: string[];
     /** Per-request timeout in ms when live-fetching a provider. */
     timeoutMs: number;
+    /**
+     * ADR-0018: prefer the Puppeteer-based browser driver for apply
+     * when live mode is on. Defaults to true so a Chromium-equipped
+     * environment uses it automatically; set `WAZ_APPLY_BROWSER=off`
+     * to force the wire-POST fallback. The driver itself lazy-loads
+     * Puppeteer; a missing optional dep falls through to the
+     * wire-POST path without a startup error.
+     */
+    browserApplyEnabled: boolean;
   };
   /**
    * Banking integration (CIBC via a Plaid/Flinks-style provider).
@@ -144,6 +187,92 @@ export interface AppConfig {
     };
   };
   /**
+   * Phone integration (read-only context + outbound SMS).
+   *
+   * The owner phone number (Wasif's) is read from env only; never
+   * hardcoded. `provider: "none"` leaves the home-page Phone widget
+   * in the "not configured" state.
+   */
+  phone: {
+    provider: "mock" | "twilio" | "mobile-bridge" | "none";
+    /** Wasif's own number in E.164 form, when configured. */
+    ownerPhoneNumber: string | null;
+    /** Per-request timeout in ms. */
+    timeoutMs: number;
+    twilio: {
+      configured: boolean;
+      accountSid: string | null;
+      /** Auth token. Secret — never logged. */
+      authToken: string | null;
+      fromNumber: string | null;
+    };
+    mobileBridge: {
+      bridgeUrl: string | null;
+      /** Pairing bearer token. Secret — never logged. */
+      bridgeToken: string | null;
+    };
+  };
+  /**
+   * Smartwatch / health integration (read-only sensitive metrics).
+   * `provider: "none"` leaves the Health widget in the
+   * "not configured" state.
+   */
+  health: {
+    provider:
+      | "mock"
+      | "apple-health"
+      | "google-fit"
+      | "fitbit"
+      | "garmin"
+      | "oura"
+      | "none";
+    timeoutMs: number;
+    appleHealth: { bridgeUrl: string | null };
+    googleFit: {
+      configured: boolean;
+      clientId: string | null;
+      clientSecret: string | null;
+    };
+    fitbit: {
+      configured: boolean;
+      clientId: string | null;
+      clientSecret: string | null;
+    };
+    oura: {
+      configured: boolean;
+      clientId: string | null;
+      clientSecret: string | null;
+    };
+  };
+  /**
+   * Social media integration (read + draft + publish).
+   * `mockProviders` is the set of platforms running the mock
+   * adapter regardless of real credentials — for local dev so the
+   * UI stays populated.
+   */
+  social: {
+    mockProviders: Set<"instagram" | "x" | "youtube">;
+    timeoutMs: number;
+    instagram: {
+      configured: boolean;
+      clientId: string | null;
+      clientSecret: string | null;
+      accessToken: string | null;
+    };
+    x: {
+      configured: boolean;
+      clientId: string | null;
+      clientSecret: string | null;
+      accessToken: string | null;
+    };
+    youtube: {
+      configured: boolean;
+      clientId: string | null;
+      clientSecret: string | null;
+      accessToken: string | null;
+    };
+  };
+  /**
    * Applicant profile used as the seed for the candidate-package
    * review screen. None of these are secrets; all are safe to log.
    * Empty values mean "unknown" — the UI shows them as missing.
@@ -159,6 +288,26 @@ export interface AppConfig {
     githubUrl: string | null;
     /** Substring used to detect resume PDFs in Drive (case-insensitive). */
     resumeNameHint: string;
+  };
+  /**
+   * CAPTCHA solver (ADR-0019 Band A — `jobs.application.*` only).
+   * Off by default. When `live === true` AND a provider + API key are
+   * present, the ADR-0018 browser-driver routes detected CAPTCHA
+   * challenges through the configured solver before falling back to
+   * `needs_user_action`. With `live === false` (or empty API key, or
+   * unknown provider), the solver code path is unreachable.
+   */
+  captcha: {
+    live: boolean;
+    provider: "2captcha" | "none";
+    /** Solver provider API key. Secret — never logged. */
+    apiKey: string | null;
+    timeoutMs: number;
+    /**
+     * Per-(parentActionClass, challengeType) allowlist. A pair NOT in
+     * this map short-circuits even when the solver is otherwise live.
+     */
+    allowlist: ReadonlyMap<string, ReadonlySet<string>>;
   };
 }
 
@@ -219,14 +368,37 @@ export function loadConfig(): AppConfig {
     approvals: {
       defaultTtlSeconds: readNumber("APPROVAL_DEFAULT_TTL_SECONDS", 15 * 60),
     },
-    jobs: {
-      liveFetch: (readOptional("JOB_BOARDS_LIVE") ?? "").toLowerCase() === "true",
-      submissionsAuthorized: false,
-      greenhouseBoard: readOptional("JOB_BOARDS_GREENHOUSE_BOARD"),
-      leverCompany: readOptional("JOB_BOARDS_LEVER_COMPANY"),
-      ashbyOrg: readOptional("JOB_BOARDS_ASHBY_ORG"),
-      timeoutMs: readNumber("JOB_BOARDS_TIMEOUT_MS", 5_000),
-    },
+    jobs: (() => {
+      const greenhousePrimary = readOptional("JOB_BOARDS_GREENHOUSE_BOARD");
+      const leverPrimary = readOptional("JOB_BOARDS_LEVER_COMPANY");
+      const ashbyPrimary = readOptional("JOB_BOARDS_ASHBY_ORG");
+      const greenhouseBoards = mergeSlugs(
+        greenhousePrimary,
+        readOptional("JOB_BOARDS_GREENHOUSE_BOARDS"),
+      );
+      const leverCompanies = mergeSlugs(
+        leverPrimary,
+        readOptional("JOB_BOARDS_LEVER_COMPANIES"),
+      );
+      const ashbyOrgs = mergeSlugs(
+        ashbyPrimary,
+        readOptional("JOB_BOARDS_ASHBY_ORGS"),
+      );
+      const browserRaw = (readOptional("WAZ_APPLY_BROWSER") ?? "puppeteer")
+        .toLowerCase();
+      return {
+        liveFetch: (readOptional("JOB_BOARDS_LIVE") ?? "").toLowerCase() === "true",
+        submissionsAuthorized: false as const,
+        greenhouseBoard: greenhousePrimary,
+        greenhouseBoards,
+        leverCompany: leverPrimary,
+        leverCompanies,
+        ashbyOrg: ashbyPrimary,
+        ashbyOrgs,
+        timeoutMs: readNumber("JOB_BOARDS_TIMEOUT_MS", 5_000),
+        browserApplyEnabled: browserRaw !== "off",
+      };
+    })(),
     banking: (() => {
       const rawProvider = (readOptional("BANKING_PROVIDER") ?? "none").toLowerCase();
       const provider: AppConfig["banking"]["provider"] =
@@ -265,9 +437,113 @@ export function loadConfig(): AppConfig {
         },
       };
     })(),
+    phone: (() => {
+      const rawProvider = (readOptional("WAZ_SMS_PROVIDER") ?? "none").toLowerCase();
+      const provider: AppConfig["phone"]["provider"] =
+        rawProvider === "mock" ||
+        rawProvider === "twilio" ||
+        rawProvider === "mobile-bridge"
+          ? rawProvider
+          : "none";
+      const twilioSid = readOptional("TWILIO_ACCOUNT_SID");
+      const twilioToken = readOptional("TWILIO_AUTH_TOKEN");
+      const twilioFrom = readOptional("TWILIO_FROM_NUMBER");
+      return {
+        provider,
+        ownerPhoneNumber: readOptional("WAZ_OWNER_PHONE_NUMBER"),
+        timeoutMs: readNumber("WAZ_PHONE_TIMEOUT_MS", 10_000),
+        twilio: {
+          configured: Boolean(twilioSid && twilioToken && twilioFrom),
+          accountSid: twilioSid,
+          authToken: twilioToken,
+          fromNumber: twilioFrom,
+        },
+        mobileBridge: {
+          bridgeUrl: readOptional("WAZ_MOBILE_BRIDGE_URL"),
+          bridgeToken: readOptional("WAZ_MOBILE_BRIDGE_TOKEN"),
+        },
+      };
+    })(),
+    health: (() => {
+      const rawProvider = (readOptional("WAZ_HEALTH_PROVIDER") ?? "none").toLowerCase();
+      const provider: AppConfig["health"]["provider"] =
+        rawProvider === "mock" ||
+        rawProvider === "apple-health" ||
+        rawProvider === "google-fit" ||
+        rawProvider === "fitbit" ||
+        rawProvider === "garmin" ||
+        rawProvider === "oura"
+          ? rawProvider
+          : "none";
+      const googleFitClientId = readOptional("GOOGLE_FIT_CLIENT_ID");
+      const googleFitClientSecret = readOptional("GOOGLE_FIT_CLIENT_SECRET");
+      const fitbitClientId = readOptional("FITBIT_CLIENT_ID");
+      const fitbitClientSecret = readOptional("FITBIT_CLIENT_SECRET");
+      const ouraClientId = readOptional("OURA_CLIENT_ID");
+      const ouraClientSecret = readOptional("OURA_CLIENT_SECRET");
+      return {
+        provider,
+        timeoutMs: readNumber("WAZ_HEALTH_TIMEOUT_MS", 10_000),
+        appleHealth: { bridgeUrl: readOptional("APPLE_HEALTH_BRIDGE_URL") },
+        googleFit: {
+          configured: Boolean(googleFitClientId && googleFitClientSecret),
+          clientId: googleFitClientId,
+          clientSecret: googleFitClientSecret,
+        },
+        fitbit: {
+          configured: Boolean(fitbitClientId && fitbitClientSecret),
+          clientId: fitbitClientId,
+          clientSecret: fitbitClientSecret,
+        },
+        oura: {
+          configured: Boolean(ouraClientId && ouraClientSecret),
+          clientId: ouraClientId,
+          clientSecret: ouraClientSecret,
+        },
+      };
+    })(),
+    social: (() => {
+      const mockCsv = readOptional("WAZ_SOCIAL_MOCK_PROVIDERS") ?? "";
+      const mock = new Set<"instagram" | "x" | "youtube">();
+      for (const raw of mockCsv.split(",")) {
+        const v = raw.trim().toLowerCase();
+        if (v === "instagram" || v === "x" || v === "youtube") mock.add(v);
+      }
+      const igId = readOptional("INSTAGRAM_CLIENT_ID");
+      const igSecret = readOptional("INSTAGRAM_CLIENT_SECRET");
+      const igToken = readOptional("INSTAGRAM_ACCESS_TOKEN");
+      const xId = readOptional("X_CLIENT_ID");
+      const xSecret = readOptional("X_CLIENT_SECRET");
+      const xToken = readOptional("X_ACCESS_TOKEN");
+      const ytId = readOptional("YOUTUBE_CLIENT_ID");
+      const ytSecret = readOptional("YOUTUBE_CLIENT_SECRET");
+      const ytToken = readOptional("YOUTUBE_ACCESS_TOKEN");
+      return {
+        mockProviders: mock,
+        timeoutMs: readNumber("WAZ_SOCIAL_TIMEOUT_MS", 10_000),
+        instagram: {
+          configured: Boolean(igId && igSecret),
+          clientId: igId,
+          clientSecret: igSecret,
+          accessToken: igToken,
+        },
+        x: {
+          configured: Boolean(xId && xSecret),
+          clientId: xId,
+          clientSecret: xSecret,
+          accessToken: xToken,
+        },
+        youtube: {
+          configured: Boolean(ytId && ytSecret),
+          clientId: ytId,
+          clientSecret: ytSecret,
+          accessToken: ytToken,
+        },
+      };
+    })(),
     applicant: {
       firstName: readString("WAZ_APPLICANT_FIRST_NAME", "Wasif"),
-      lastName: readString("WAZ_APPLICANT_LAST_NAME", "K"),
+      lastName: readString("WAZ_APPLICANT_LAST_NAME", "Khan"),
       email: readString("WAZ_APPLICANT_EMAIL", "wasif.k1112@gmail.com"),
       phone: readOptional("WAZ_APPLICANT_PHONE"),
       location: readOptional("WAZ_APPLICANT_LOCATION"),
@@ -276,6 +552,38 @@ export function loadConfig(): AppConfig {
       githubUrl: readOptional("WAZ_APPLICANT_GITHUB_URL"),
       resumeNameHint: readString("WAZ_APPLICANT_RESUME_HINT", "resume"),
     },
+    captcha: (() => {
+      const rawProvider = (readOptional("CAPTCHA_SOLVER_PROVIDER") ?? "").toLowerCase();
+      const provider: AppConfig["captcha"]["provider"] =
+        rawProvider === "2captcha" ? "2captcha" : "none";
+      const apiKey = readOptional("CAPTCHA_SOLVER_API_KEY");
+      const liveRaw = (readOptional("CAPTCHA_SOLVER_LIVE") ?? "").toLowerCase();
+      const live = liveRaw === "true" && provider !== "none" && Boolean(apiKey);
+      const rawAllowlist = readOptional("CAPTCHA_SOLVER_ALLOWLIST") ?? "";
+      const allowlist = new Map<string, Set<string>>();
+      for (const line of rawAllowlist.split(/[,\n]/)) {
+        const trimmed = line.trim();
+        if (trimmed.length === 0) continue;
+        const colonIdx = trimmed.indexOf(":");
+        if (colonIdx < 0) continue;
+        const action = trimmed.slice(0, colonIdx).trim();
+        const types = trimmed.slice(colonIdx + 1).trim();
+        if (!action || !types) continue;
+        const existing = allowlist.get(action) ?? new Set<string>();
+        for (const t of types.split(",")) {
+          const v = t.trim().toLowerCase();
+          if (v) existing.add(v);
+        }
+        allowlist.set(action, existing);
+      }
+      return {
+        live,
+        provider,
+        apiKey,
+        timeoutMs: readNumber("CAPTCHA_SOLVER_TIMEOUT_MS", 120_000),
+        allowlist: allowlist as ReadonlyMap<string, ReadonlySet<string>>,
+      };
+    })(),
   };
 }
 
@@ -310,8 +618,11 @@ export function redactConfig(c: AppConfig): Record<string, unknown> {
       liveFetch: c.jobs.liveFetch,
       submissionsAuthorized: c.jobs.submissionsAuthorized,
       greenhouseBoardPresent: Boolean(c.jobs.greenhouseBoard),
+      greenhouseBoardCount: c.jobs.greenhouseBoards.length,
       leverCompanyPresent: Boolean(c.jobs.leverCompany),
+      leverCompanyCount: c.jobs.leverCompanies.length,
       ashbyOrgPresent: Boolean(c.jobs.ashbyOrg),
+      ashbyOrgCount: c.jobs.ashbyOrgs.length,
       timeoutMs: c.jobs.timeoutMs,
     },
     banking: {
@@ -327,6 +638,34 @@ export function redactConfig(c: AppConfig): Record<string, unknown> {
         accessTokenPresent: Boolean(c.banking.plaid.accessToken),
       },
     },
+    phone: c.phone
+      ? {
+          provider: c.phone.provider,
+          ownerPhoneNumberPresent: Boolean(c.phone.ownerPhoneNumber),
+          timeoutMs: c.phone.timeoutMs,
+          twilioConfigured: c.phone.twilio.configured,
+          mobileBridgeUrlPresent: Boolean(c.phone.mobileBridge.bridgeUrl),
+        }
+      : { provider: "none" },
+    health: c.health
+      ? {
+          provider: c.health.provider,
+          timeoutMs: c.health.timeoutMs,
+          appleHealthBridgePresent: Boolean(c.health.appleHealth.bridgeUrl),
+          googleFitConfigured: c.health.googleFit.configured,
+          fitbitConfigured: c.health.fitbit.configured,
+          ouraConfigured: c.health.oura.configured,
+        }
+      : { provider: "none" },
+    social: c.social
+      ? {
+          mockProviders: [...c.social.mockProviders],
+          timeoutMs: c.social.timeoutMs,
+          instagramConfigured: c.social.instagram.configured,
+          xConfigured: c.social.x.configured,
+          youtubeConfigured: c.social.youtube.configured,
+        }
+      : { mockProviders: [] },
     applicant: {
       // Applicant identity is non-secret; we still avoid echoing
       // the email back into general boot logs.
@@ -339,5 +678,19 @@ export function redactConfig(c: AppConfig): Record<string, unknown> {
       portfolioUrlPresent: Boolean(c.applicant.portfolioUrl),
       githubUrlPresent: Boolean(c.applicant.githubUrl),
     },
+    captcha: c.captcha
+      ? {
+          live: c.captcha.live,
+          provider: c.captcha.provider,
+          apiKeyPresent: Boolean(c.captcha.apiKey),
+          timeoutMs: c.captcha.timeoutMs,
+          allowlistPairs: [...c.captcha.allowlist.entries()].map(
+            ([action, types]) => ({
+              action,
+              types: [...types],
+            }),
+          ),
+        }
+      : { live: false, provider: "none", apiKeyPresent: false },
   };
 }

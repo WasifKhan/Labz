@@ -7,28 +7,40 @@ import type {
 } from "@waz/contracts";
 
 import { api, errorMessage, type Loadable } from "./lib/api";
+import { useWakeupGreeting } from "./lib/useWakeupGreeting";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { type WazState } from "./components/WazPresence";
-import { GoogleRails } from "./components/GoogleWorkspace";
-import { FocusProvider } from "./components/focus/context";
+import { GoogleRails, InboxRefreshProvider } from "./components/GoogleWorkspace";
+import { FocusProvider, useFocus, isFocused } from "./components/focus/context";
 import { FocusPanel } from "./components/focus/FocusPanel";
 import { CommandProvider } from "./components/command/context";
 import { WazHeader } from "./components/command/WazHeader";
 import { JobsModule } from "./components/modules/JobsModule";
 import { FinanceModule } from "./components/modules/FinanceModule";
 import { ApprovalsModule } from "./components/modules/ApprovalsModule";
+import { PhoneModule } from "./components/modules/PhoneModule";
+import { HealthModule } from "./components/modules/HealthModule";
+import { SocialModule } from "./components/modules/SocialModule";
 
 /**
  * Waz home — single-screen personal command surface.
  *
- * Layout: a CSS grid with rails on either side of a central command
- * column. The central column is split between a persistent Waz
- * header (presence + command input + voice mic) and the Focus Panel
- * below it. Waz is always at the top; opened content fills the
- * space underneath. There is no "Back to Waz" — Waz never leaves.
+ * Layout: a four-row grid (top bar · optional config banner · command
+ * center · status footer). The command center itself is a three-column
+ * spatial composition — left rail / Focus Panel / right rail — so
+ * modules occupy the screen edges and corners instead of stacking
+ * vertically. The Focus Panel is the central interaction surface
+ * (root CLAUDE.md §13); Waz lives at the top of that column and
+ * never leaves.
+ *
+ * The top bar and status footer use the previously-empty top and
+ * bottom strips: brand + identity + live clock at the top, Health +
+ * system telemetry at the bottom. There is no body scroll on desktop
+ * — rails scroll within their own column, Focus Panel scrolls within
+ * itself.
  *
  * Required-integration failures (per ADR-0007) surface as a single
- * named banner at the top, not as silently-degraded panels.
+ * named banner under the top bar, not as silently-degraded panels.
  */
 export function App() {
   const [wazState, setWazState] = useState<WazState>("idle");
@@ -79,51 +91,80 @@ export function App() {
   const backendDown = health.state === "error";
   const personal = status.state === "ok" ? status.value.layers.personal : null;
 
+  // Generate the wakeup greeting once on mount. The hook fires its
+  // own lightweight app-state fetches (unread mail, next calendar
+  // event, available jobs, pending approvals) and races them against
+  // an 800ms cap before settling on a template. The greeting is a
+  // one-shot — `personal.displayName` loading after mount doesn't
+  // change it (the generator falls back to "Wasif" cleanly).
+  const greeting = useWakeupGreeting({
+    userName: personal?.displayName ?? null,
+    appMode: devMode ? "dev" : "prod",
+  });
+
   return (
     <FocusProvider>
       <CommandProvider>
+        <InboxRefreshProvider>
         <main className="waz-home">
           <TopBar
             health={health}
             status={status}
             personal={personal?.sources ?? []}
+            displayName={personal?.displayName ?? null}
           />
 
           <ConfigErrorBanner
             status={status}
             personalSources={personal?.sources ?? []}
           />
+          <GmailBootstrapPrompt gstatus={gstatus} />
 
           <section
             className="waz-command-center"
             aria-label="Waz command center"
           >
+            {/* Left rail (top-to-bottom): Google (Inbox / Calendar /
+                Drive), Jobs, Finance. The corners-and-edges layout
+                §13 calls for is approximated here: Google sits at
+                the top-left edge, Jobs at the left edge, Finance at
+                the bottom-left edge. */}
             <aside className="waz-rail waz-rail-left" aria-label="Left rail">
-              <IdentityStrip
-                displayName={personal?.displayName ?? null}
-                primaryEmail={personal?.primaryEmail ?? null}
-                googleEmail={
-                  gstatus.state === "ok" && gstatus.value.state === "connected"
-                    ? gstatus.value.identity?.email ?? null
-                    : null
-                }
-              />
               <ErrorBoundary label="Google module">
-                <GoogleRails status={gstatus} />
+                <section
+                  className="hud-widget hud-widget-google"
+                  aria-label="Google Workspace"
+                  data-hud-tag="G/01"
+                >
+                  <header className="hud-widget-head">
+                    <span className="hud-widget-eyebrow">Workspace</span>
+                    <h2 className="hud-widget-title">Google</h2>
+                    <span className="hud-widget-sub">Inbox · Calendar · Drive</span>
+                  </header>
+                  <div className="hud-widget-body hud-widget-body-stack">
+                    <GoogleRails status={gstatus} />
+                  </div>
+                </section>
+              </ErrorBoundary>
+              <ErrorBoundary label="Jobs module">
+                <JobsModule />
+              </ErrorBoundary>
+              <ErrorBoundary label="Finance module">
+                <FinanceModule />
               </ErrorBoundary>
             </aside>
 
             {/* Center column: persistent Waz header above the Focus
-                Panel. The header is the always-present command bar
-                (orb + input + voice); the panel below fills with the
-                active item or an empty idle surface when nothing is
-                selected. */}
+                Panel. Waz is never displaced — opened content fills
+                the panel under the header. There is no "Back to
+                Waz". */}
             <div className="waz-focus" aria-label="Waz workspace">
               <ErrorBoundary label="Waz header">
                 <WazHeader
                   state={wazState}
                   onStateChange={setWazState}
                   disabled={backendDown}
+                  greeting={greeting}
                 />
               </ErrorBoundary>
               <ErrorBoundary label="Focus panel">
@@ -132,53 +173,51 @@ export function App() {
               {devMode ? <StatePicker value={wazState} onChange={setWazState} /> : null}
             </div>
 
+            {/* Right rail (top-to-bottom): Approvals (conditional,
+                top), Phone (middle), Social (bottom). */}
             <aside className="waz-rail waz-rail-right" aria-label="Right rail">
-              <ErrorBoundary label="Jobs module">
-                <JobsModule />
-              </ErrorBoundary>
-              <ErrorBoundary label="Finance module">
-                <FinanceModule />
-              </ErrorBoundary>
               <ApprovalsModule />
+              <ErrorBoundary label="Phone module">
+                <PhoneModule />
+              </ErrorBoundary>
+              <ErrorBoundary label="Social module">
+                <SocialModule />
+              </ErrorBoundary>
             </aside>
           </section>
+
+          <StatusFooter health={health} status={status} />
         </main>
+        </InboxRefreshProvider>
       </CommandProvider>
     </FocusProvider>
   );
 }
 
-function IdentityStrip({
-  displayName,
-  primaryEmail,
-  googleEmail,
-}: {
-  displayName: string | null;
-  primaryEmail: string | null;
-  googleEmail: string | null;
-}) {
-  const ready = Boolean(displayName && primaryEmail);
+/**
+ * Compact clickable identity entry. Used inside the top bar so the
+ * brand corner doubles as a profile target. The full profile —
+ * linked accounts, source readiness, identity health — lives in the
+ * Focus Panel via the `profile` kind. Per root CLAUDE.md §13 every
+ * detail surface goes through the Focus Panel; the chip just exposes
+ * a single tap target.
+ */
+function IdentityEntry({ displayName }: { displayName: string | null }) {
+  const { focus, toggleFocus } = useFocus();
+  const sel = { kind: "profile" as const, id: "wasif" };
+  const active = isFocused(focus, sel);
   return (
-    <section className="rail-module rail-module-identity" aria-label="Identity">
-      <header className="rail-module-head">
-        <h3>{displayName ?? "Waz"}</h3>
-      </header>
-      <div className="rail-module-body">
-        <dl className="identity-strip">
-          <dt>Email</dt>
-          <dd>{primaryEmail ?? <span className="error">not configured</span>}</dd>
-          <dt>Google</dt>
-          <dd>
-            {googleEmail ?? <span className="muted">not connected</span>}
-          </dd>
-        </dl>
-        {!ready ? (
-          <p className="muted">
-            See banner above — required identity is missing.
-          </p>
-        ) : null}
-      </div>
-    </section>
+    <button
+      type="button"
+      className={`identity-entry${active ? " identity-entry-active" : ""}`}
+      onClick={() => toggleFocus(sel)}
+      aria-label={`Open profile for ${displayName ?? "Wasif"}`}
+      aria-current={active}
+    >
+      <span className="identity-entry-dot" aria-hidden="true" />
+      <span className="identity-entry-name">{displayName ?? "Wasif"}</span>
+      <span className="identity-entry-hint">profile</span>
+    </button>
   );
 }
 
@@ -190,10 +229,12 @@ function TopBar({
   health,
   status,
   personal,
+  displayName,
 }: {
   health: Loadable<HealthResponse>;
   status: Loadable<StatusResponse>;
   personal: PersonalContextSource[];
+  displayName: string | null;
 }) {
   const attention = useMemo(() => {
     if (health.state === "error") {
@@ -224,13 +265,40 @@ function TopBar({
     }
   };
 
+  const systemHealthy = health.state === "ok" && status.state === "ok";
+  const systemLabel = health.state === "error"
+    ? "offline"
+    : status.state === "loading"
+      ? "linking…"
+      : status.state === "error"
+        ? "degraded"
+        : "online";
+  const systemLevel: "ok" | "warn" | "err" = health.state === "error"
+    ? "err"
+    : status.state === "error"
+      ? "err"
+      : systemHealthy
+        ? "ok"
+        : "warn";
+
   return (
     <header className="waz-top-bar">
-      <h1 className="brand" aria-label="Waz">
-        <span className="brand-dot" aria-hidden="true" />
-        <span className="brand-name">Waz</span>
-      </h1>
-      <div className="top-pills" aria-live="polite">
+      <div className="waz-top-bar-left">
+        <h1 className="brand" aria-label="Waz">
+          <span className="brand-mark" aria-hidden="true">
+            <span className="brand-mark-ring" />
+            <span className="brand-mark-core" />
+          </span>
+          <span className="brand-text">
+            <span className="brand-name">Waz</span>
+            <span className="brand-tagline" aria-hidden="true">
+              Personal command OS
+            </span>
+          </span>
+        </h1>
+      </div>
+
+      <div className="waz-top-bar-center" aria-live="polite">
         {attention ? (
           attention.targetId ? (
             <button
@@ -247,7 +315,106 @@ function TopBar({
           )
         ) : null}
       </div>
+
+      <div className="waz-top-bar-right">
+        <span
+          className={`sys-pill sys-pill-${systemLevel}`}
+          aria-label={`System ${systemLabel}`}
+        >
+          <span className="sys-pill-dot" aria-hidden="true" />
+          <span className="sys-pill-label">{systemLabel}</span>
+        </span>
+        <LiveClock />
+        <IdentityEntry displayName={displayName} />
+      </div>
     </header>
+  );
+}
+
+/**
+ * Tiny ticking clock for the top-right corner. Updates every 30s —
+ * cheap, and matches the rest of the dashboard's refresh cadence.
+ * Display-only; no timezone or locale opinions beyond the browser's.
+ */
+function LiveClock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+  const time = now.toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  const day = now.toLocaleDateString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+  return (
+    <div className="live-clock" aria-label={`${day} ${time}`}>
+      <span className="live-clock-day">{day}</span>
+      <span className="live-clock-time">{time}</span>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Status footer
+// ---------------------------------------------------------------------------
+
+/**
+ * Bottom command bar — full-width strip docked under the rails.
+ * Hosts the compact Health module on the left and a row of system
+ * telemetry pills on the right. Replaces the previous center-column
+ * bottom strip so the bottom corners of the viewport are filled
+ * with meaningful glanceable data instead of empty space.
+ */
+function StatusFooter({
+  health,
+  status,
+}: {
+  health: Loadable<HealthResponse>;
+  status: Loadable<StatusResponse>;
+}) {
+  const personal = status.state === "ok" ? status.value.layers.personal : null;
+  const sources = personal?.sources ?? [];
+  const readySources = sources.filter((s) => s.state === "ready").length;
+  const totalSources = sources.length;
+  const backendOk = health.state === "ok";
+
+  return (
+    <footer className="waz-status-footer" aria-label="System status">
+      <div className="waz-status-footer-health">
+        <ErrorBoundary label="Health module">
+          <HealthModule />
+        </ErrorBoundary>
+      </div>
+      <div className="waz-status-footer-pills">
+        <span
+          className={`sys-pill sys-pill-${backendOk ? "ok" : "err"}`}
+          title="Backend reachability"
+        >
+          <span className="sys-pill-dot" aria-hidden="true" />
+          <span className="sys-pill-key">Backend</span>
+          <span className="sys-pill-val">{backendOk ? "OK" : "down"}</span>
+        </span>
+        <span
+          className={`sys-pill ${totalSources > 0 && readySources === totalSources ? "sys-pill-ok" : "sys-pill-warn"}`}
+          title="Configured personal-context sources"
+        >
+          <span className="sys-pill-dot" aria-hidden="true" />
+          <span className="sys-pill-key">Sources</span>
+          <span className="sys-pill-val">
+            {totalSources > 0 ? `${readySources}/${totalSources}` : "—"}
+          </span>
+        </span>
+        <span className="sys-pill sys-pill-muted" title="Mode">
+          <span className="sys-pill-key">Mode</span>
+          <span className="sys-pill-val">single-user · Wasif</span>
+        </span>
+      </div>
+    </footer>
   );
 }
 
@@ -292,6 +459,74 @@ function ConfigErrorBanner({
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/**
+ * Persistent Gmail-bootstrap prompt (ADR-0018). Renders directly under
+ * the top bar whenever Google is configured but not connected. The
+ * apply flow's confirmation channel depends on Gmail; with no Gmail
+ * the runner returns `unverified` for every apply. Once OAuth lands,
+ * the backend persists tokens to `GOOGLE_TOKEN_PATH` so this prompt
+ * disappears for subsequent sessions.
+ */
+function GmailBootstrapPrompt({
+  gstatus,
+}: {
+  gstatus: Loadable<GoogleStatusResponse>;
+}) {
+  const [authUrl, setAuthUrl] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (gstatus.state !== "ok") return;
+    const s = gstatus.value.state;
+    if (s !== "disconnected" && s !== "error") return;
+    let cancelled = false;
+    void api.google
+      .authUrl()
+      .then((v) => {
+        if (cancelled) return;
+        setAuthUrl(v.url || null);
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        setAuthError(errorMessage(e).message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [gstatus]);
+
+  if (gstatus.state !== "ok") return null;
+  const state = gstatus.value.state;
+  if (state === "connected") return null;
+  if (state === "not-configured") {
+    return (
+      <div className="config-banner config-banner-warn" role="alert">
+        <strong>Gmail is not configured.</strong>{" "}
+        Confirmation emails for job applications cannot be verified.
+        Set <code>GOOGLE_CLIENT_ID</code> and{" "}
+        <code>GOOGLE_CLIENT_SECRET</code> in <code>.env</code>, then
+        restart the backend to enable OAuth.
+      </div>
+    );
+  }
+  return (
+    <div className="config-banner config-banner-warn" role="alert">
+      <strong>Connect Gmail to verify application confirmations.</strong>{" "}
+      Job applies will run, but Waz cannot confirm a real submission
+      until Gmail is connected.{" "}
+      {authUrl ? (
+        <a className="config-banner-link" href={authUrl}>
+          Connect Gmail
+        </a>
+      ) : authError ? (
+        <span className="muted">Couldn't fetch consent URL: {authError}</span>
+      ) : (
+        <span className="muted">Loading consent URL…</span>
+      )}
     </div>
   );
 }

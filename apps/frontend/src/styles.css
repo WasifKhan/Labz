@@ -17,6 +17,9 @@
   --radius: 14px;
   --radius-sm: 10px;
   --shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+  --shadow-glow: 0 0 40px rgba(138, 110, 255, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+
+  --mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, monospace;
 
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, sans-serif;
@@ -28,13 +31,32 @@ html, body, #root { height: 100%; }
 body {
   margin: 0;
   background:
-    radial-gradient(1100px 600px at 50% -10%, rgba(112, 90, 200, 0.18), transparent 60%),
-    radial-gradient(900px 500px at 90% 110%, rgba(60, 120, 200, 0.15), transparent 60%),
+    radial-gradient(1200px 700px at 50% -10%, rgba(112, 90, 200, 0.22), transparent 60%),
+    radial-gradient(1100px 600px at 90% 110%, rgba(60, 120, 200, 0.18), transparent 60%),
+    radial-gradient(800px 500px at 10% 105%, rgba(110, 90, 220, 0.10), transparent 60%),
     var(--bg);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
   font-size: 15px;
   line-height: 1.5;
+}
+
+/* Subtle grid scanlines layered over the page — gives the surface a
+ * "console" feel without competing with content. Pointer-events off
+ * so it never absorbs clicks. The grid is anchored to the viewport,
+ * so it stays static while content scrolls inside its own column. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.018) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.018) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(1200px 700px at 50% 40%, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.2) 70%, transparent);
+  -webkit-mask-image: radial-gradient(1200px 700px at 50% 40%, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.2) 70%, transparent);
+  z-index: 0;
 }
 
 button, input, textarea, select {
@@ -88,16 +110,18 @@ code {
  *   └───────────┴───────────────────────────────┴──────────────────┘
  */
 .waz-home {
-  --home-pad-x: 32px;
-  --home-pad-y: 14px;
-  max-width: 1920px;
+  --home-pad-x: 28px;
+  --home-pad-y: 16px;
+  max-width: 2200px;
   margin: 0 auto;
   padding: var(--home-pad-y) var(--home-pad-x);
   height: 100vh;
   display: grid;
-  grid-template-rows: auto auto 1fr;
-  gap: 12px;
+  grid-template-rows: auto auto 1fr auto;
+  gap: 14px;
   overflow: hidden;
+  position: relative;
+  z-index: 1;
 }
 
 /* Skip-link cluster — visually hidden until keyboard-focused. A
@@ -128,24 +152,204 @@ code {
   z-index: 100;
 }
 
+/* ---- Top bar (single horizontal command rail across the viewport) ---
+ *
+ * Three slots: brand block (left) · attention pills (center) · system
+ * telemetry + identity chip (right). Glassmorphic surface with a
+ * gradient hairline along its bottom edge so it reads as a docked
+ * command bar rather than a free-floating header.
+ */
 .waz-top-bar {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) auto minmax(260px, 1fr);
+  align-items: center;
+  gap: 16px;
+  padding: 10px 18px;
+  min-height: 56px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.015));
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-glow);
+}
+/* Hairline glow along the bottom edge — sells the "console rail" look. */
+.waz-top-bar::after {
+  content: "";
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: -1px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(138, 180, 255, 0.45) 35%, rgba(195, 155, 255, 0.45) 65%, transparent);
+  opacity: 0.55;
+  pointer-events: none;
+}
+.waz-top-bar-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.waz-top-bar-center {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.waz-top-bar-right {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 12px;
-  padding: 4px 0;
-  min-height: 28px; /* reserve a row even when the attention pill is absent */
+  min-width: 0;
 }
+
 /* Brand mark is an <h1> for landmark semantics; strip browser defaults. */
 .waz-top-bar .brand {
   margin: 0;
   font-size: inherit;
   font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
 }
+.brand-mark {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+}
+.brand-mark-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 220deg, #8ab4ff, #c39bff 50%, #6ee7a5 80%, #8ab4ff);
+  filter: blur(0.5px);
+  opacity: 0.85;
+  animation: brand-mark-spin 18s linear infinite;
+}
+.brand-mark-core {
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #d8e0ff, #7c9bff 55%, #4a2e9a);
+  box-shadow:
+    0 0 14px rgba(138, 110, 255, 0.6),
+    inset 0 0 8px rgba(255, 255, 255, 0.35);
+}
+@keyframes brand-mark-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-mark-ring { animation: none; }
+}
+.brand-text {
+  display: inline-flex;
+  flex-direction: column;
+  line-height: 1.05;
+  min-width: 0;
+}
+.brand-name {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  background: linear-gradient(90deg, #e8eaf1, #b5cdff 60%, #d6bdff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.brand-tagline {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-top: 3px;
+}
+
+/* Legacy class kept for the older home page (.home). The Waz home
+ * does not use it any more. */
 .top-pills {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+/* ---- System status pills (top bar + footer) ----
+ *
+ * Generic two-token pill: an LED dot + label. The footer variant adds
+ * an inline key/value pair. Color tokens piggy-back on the existing
+ * ok / warn / err palette so providers reuse them.
+ */
+.sys-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.sys-pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  box-shadow: 0 0 0 0 rgba(255, 255, 255, 0);
+}
+.sys-pill-ok { color: var(--ok); border-color: rgba(110, 231, 165, 0.32); background: rgba(110, 231, 165, 0.06); }
+.sys-pill-ok .sys-pill-dot {
+  background: var(--ok);
+  box-shadow: 0 0 8px rgba(110, 231, 165, 0.65);
+  animation: sys-pill-pulse 2.4s ease-in-out infinite;
+}
+.sys-pill-warn { color: var(--warn); border-color: rgba(245, 183, 93, 0.4); background: rgba(245, 183, 93, 0.06); }
+.sys-pill-warn .sys-pill-dot { background: var(--warn); box-shadow: 0 0 8px rgba(245, 183, 93, 0.55); }
+.sys-pill-err { color: var(--err); border-color: rgba(255, 108, 124, 0.45); background: rgba(255, 108, 124, 0.06); }
+.sys-pill-err .sys-pill-dot {
+  background: var(--err);
+  box-shadow: 0 0 8px rgba(255, 108, 124, 0.65);
+  animation: sys-pill-pulse 1.2s ease-in-out infinite;
+}
+.sys-pill-muted { color: var(--muted); }
+.sys-pill-key { color: var(--muted); }
+.sys-pill-val { color: var(--text); font-variant-numeric: tabular-nums; }
+@keyframes sys-pill-pulse {
+  0%, 100% { opacity: 0.85; }
+  50% { opacity: 0.45; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sys-pill-ok .sys-pill-dot,
+  .sys-pill-err .sys-pill-dot { animation: none; }
+}
+
+/* ---- Live clock ---- */
+.live-clock {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.1;
+  padding: 0 6px;
+  font-variant-numeric: tabular-nums;
+}
+.live-clock-day {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.live-clock-time {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: 0.04em;
 }
 
 /* Config error / required-integration banner */
@@ -205,24 +409,39 @@ code {
 .waz-command-center {
   display: grid;
   grid-template-columns:
-    minmax(280px, 0.9fr)
-    minmax(560px, 1.6fr)
-    minmax(300px, 1fr);
-  gap: 18px;
+    minmax(300px, 0.95fr)
+    minmax(560px, 1.7fr)
+    minmax(310px, 1fr);
+  gap: 16px;
   align-items: stretch;
   min-height: 0;
+  position: relative;
 }
 
 .waz-rail {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
   /* Anchor the scrollbar inside the rail; never break the page. */
   scrollbar-gutter: stable;
+  /* Soft fades at the top and bottom so the rail feels like a column
+   * of stacked modules sliding behind the chrome — not a hard cut.
+   * The fades are CSS-mask gradients on the rail itself, so they don't
+   * affect hit-testing. */
+  mask-image: linear-gradient(180deg, transparent, #000 14px, #000 calc(100% - 14px), transparent);
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 14px, #000 calc(100% - 14px), transparent);
 }
+/* Thin scrollbar so the rail keeps its silhouette consistent. */
+.waz-rail::-webkit-scrollbar { width: 8px; }
+.waz-rail::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+}
+.waz-rail::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.16); }
+.waz-rail::-webkit-scrollbar-track { background: transparent; }
 
 /* Center column: persistent Waz header + Focus Panel below.
    Waz is never displaced — opened content fills the panel under
@@ -231,20 +450,55 @@ code {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  gap: 12px;
+  gap: 14px;
+  position: relative;
+}
+/* Faint ambient glow behind the Focus Panel — frames Waz as the
+ * center of attention without adding any DOM nodes. */
+.waz-focus::before {
+  content: "";
+  position: absolute;
+  inset: -20px;
+  pointer-events: none;
+  background:
+    radial-gradient(420px 280px at 50% 25%, rgba(138, 110, 255, 0.10), transparent 70%),
+    radial-gradient(560px 360px at 50% 90%, rgba(80, 140, 220, 0.06), transparent 70%);
+  z-index: -1;
 }
 
 /* ---- Waz header (always-visible command bar) -------------------- */
 .waz-header {
-  background: var(--panel-strong);
+  position: relative;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.018));
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  padding: 12px 14px;
+  border-radius: 18px;
+  padding: 14px 16px 12px;
   display: flex;
   flex-direction: column;
   gap: 6px;
   flex: 0 0 auto;
-  backdrop-filter: blur(8px);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow:
+    0 18px 60px rgba(0, 0, 0, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+/* Animated gradient hairline framing the input row. */
+.waz-header::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(120deg, rgba(138, 180, 255, 0.45), rgba(195, 155, 255, 0.45) 45%, transparent 70%);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+          mask-composite: exclude;
+  opacity: 0.5;
+  pointer-events: none;
 }
 .waz-header-row {
   display: flex;
@@ -334,6 +588,17 @@ code {
 }
 .waz-header-reply-error { color: var(--err); }
 .waz-header-reply-ok { color: var(--text); }
+.waz-header-reply-greeting {
+  color: var(--text);
+  animation: waz-header-greeting-fade 700ms ease-out both;
+}
+@keyframes waz-header-greeting-fade {
+  from { opacity: 0; transform: translateY(-2px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .waz-header-reply-greeting { animation: none; }
+}
 .waz-header-reply-muted {
   color: var(--muted);
   display: inline-flex;
@@ -355,14 +620,47 @@ code {
 
 /* ---- Focus Panel (body) ----------------------------------------- */
 .focus-panel {
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;
-  background: var(--panel);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.025), rgba(255, 255, 255, 0.008));
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: 18px;
   overflow: hidden;
   min-height: 0;
+  box-shadow:
+    0 24px 70px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+/* Corner brackets — non-decorative; mark the Focus Panel as the
+ * primary surface. Use ::before for the top-left bracket and ::after
+ * for the bottom-right; both are absolutely positioned and inert. */
+.focus-panel::before,
+.focus-panel::after {
+  content: "";
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+  opacity: 0.55;
+}
+.focus-panel::before {
+  top: 10px;
+  left: 10px;
+  border-top: 1px solid rgba(138, 180, 255, 0.6);
+  border-left: 1px solid rgba(138, 180, 255, 0.6);
+  border-top-left-radius: 4px;
+}
+.focus-panel::after {
+  bottom: 10px;
+  right: 10px;
+  border-bottom: 1px solid rgba(195, 155, 255, 0.5);
+  border-right: 1px solid rgba(195, 155, 255, 0.5);
+  border-bottom-right-radius: 4px;
 }
 .focus-panel[data-mode="idle"] {
   align-items: center;
@@ -404,27 +702,72 @@ code {
 /* ---- Rail-mounted module panels ---------------------------------- */
 
 .rail-module {
-  background: var(--panel);
+  position: relative;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.038), rgba(255, 255, 255, 0.012));
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: 14px;
   display: flex;
   flex-direction: column;
   min-height: 0;
   flex-shrink: 0;
   max-height: 100%;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  transition: border-color 160ms ease, box-shadow 200ms ease, transform 200ms ease;
+}
+.rail-module:hover {
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 14px 38px rgba(0, 0, 0, 0.28),
+    0 0 0 1px rgba(138, 180, 255, 0.10),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.rail-module.active {
+  border-color: rgba(138, 180, 255, 0.4);
+  box-shadow:
+    0 14px 38px rgba(0, 0, 0, 0.28),
+    0 0 0 1px rgba(138, 180, 255, 0.25),
+    inset 0 1px 0 rgba(138, 180, 255, 0.12);
 }
 .rail-module-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  padding: 10px 14px 6px;
+  padding: 11px 14px 9px;
   border-bottom: 1px solid var(--border);
+  gap: 8px;
 }
 .rail-module-head h3 {
   margin: 0;
-  font-size: 13px;
+  font-family: var(--mono);
+  font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+.rail-module-head-button {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  color: inherit;
+  text-align: left;
+  border-radius: 4px;
+}
+.rail-module-head-button:hover h3 {
+  color: var(--accent);
+}
+.rail-module-head-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.rail-module-head-button.active h3 {
+  color: var(--accent);
 }
 .rail-module-count {
   font-size: 11px;
@@ -448,11 +791,18 @@ code {
   color: var(--accent);
 }
 .rail-module-body {
-  padding: 8px 10px 10px;
+  padding: 8px 12px 12px;
   overflow-y: auto;
   flex: 1;
   min-height: 0;
 }
+.rail-module-body::-webkit-scrollbar { width: 6px; }
+.rail-module-body::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.07);
+  border-radius: 999px;
+}
+.rail-module-body::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.14); }
+.rail-module-body::-webkit-scrollbar-track { background: transparent; }
 .rail-module-list {
   list-style: none;
   margin: 0;
@@ -603,53 +953,191 @@ code {
   align-items: center;
 }
 
-/* Responsive degradation. Below 1100px the rails stack below; this
- * is the only place vertical scrolling is permitted (§13.6). */
+/* Responsive degradation. Desktop is the primary target — the
+ * three-column command center is held as long as possible. Tablet
+ * collapses to two columns (Focus Panel on top, rails below as a
+ * two-column row). Mobile becomes a single stacked column. Below
+ * the desktop breakpoint the page is permitted to scroll (§13.6). */
+@media (max-width: 1280px) {
+  .waz-command-center {
+    grid-template-columns:
+      minmax(260px, 0.95fr)
+      minmax(440px, 1.5fr)
+      minmax(280px, 0.95fr);
+    gap: 12px;
+  }
+  .waz-home { --home-pad-x: 20px; }
+}
 @media (max-width: 1100px) {
   .waz-home {
     height: auto;
+    min-height: 100vh;
     overflow: visible;
+    grid-template-rows: auto auto auto auto;
   }
   .waz-command-center {
-    grid-template-columns: 1fr;
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas:
+      "focus focus"
+      "left  right";
   }
+  .waz-focus { grid-area: focus; }
+  .waz-rail-left { grid-area: left; }
+  .waz-rail-right { grid-area: right; }
   .waz-rail {
     overflow-y: visible;
     max-height: none;
+    mask-image: none;
+    -webkit-mask-image: none;
   }
   .focus-panel {
     min-height: 480px;
   }
 }
+@media (max-width: 760px) {
+  .waz-home {
+    --home-pad-x: 12px;
+    --home-pad-y: 12px;
+  }
+  .waz-top-bar {
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      "left   right"
+      "center center";
+    padding: 10px 12px;
+  }
+  .waz-top-bar-left { grid-area: left; }
+  .waz-top-bar-right { grid-area: right; gap: 8px; }
+  .waz-top-bar-center {
+    grid-area: center;
+    justify-content: flex-start;
+  }
+  .brand-tagline { display: none; }
+  .live-clock { display: none; }
+  .waz-command-center {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "focus"
+      "left"
+      "right";
+  }
+  .waz-status-footer {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    padding: 10px 14px;
+  }
+  .waz-status-footer-pills { justify-content: flex-start; }
+}
 
 .waz-panel {
-  background: var(--panel);
+  position: relative;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.038), rgba(255, 255, 255, 0.012));
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 12px 14px;
+  border-radius: 14px;
+  padding: 11px 13px 12px;
   display: flex;
   flex-direction: column;
   gap: 8px;
   flex: 1 1 0;
   min-height: 0;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  transition: border-color 160ms ease, box-shadow 200ms ease;
+}
+.waz-panel:hover {
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 14px 38px rgba(0, 0, 0, 0.28),
+    0 0 0 1px rgba(138, 180, 255, 0.10),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 .waz-panel-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
 }
 .waz-panel-head h3 {
   margin: 0;
-  font-size: 13px;
+  font-family: var(--mono);
+  font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--text);
 }
 .waz-panel-sub {
-  font-size: 11px;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
   color: var(--muted);
   flex: 1;
+}
+.rail-count {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.rail-tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.rail-tab {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: color 0.12s ease, background 0.12s ease;
+}
+.rail-tab:hover:not(:disabled) {
+  color: var(--text);
+}
+.rail-tab:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.rail-tab-active {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+}
+.rail-tab:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+.rail-tab-label {
+  display: inline-block;
+}
+.rail-tab-count {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 5px;
+  min-width: 14px;
+  border-radius: 8px;
+  background: rgba(140, 110, 255, 0.25);
+  color: var(--text);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 14px;
+  text-align: center;
+}
+.rail-tab-active .rail-tab-count {
+  background: rgba(140, 110, 255, 0.45);
 }
 .waz-panel-dot {
   width: 8px;
@@ -1396,20 +1884,39 @@ button.status-pill.status-pill-action:focus-visible {
  * =================================================================== */
 
 .approval-inbox {
-  margin: 20px 0 32px;
-  padding: 20px 22px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--panel);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 .approval-inbox-head h2 {
   margin: 0 0 4px;
-  font-size: 18px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text);
 }
 .approval-inbox-head .muted {
   margin: 0 0 6px;
-  font-size: 12px;
+  font-size: 11.5px;
+  line-height: 1.4;
 }
+/* Inside the right-rail Approvals module the outer rail-module head
+ * (`<h3>Approvals</h3>`) already labels the panel; collapse the inner
+ * ApprovalInbox header so the rail body isn't double-titled. The h2 is
+ * kept in the accessibility tree (aria-label on the surrounding
+ * <section>) so screen readers still hear "Pending approvals". */
+.rail-module-approvals .approval-inbox-head { display: none; }
+.rail-module-approvals .approval-inbox-empty {
+  padding: 14px 4px 4px;
+  text-align: left;
+  font-size: 12px;
+  color: var(--muted);
+}
+.rail-module-approvals .approval-inbox-list { margin-top: 4px; }
 .approval-inbox-dev {
   margin: 6px 0 0;
   padding: 4px 8px;
@@ -2341,6 +2848,55 @@ button.status-pill.status-pill-action:focus-visible {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+.gw-row-li {
+  position: relative;
+}
+.gw-row {
+  position: relative;
+  /* Reserve space at the right for the mark-read button so it doesn't
+     collide with the snippet text on hover. */
+  padding-right: 36px;
+}
+.gw-row-mark-read {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  line-height: 1;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-dim);
+  cursor: pointer;
+  /* Hidden by default; revealed on row hover/focus or when the button
+     itself is focused. Keeps unread rows scannable without clutter. */
+  opacity: 0;
+  transition: opacity 100ms ease, background 100ms ease, color 100ms ease;
+}
+.gw-row:hover .gw-row-mark-read,
+.gw-row:focus-within .gw-row-mark-read,
+.gw-row-mark-read:focus-visible {
+  opacity: 1;
+}
+.gw-row-mark-read:hover {
+  background: rgba(110, 231, 165, 0.12);
+  color: var(--ok);
+  border-color: rgba(110, 231, 165, 0.4);
+}
+.gw-row-mark-read[disabled] {
+  opacity: 0.6;
+  cursor: progress;
+}
+.gw-row-mark-err {
+  margin: 4px 0 0;
+  font-size: 11px;
+}
 .gw-tag {
   font-size: 9px;
   font-weight: 700;
@@ -2455,6 +3011,12 @@ button.status-pill.status-pill-action:focus-visible {
   font-size: 18px;
   font-weight: 600;
   line-height: 1.3;
+}
+.gw-mail-mark-read {
+  margin-left: auto;
+}
+.gw-mail-meta.err {
+  color: var(--err);
 }
 .gw-mail-meta {
   margin: 0;
@@ -2798,4 +3360,1855 @@ button.status-pill.status-pill-action:focus-visible {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: rgba(255, 255, 255, 0.02);
+}
+
+/* ---------------------------------------------------------------------
+ * Compact identity chip — single tap target that opens the profile in
+ * the Focus Panel. Designed to sit in the top bar's right cluster as
+ * the "logged-in identity" pill; the prior rail placement was retired
+ * when the brand strip absorbed the identity slot.
+ * ------------------------------------------------------------------ */
+.identity-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 6px 14px 6px 8px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02));
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, transform 80ms ease;
+}
+.identity-entry:hover {
+  border-color: rgba(138, 180, 255, 0.45);
+  background:
+    linear-gradient(180deg, rgba(138, 180, 255, 0.10), rgba(255, 255, 255, 0.02));
+}
+.identity-entry:active { transform: translateY(1px); }
+.identity-entry:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.identity-entry-active {
+  border-color: var(--accent);
+  background: rgba(138, 180, 255, 0.14);
+}
+.identity-entry-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 30%, #b9c8ff, #7a92ff 55%, #5a3dbf);
+  box-shadow: 0 0 10px rgba(140, 110, 255, 0.6);
+  flex-shrink: 0;
+}
+.identity-entry-name {
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.identity-entry-hint {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* ---------------------------------------------------------------------
+ * Status footer — full-width bottom command bar. Compact Health view on
+ * the left, system telemetry pills on the right. Replaces the older
+ * center-column-only health strip so the bottom corners of the screen
+ * hold meaningful data instead of dead space.
+ * ------------------------------------------------------------------ */
+.waz-status-footer {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  padding: 6px 16px;
+  min-height: 56px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.018), rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-glow);
+}
+.waz-status-footer::before {
+  content: "";
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: -1px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(110, 231, 165, 0.35) 35%, rgba(138, 180, 255, 0.35) 65%, transparent);
+  opacity: 0.5;
+  pointer-events: none;
+}
+.waz-status-footer-health {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+.waz-status-footer-pills {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* When the Health module renders inside the footer, drop its rail-card
+ * chrome and lay its summary out as a horizontal metric strip. The
+ * module is reused as-is from the right rail; this CSS reshape keeps
+ * the React side unchanged. */
+.waz-status-footer-health .rail-module {
+  flex: 1;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  max-height: none;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 10px 18px;
+  padding: 0;
+}
+.waz-status-footer-health .rail-module:hover { box-shadow: none; border: 0; }
+.waz-status-footer-health .rail-module-head {
+  padding: 0;
+  border: 0;
+  gap: 8px;
+  white-space: nowrap;
+}
+.waz-status-footer-health .rail-module-head-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.waz-status-footer-health .rail-module-head h3 { font-size: 10px; }
+.waz-status-footer-health .rail-module-body {
+  padding: 0;
+  overflow: visible;
+}
+.waz-status-footer-health .rail-module-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  grid-template-columns: none;
+  font-size: 12.5px;
+}
+.waz-status-footer-health .rail-module-summary dt,
+.waz-status-footer-health .rail-module-summary dd {
+  display: inline;
+}
+.waz-status-footer-health .rail-module-summary dt {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  margin-right: 4px;
+  color: var(--muted);
+}
+.waz-status-footer-health .rail-module-summary dd {
+  font-weight: 500;
+  color: var(--text);
+}
+.waz-status-footer-health .rail-module-summary dd::after {
+  content: "·";
+  margin: 0 0 0 14px;
+  color: rgba(255, 255, 255, 0.08);
+}
+.waz-status-footer-health .rail-module-summary dd:last-of-type::after { content: ""; }
+.waz-status-footer-health .body-msg,
+.waz-status-footer-health .muted {
+  font-size: 11.5px;
+  margin: 0;
+}
+
+/* ---------------------------------------------------------------------
+ * Rail layout — sizing now lives at the end of the stylesheet with the
+ * HUD widget overlay (see "Rail / widget sizing"). The Inbox / Calendar
+ * / Drive panels are no longer standalone waz-panels on the rail — they
+ * are sub-sections of the consolidated Google Workspace widget.
+ * ------------------------------------------------------------------ */
+
+/* Calendar row — compact: title row, then time + location in a single
+ * truncated meta line. No body snippet. */
+.gw-row-cal-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+  display: flex;
+  gap: 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.gw-cal-loc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-dim);
+}
+
+/* Drive row — thumbnail / type chip + name + relative date, all in
+ * one row. The Drive panel is intentionally the smallest of the three;
+ * a single-row affordance keeps it glanceable. */
+.gw-drive-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.gw-drive-thumb {
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  flex: 0 0 36px;
+}
+.gw-drive-icon {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  border-radius: 6px;
+  background: rgba(138, 180, 255, 0.10);
+  color: var(--accent);
+  border: 1px solid rgba(138, 180, 255, 0.30);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.10em;
+}
+.gw-drive-icon-pdf { background: rgba(255, 108, 124, 0.10); color: var(--err); border-color: rgba(255, 108, 124, 0.30); }
+.gw-drive-icon-doc { background: rgba(110, 231, 165, 0.10); color: var(--ok); border-color: rgba(110, 231, 165, 0.30); }
+.gw-drive-icon-xls { background: rgba(110, 231, 165, 0.14); color: var(--ok); border-color: rgba(110, 231, 165, 0.30); }
+.gw-drive-icon-ppt { background: rgba(245, 183, 93, 0.10); color: var(--warn); border-color: rgba(245, 183, 93, 0.30); }
+.gw-drive-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.gw-drive-meta .gw-subj {
+  font-size: 12.5px;
+}
+
+/* ---------------------------------------------------------------------
+ * Jobs rail cards — inline Apply + status pill in one row. Each card
+ * is a div[role=button] so the inline Apply <button> can stop
+ * propagation without HTML nesting issues.
+ * ------------------------------------------------------------------ */
+.rail-module-jobs .rail-module-body { padding-top: 4px; }
+.jobs-rail-list { gap: 6px; }
+.jobs-rail-card {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+.jobs-rail-card:hover {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: var(--border);
+}
+.jobs-rail-card.active {
+  background: rgba(138, 180, 255, 0.10);
+  border-color: var(--accent);
+}
+.jobs-rail-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.jobs-rail-card-applying { border-color: rgba(138, 180, 255, 0.55); }
+.jobs-rail-card-applied { opacity: 0.78; }
+.jobs-rail-card-failed { border-color: rgba(255, 108, 124, 0.55); }
+.jobs-rail-card-needs_user_review { border-color: rgba(245, 183, 93, 0.55); }
+.jobs-rail-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.jobs-rail-card-title {
+  font-size: 12.5px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.jobs-rail-card-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.jobs-rail-card-company { color: var(--text-dim); font-weight: 500; }
+.jobs-rail-card-comp { color: var(--ok); font-weight: 500; }
+.jobs-rail-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  position: relative;
+}
+.jobs-rail-apply {
+  padding: 4px 10px;
+  font-size: 11.5px;
+  border-radius: 999px;
+  white-space: nowrap;
+  min-width: 0;
+}
+.jobs-rail-dismiss {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.jobs-rail-dismiss:hover,
+.jobs-rail-dismiss:focus-visible {
+  color: var(--err);
+  border-color: var(--err);
+  outline: none;
+}
+.jobs-rail-dismiss:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+.jobs-rail-dismiss.active {
+  color: var(--err);
+  border-color: var(--err);
+}
+
+/* Dismiss popover anchored to the × button (ADR-0014). */
+.jobs-rail-dismiss-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 10;
+  width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+}
+.jobs-rail-dismiss-popover-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+}
+.jobs-rail-dismiss-popover-textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 36px;
+  font: inherit;
+  font-size: 12.5px;
+  padding: 6px 8px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-sizing: border-box;
+}
+.jobs-rail-dismiss-popover-textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.jobs-rail-dismiss-popover-rule {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.jobs-rail-dismiss-popover-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.jobs-rail-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 0;
+}
+
+/* Focus-panel: Jobs history sections. */
+.focus-jobs-history {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.focus-jobs-history-head h2 {
+  margin: 0 0 4px;
+}
+.focus-jobs-history-sub {
+  margin: 0;
+}
+.focus-jobs-history-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.focus-jobs-history-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 4px;
+}
+.focus-jobs-history-section-head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.focus-jobs-history-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.focus-jobs-history-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.focus-jobs-history-row-open {
+  flex: 1 1 auto;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  color: inherit;
+  min-width: 0;
+}
+.focus-jobs-history-row-open:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+.focus-jobs-history-row-open:hover:not(:disabled) .focus-jobs-history-row-title {
+  color: var(--accent);
+}
+.focus-jobs-history-row-title {
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.focus-jobs-history-row-meta {
+  font-size: 11.5px;
+  margin-top: 2px;
+}
+.focus-jobs-history-row-reason {
+  font-size: 11.5px;
+  margin: 4px 0 0;
+}
+.focus-jobs-history-row-status {
+  flex: 0 0 auto;
+}
+.focus-jobs-history-row-actions {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+.focus-jobs-history-row-open[aria-disabled] {
+  cursor: default;
+}
+.card-action.small {
+  padding: 3px 9px;
+  font-size: 11px;
+  border-radius: 999px;
+}
+
+/* Compact inline progress strip inside a rail row. */
+.jobs-row-progress {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--text-dim);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.jobs-row-progress-applied { color: var(--ok); }
+.jobs-row-progress-failed { color: var(--err); }
+.jobs-row-progress-needs_user_review { color: var(--warn); }
+.jobs-row-progress-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: waz-header-dot-pulse 1.2s ease-in-out infinite;
+  flex-shrink: 0;
+}
+
+/* Full progress list inside the Focus Panel job detail view. */
+.apply-progress {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-left: 1px dashed var(--border);
+  padding-left: 14px;
+}
+.apply-progress-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  position: relative;
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+.apply-progress-bullet {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--muted);
+  margin-top: 4px;
+  flex-shrink: 0;
+  position: relative;
+}
+.apply-progress-step[data-status] { /* no-op: status comes from parent */ }
+.apply-progress-done .apply-progress-bullet { background: var(--ok); }
+.apply-progress-active .apply-progress-bullet {
+  background: var(--accent);
+  animation: waz-header-dot-pulse 1.2s ease-in-out infinite;
+}
+.apply-progress-failed .apply-progress-bullet { background: var(--err); }
+.apply-progress-uncertain .apply-progress-bullet { background: var(--warn); }
+.apply-progress-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.apply-progress-label { color: var(--text); }
+.apply-progress-note { font-size: 11.5px; color: var(--muted); }
+.apply-progress-done .apply-progress-label { color: var(--text-dim); }
+
+/* Job detail (Focus Panel) — richer header + section blocks. */
+.focus-job-sub { margin: 4px 0; font-size: 13px; }
+.focus-job-company { color: var(--text); font-weight: 500; }
+.focus-job-comp { color: var(--ok); font-weight: 500; }
+.focus-job-section { margin-top: 18px; }
+.focus-job-description {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: inherit;
+  font-size: 13px;
+  margin: 6px 0 0;
+  color: var(--text-dim);
+  background: rgba(255, 255, 255, 0.02);
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+}
+
+/* ---------------------------------------------------------------------
+ * Generic ContentBlock — shared renderer used by every focus surface.
+ * ------------------------------------------------------------------ */
+.content-block { font-size: 13px; line-height: 1.55; color: var(--text-dim); }
+.content-block-html h1, .content-block-html h2, .content-block-html h3,
+.content-block-html h4, .content-block-html h5, .content-block-html h6,
+.content-block-md h1, .content-block-md h2, .content-block-md h3,
+.content-block-md h4, .content-block-md h5, .content-block-md h6 {
+  color: var(--text); font-weight: 600; margin: 14px 0 6px; letter-spacing: -0.01em;
+}
+.content-block-html h1, .content-block-md h1 { font-size: 17px; }
+.content-block-html h2, .content-block-md h2 { font-size: 15.5px; }
+.content-block-html h3, .content-block-md h3 { font-size: 14px; }
+.content-block-html h4, .content-block-md h4,
+.content-block-html h5, .content-block-md h5,
+.content-block-html h6, .content-block-md h6 {
+  font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted);
+}
+.content-block-html p, .content-block-md p { margin: 0 0 10px; color: var(--text-dim); }
+.content-block-html ul, .content-block-html ol,
+.content-block-md ul, .content-block-md ol {
+  margin: 0 0 12px; padding-left: 22px; color: var(--text-dim);
+}
+.content-block-html li, .content-block-md li { margin-bottom: 4px; }
+.content-block-html a, .content-block-md a {
+  color: var(--accent); text-decoration: underline; text-underline-offset: 2px;
+}
+.content-block-html a:hover, .content-block-md a:hover { filter: brightness(1.15); }
+.content-block-html strong, .content-block-md strong { color: var(--text); }
+.content-block-html em, .content-block-md em { color: var(--text-dim); }
+.content-block-html code, .content-block-md code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px; padding: 1px 5px; border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06); color: var(--text);
+}
+.content-block-html pre, .content-block-md pre {
+  overflow-x: auto; white-space: pre; padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.04); border-radius: var(--radius-sm);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px;
+}
+.content-block-html blockquote, .content-block-md blockquote {
+  margin: 10px 0; padding: 6px 12px;
+  border-left: 3px solid var(--border-strong);
+  color: var(--text-dim); font-style: italic;
+}
+.content-block-html hr, .content-block-md hr {
+  margin: 14px 0; border: none; border-top: 1px dashed var(--border);
+}
+.content-block-html table, .content-block-md table {
+  width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 12.5px;
+}
+.content-block-html th, .content-block-md th,
+.content-block-html td, .content-block-md td {
+  padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left;
+}
+.content-block-html th, .content-block-md th { color: var(--text); font-weight: 600; }
+.content-block-text {
+  white-space: pre-wrap; word-break: break-word; font-family: inherit;
+  font-size: 13px; margin: 0; color: var(--text-dim);
+}
+.content-block-json {
+  margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px; white-space: pre; overflow-x: auto;
+  background: rgba(255, 255, 255, 0.03); border-radius: var(--radius-sm); padding: 12px;
+}
+.content-block-empty { font-style: italic; margin: 6px 0; }
+.content-block-error { border-left: 3px solid var(--err); padding-left: 10px; margin: 6px 0; }
+
+/* Status log (live application execution view). */
+.content-block-log { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.content-log-row {
+  display: grid; grid-template-columns: 22px 1fr auto;
+  align-items: baseline; gap: 10px; padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.02); border: 1px solid transparent;
+}
+.content-log-row.content-log-running { border-color: rgba(138, 180, 255, 0.45); background: rgba(138, 180, 255, 0.08); }
+.content-log-row.content-log-failed { border-color: rgba(255, 108, 124, 0.45); }
+.content-log-row.content-log-requires_user_input { border-color: rgba(245, 183, 93, 0.45); }
+.content-log-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06); font-size: 12px; color: var(--text-dim);
+}
+.content-log-icon[data-status="passed"]   { background: rgba(110, 231, 165, 0.15); color: var(--ok); }
+.content-log-icon[data-status="failed"]   { background: rgba(255, 108, 124, 0.18); color: var(--err); }
+.content-log-icon[data-status="running"]  { background: rgba(138, 180, 255, 0.18); color: var(--accent); animation: waz-header-dot-pulse 1.2s ease-in-out infinite; }
+.content-log-icon[data-status="requires_user_input"] { background: rgba(245, 183, 93, 0.18); color: var(--warn); }
+.content-log-icon[data-status="skipped"]  { background: rgba(255, 255, 255, 0.04); color: var(--muted); }
+.content-log-icon[data-status="pending"]  { background: transparent; color: var(--muted); }
+.content-log-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.content-log-label { color: var(--text); font-size: 12.5px; }
+.content-log-note { font-size: 11.5px; color: var(--muted); }
+.content-log-time { font-size: 10.5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; }
+
+/* Entity card. */
+.content-block-entity {
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  padding: 12px 14px; background: rgba(255, 255, 255, 0.02);
+}
+.content-entity-head h3 { margin: 0; font-size: 14px; color: var(--text); }
+.content-entity-head p { margin: 2px 0 0; font-size: 12px; }
+.content-entity-fields {
+  display: grid; grid-template-columns: 140px 1fr;
+  gap: 4px 16px; margin: 10px 0 0; font-size: 12.5px;
+}
+.content-entity-row { display: contents; }
+.content-entity-fields dt { color: var(--muted); }
+.content-entity-fields dd { margin: 0; color: var(--text); word-break: break-word; }
+.content-entity-fields dd.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+
+/* Application execution view container. */
+.focus-job-exec {
+  display: flex; flex-direction: column; gap: 14px; margin-top: 18px;
+}
+.focus-job-exec-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+}
+.focus-job-exec-head h3 { margin: 0; font-size: 14px; color: var(--text); }
+.focus-job-exec-state {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
+}
+.focus-job-exec-state.state-applied    { color: var(--ok); }
+.focus-job-exec-state.state-failed     { color: var(--err); }
+.focus-job-exec-state.state-applying   { color: var(--accent); }
+.focus-job-exec-state.state-needs_user_review { color: var(--warn); }
+.focus-job-exec-state.state-unverified { color: var(--warn); }
+.focus-job-exec-summary {
+  display: grid; grid-template-columns: 140px 1fr; gap: 4px 14px;
+  font-size: 12.5px;
+}
+.focus-job-exec-summary dt { color: var(--muted); }
+.focus-job-exec-summary dd { margin: 0; color: var(--text); word-break: break-word; }
+.focus-job-exec-validation {
+  margin-top: 4px; padding: 10px 12px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong); background: rgba(255, 255, 255, 0.02);
+  font-size: 12.5px;
+}
+.focus-job-exec-validation.verified { border-color: rgba(110, 231, 165, 0.35); color: var(--text); }
+.focus-job-exec-validation.unverified { border-color: rgba(245, 183, 93, 0.35); }
+.focus-job-exec-validation.failed { border-color: rgba(255, 108, 124, 0.4); color: var(--err); }
+.focus-job-bullets {
+  margin: 6px 0 0;
+  padding-left: 22px;
+  font-size: 13px;
+  color: var(--text-dim);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.focus-job-bullets li { line-height: 1.45; }
+.focus-job-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.focus-job-link {
+  font-size: 13px;
+  color: var(--accent);
+}
+/* Sample-posting marker — replaces the older Greenhouse/Lever/Ashby
+ * provider chips and the "Fixture" tag. Provider names are not part
+ * of the user-facing job UX; the single neutral "Sample" indicator
+ * is all the operator sees, and it only appears for bundled fixture
+ * data. Live jobs render no marker. */
+.jobs-row-tag.sample {
+  background: rgba(245, 183, 93, 0.12);
+  color: var(--warn);
+  border: 1px solid rgba(245, 183, 93, 0.30);
+}
+.jobs-rail-card-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.jobs-rail-card-title-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.jobs-rail-card-sample-pill {
+  flex: 0 0 auto;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.10em;
+  text-transform: uppercase;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(245, 183, 93, 0.10);
+  color: var(--warn);
+  border: 1px solid rgba(245, 183, 93, 0.30);
+}
+/* Fixture-only rows render slightly muted so the operator can scan
+ * past them. The contrast difference is small on purpose; the
+ * indicator pill carries the load. */
+.jobs-rail-card-sample .jobs-rail-card-meta { opacity: 0.85; }
+
+/* ---------------------------------------------------------------------
+ * Profile renderer (Focus Panel) — Wasif's identity, linked accounts,
+ * and source readiness in one calm view.
+ * ------------------------------------------------------------------ */
+.focus-profile { display: flex; flex-direction: column; gap: 18px; }
+.focus-profile-head h2 { margin: 0; font-size: 22px; letter-spacing: -0.01em; }
+.focus-profile-head p { margin: 4px 0 0; font-size: 13px; }
+.focus-profile-section { display: flex; flex-direction: column; gap: 8px; }
+.focus-profile-grid {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 4px 16px;
+  margin: 0;
+  font-size: 13px;
+}
+.focus-profile-grid dt { color: var(--muted); }
+.focus-profile-grid dd { margin: 0; word-break: break-word; }
+.focus-profile-count { font-size: 12px; font-weight: 400; }
+.focus-profile-sources {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.focus-profile-source {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.02);
+}
+.focus-profile-source.state-not-configured,
+.focus-profile-source.state-error {
+  border-color: rgba(255, 108, 124, 0.35);
+}
+.focus-profile-source.state-not-connected,
+.focus-profile-source.state-scope-missing {
+  border-color: rgba(245, 183, 93, 0.35);
+}
+.focus-profile-source.state-ready { border-color: rgba(110, 231, 165, 0.30); }
+.focus-profile-source-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.focus-profile-source-label { font-weight: 500; font-size: 13px; }
+.focus-profile-source-state {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.focus-profile-source-state.state-ready { color: var(--ok); }
+.focus-profile-source-state.state-not-configured,
+.focus-profile-source-state.state-error { color: var(--err); }
+.focus-profile-source-state.state-not-connected,
+.focus-profile-source-state.state-scope-missing { color: var(--warn); }
+.focus-profile-source-reason {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.focus-profile-foot { font-size: 11.5px; margin: 6px 0 0; }
+
+/* ---- Job match score chips & analysis (ranking engine) ----------- */
+
+/* Tier-coloured chips reused in rail rows AND in the focus header. */
+.jobs-rail-card-tier,
+.jobs-row-tag.tier-bullseye,
+.jobs-row-tag.tier-strong,
+.jobs-row-tag.tier-good,
+.jobs-row-tag.tier-weak,
+.jobs-row-tag.tier-reject,
+.focus-job-match-tier {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.jobs-rail-card-tier.tier-bullseye,
+.jobs-row-tag.tier-bullseye,
+.focus-job-match-tier.tier-bullseye {
+  background: rgba(99, 230, 165, 0.16);
+  border-color: rgba(99, 230, 165, 0.55);
+  color: #63e6a5;
+}
+.jobs-rail-card-tier.tier-strong,
+.jobs-row-tag.tier-strong,
+.focus-job-match-tier.tier-strong {
+  background: rgba(138, 180, 255, 0.16);
+  border-color: rgba(138, 180, 255, 0.55);
+  color: #8ab4ff;
+}
+.jobs-rail-card-tier.tier-good,
+.jobs-row-tag.tier-good,
+.focus-job-match-tier.tier-good {
+  background: rgba(245, 213, 110, 0.16);
+  border-color: rgba(245, 213, 110, 0.5);
+  color: #f5d56e;
+}
+.jobs-rail-card-tier.tier-weak,
+.jobs-row-tag.tier-weak,
+.focus-job-match-tier.tier-weak {
+  background: rgba(180, 180, 180, 0.14);
+  border-color: rgba(180, 180, 180, 0.42);
+  color: #c8c8c8;
+}
+.jobs-rail-card-tier.tier-reject,
+.jobs-row-tag.tier-reject,
+.focus-job-match-tier.tier-reject {
+  background: rgba(255, 108, 124, 0.16);
+  border-color: rgba(255, 108, 124, 0.55);
+  color: #ff6c7c;
+}
+
+.jobs-rail-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.jobs-rail-card-tag {
+  font-size: 10.5px;
+  line-height: 1.3;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(120, 130, 160, 0.16);
+  color: var(--text-dim, #c0c4d0);
+  border: 1px solid rgba(120, 130, 160, 0.28);
+}
+.jobs-rail-card-tag-more {
+  font-style: italic;
+  opacity: 0.8;
+}
+.jobs-rail-card-match-summary {
+  font-size: 11.5px;
+  margin: 6px 0 0;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.focus-job-match {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.focus-job-match.tier-bullseye { border-color: rgba(99, 230, 165, 0.4); }
+.focus-job-match.tier-strong { border-color: rgba(138, 180, 255, 0.4); }
+.focus-job-match.tier-good { border-color: rgba(245, 213, 110, 0.4); }
+.focus-job-match.tier-reject { border-color: rgba(255, 108, 124, 0.4); }
+.focus-job-match-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.focus-job-match-score {
+  font-size: 11.5px;
+  color: var(--text-dim, #b5b9c4);
+  font-weight: 500;
+}
+.focus-job-match-summary {
+  margin: 4px 0 8px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.focus-job-match-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px 14px;
+  margin: 6px 0 8px;
+}
+@media (min-width: 720px) {
+  .focus-job-match-grid { grid-template-columns: 1fr 1fr; }
+}
+.focus-job-match-grid dt {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-dim, #b5b9c4);
+  margin-bottom: 1px;
+}
+.focus-job-match-grid dd {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+.focus-job-match-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0 8px;
+}
+.focus-job-match-tag {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(120, 130, 160, 0.16);
+  border: 1px solid rgba(120, 130, 160, 0.28);
+}
+.focus-job-match-reasons,
+.focus-job-match-concerns {
+  margin-top: 6px;
+}
+.focus-job-match-reasons h4,
+.focus-job-match-concerns h4 {
+  font-size: 11.5px;
+  margin: 0 0 2px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-dim, #b5b9c4);
+}
+.focus-job-match-reasons ul,
+.focus-job-match-concerns ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.focus-job-match-concerns ul li {
+  color: #f5b75d;
+}
+
+/* ============================================================
+ * Phone / Health / Social modules + focus renderers.
+ * Mounted on the existing `.rail-module` / `.focus-*` chrome so
+ * the visual language stays consistent across the operating
+ * surface.
+ * ============================================================ */
+
+/* Bottom-center strip — retired. Health now lives in the full-width
+ * `.waz-status-footer` so the bottom corners of the viewport are no
+ * longer empty. Selectors retained as no-op for any consumer outside
+ * the home page; the home page no longer renders `.waz-bottom-strip`. */
+.waz-bottom-strip { display: none; }
+
+/* Generic state-pill colors used by the new modules. */
+.rail-module-badge.state-mock {
+  background: rgba(245, 183, 93, 0.14);
+  color: #ffe5bf;
+  border: 1px solid rgba(245, 183, 93, 0.35);
+}
+.rail-module-badge.state-ready {
+  background: rgba(102, 217, 144, 0.12);
+  color: #c7f3d4;
+  border: 1px solid rgba(102, 217, 144, 0.32);
+}
+.rail-module-badge.state-not-configured,
+.rail-module-badge.state-not-connected {
+  background: rgba(255, 108, 124, 0.10);
+  color: #ffd9dd;
+  border: 1px solid rgba(255, 108, 124, 0.30);
+}
+.rail-module-badge {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rail-module-phone .health-summary dd,
+.rail-module-health .health-summary dd {
+  font-variant-numeric: tabular-nums;
+}
+.rail-module-health .rail-module-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rail-module-social .rail-module-list {
+  gap: 4px;
+}
+.rail-module-social .social-handle {
+  color: var(--text-dim, #b5b9c4);
+  font-weight: 400;
+  font-size: 11.5px;
+  margin-left: 4px;
+}
+
+.rail-module-phone .phone-last-from {
+  font-weight: 500;
+}
+
+/* ---- Focus panel: shared tab + card primitives ------------- */
+.focus-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 10px 0 12px;
+  flex-wrap: wrap;
+}
+.focus-tab {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12.5px;
+  color: var(--text-dim, #b5b9c4);
+  cursor: pointer;
+}
+.focus-tab:hover {
+  color: var(--text, #e6e9f2);
+}
+.focus-tab.active {
+  background: var(--panel-strong, rgba(255,255,255,0.06));
+  border-color: var(--border-strong, rgba(255,255,255,0.12));
+  color: var(--text, #e6e9f2);
+}
+.focus-tab:focus-visible {
+  outline: 2px solid var(--accent, #7aa7ff);
+  outline-offset: 2px;
+}
+
+.focus-card {
+  background: var(--panel, rgba(255,255,255,0.04));
+  border: 1px solid var(--border, rgba(255,255,255,0.08));
+  border-radius: var(--radius, 10px);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.focus-card h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.focus-card-grid {
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 12.5px;
+}
+.focus-card-grid dt {
+  color: var(--text-dim, #b5b9c4);
+}
+.focus-card-grid dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.focus-empty {
+  padding: 14px;
+  text-align: center;
+}
+
+.focus-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.focus-field > span {
+  font-size: 12px;
+  color: var(--text-dim, #b5b9c4);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.focus-field input,
+.focus-field textarea {
+  background: var(--panel-strong, rgba(255,255,255,0.06));
+  border: 1px solid var(--border-strong, rgba(255,255,255,0.12));
+  border-radius: var(--radius-sm, 6px);
+  color: var(--text, #e6e9f2);
+  padding: 8px 10px;
+  font-size: 13.5px;
+  font-family: inherit;
+  resize: vertical;
+}
+.focus-field input:focus,
+.focus-field textarea:focus {
+  outline: 2px solid var(--accent, #7aa7ff);
+  outline-offset: 1px;
+}
+.focus-field-counter {
+  align-self: flex-end;
+  font-size: 11px;
+}
+
+/* ---- Phone focus renderer ---------------------------------- */
+.focus-phone {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.focus-phone-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+.focus-phone-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.focus-phone-perms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 4px 0 4px;
+}
+.focus-phone-perms li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-dim, #b5b9c4);
+}
+.focus-phone-perms li .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--err, #ff6c7c);
+}
+.focus-phone-perms li.granted .dot {
+  background: #6fdb96;
+}
+.focus-phone-messages {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+}
+.focus-phone-message {
+  border-radius: var(--radius-sm, 6px);
+  padding: 8px 10px;
+  background: var(--panel, rgba(255,255,255,0.04));
+  border: 1px solid var(--border, rgba(255,255,255,0.08));
+}
+.focus-phone-message.direction-outgoing {
+  background: rgba(122, 167, 255, 0.06);
+  border-color: rgba(122, 167, 255, 0.18);
+}
+.focus-phone-message.unread {
+  border-color: rgba(245, 183, 93, 0.32);
+}
+.focus-phone-message-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-dim, #b5b9c4);
+}
+.focus-phone-message-from {
+  font-weight: 600;
+  color: var(--text, #e6e9f2);
+}
+.focus-phone-message-body {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.focus-phone-device {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  overflow-y: auto;
+}
+.focus-phone-apps {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.focus-phone-apps li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 12.5px;
+  padding: 4px 0;
+  border-bottom: 1px dashed var(--border, rgba(255,255,255,0.06));
+}
+.focus-phone-app-meta {
+  font-size: 11.5px;
+}
+.focus-phone-compose {
+  display: flex;
+  flex-direction: column;
+}
+.focus-phone-compose-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.focus-phone-compose-status {
+  margin-top: 10px;
+  font-size: 12.5px;
+}
+.focus-phone-compose-status.state-sent,
+.focus-phone-compose-status.state-published {
+  color: #c7f3d4;
+}
+.focus-phone-compose-status.state-queued {
+  color: #ffe5bf;
+}
+.focus-phone-compose-status.state-blocked,
+.focus-phone-compose-status.state-failed {
+  color: #ffd9dd;
+}
+
+/* ---- Health focus renderer --------------------------------- */
+.focus-health {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.focus-health-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.focus-health-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.focus-health-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+.focus-metric {
+  background: var(--panel, rgba(255,255,255,0.04));
+  border: 1px solid var(--border, rgba(255,255,255,0.08));
+  border-radius: var(--radius, 10px);
+  padding: 12px 14px;
+}
+.focus-metric h3 {
+  margin: 0 0 6px;
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-dim, #b5b9c4);
+}
+.focus-metric-value {
+  font-size: 22px;
+  font-weight: 600;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.focus-metric-sub {
+  font-size: 11.5px;
+  margin: 4px 0 0;
+}
+.focus-health-stages {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-top: 6px;
+}
+.focus-health-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--panel-strong, rgba(255,255,255,0.06));
+  border-radius: var(--radius-sm, 6px);
+  padding: 6px 8px;
+  text-align: center;
+  font-size: 11.5px;
+}
+.focus-health-stage-label {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-dim, #b5b9c4);
+  font-size: 10.5px;
+}
+.focus-health-stage-value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.focus-health-stage.stage-awake { background: rgba(255,108,124,0.10); }
+.focus-health-stage.stage-light { background: rgba(122,167,255,0.10); }
+.focus-health-stage.stage-deep  { background: rgba(102,80,200,0.10); }
+.focus-health-stage.stage-rem   { background: rgba(245,183,93,0.10); }
+.focus-health-history {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12.5px;
+}
+.focus-health-history li {
+  display: grid;
+  grid-template-columns: 1fr 90px 90px;
+  gap: 8px;
+  padding: 3px 0;
+  border-bottom: 1px dashed var(--border, rgba(255,255,255,0.06));
+}
+.focus-health-bars {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.focus-health-bars li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.focus-health-bar {
+  display: block;
+  height: 10px;
+  background: var(--panel-strong, rgba(255,255,255,0.06));
+  border-radius: 999px;
+  overflow: hidden;
+}
+.focus-health-bar-fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #7aa7ff, #6fdb96);
+}
+.focus-health-bar-label {
+  font-size: 11.5px;
+  color: var(--text-dim, #b5b9c4);
+  font-variant-numeric: tabular-nums;
+}
+.focus-health-workouts {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.focus-health-workouts li {
+  background: var(--panel, rgba(255,255,255,0.04));
+  border: 1px solid var(--border, rgba(255,255,255,0.08));
+  border-radius: var(--radius-sm, 6px);
+  padding: 8px 10px;
+}
+.focus-health-workout-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12.5px;
+  text-transform: capitalize;
+}
+.focus-health-workout-head .kind {
+  font-weight: 600;
+}
+.focus-health-workout-stats {
+  display: flex;
+  gap: 12px;
+  font-size: 11.5px;
+  color: var(--text-dim, #b5b9c4);
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+.focus-health-sleep {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+}
+.focus-health-foot {
+  font-size: 11.5px;
+  margin-top: 12px;
+}
+
+/* ---- Social focus renderer --------------------------------- */
+.focus-social {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.focus-social-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.focus-social-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.focus-social-account {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 4px;
+  font-size: 12.5px;
+}
+.focus-social-account-handle {
+  font-weight: 600;
+}
+.focus-social-account-link {
+  margin-left: auto;
+  color: var(--accent, #7aa7ff);
+  font-size: 12px;
+  text-decoration: none;
+}
+.focus-social-feed,
+.focus-social-messages,
+.focus-social-drafts {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+}
+.focus-social-feed li,
+.focus-social-messages li {
+  background: var(--panel, rgba(255,255,255,0.04));
+  border: 1px solid var(--border, rgba(255,255,255,0.08));
+  border-radius: var(--radius-sm, 6px);
+  padding: 10px 12px;
+}
+.focus-social-messages li.unread {
+  border-color: rgba(245, 183, 93, 0.30);
+}
+.focus-social-post-head,
+.focus-social-message-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-dim, #b5b9c4);
+}
+.focus-social-post-body {
+  font-size: 13px;
+  margin: 6px 0;
+  line-height: 1.45;
+}
+.focus-social-post-media {
+  font-size: 11.5px;
+  margin: 0 0 4px;
+}
+.focus-social-post-meta {
+  display: flex;
+  gap: 14px;
+  font-size: 11.5px;
+  color: var(--text-dim, #b5b9c4);
+}
+.focus-social-post-link {
+  color: var(--accent, #7aa7ff);
+  margin-left: auto;
+  text-decoration: none;
+}
+.focus-social-compose {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.focus-social-compose-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.focus-social-drafts li {
+  background: var(--panel-strong, rgba(255,255,255,0.06));
+  border: 1px solid var(--border, rgba(255,255,255,0.08));
+  border-radius: var(--radius-sm, 6px);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.focus-social-draft-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.focus-social-account-empty {
+  font-size: 12px;
+  margin: 4px 0 0;
+}
+
+/* ============================================================
+ * HUD widget overlay — purely decorative chrome shared across
+ * every home-page module so the layout reads as an intentional
+ * command-center rather than a stack of cards.
+ *
+ * Applies to:
+ *   - .rail-module      (Jobs, Finance, Approvals, Phone, Social, Health)
+ *   - .hud-widget       (the Google Workspace wrapper)
+ *
+ * The decoration is purely visual: corner brackets, an animated
+ * gradient outline glow, and a small mono "tag" badge that uses
+ * `data-hud-tag` from the markup when present. No new behavior,
+ * controls, or interaction state lives here — see CLAUDE.md
+ * §13 (constitution) and the task description: "decorative,
+ * non-functional futuristic UX overlay around each widget".
+ * ============================================================ */
+
+/* The Google Workspace outer wrapper. Inner `.waz-panel` rows
+   shed their individual chrome — see the override block below
+   — so the whole thing reads as a single framed widget with
+   Inbox / Calendar / Drive as sub-sections. */
+.hud-widget {
+  position: relative;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.038), rgba(255, 255, 255, 0.012));
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  flex: 1 1 0;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  transition: border-color 160ms ease, box-shadow 200ms ease;
+}
+.hud-widget:hover {
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 14px 38px rgba(0, 0, 0, 0.28),
+    0 0 0 1px rgba(138, 180, 255, 0.10),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.hud-widget-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--border);
+}
+.hud-widget-eyebrow {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.hud-widget-title {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.20em;
+  text-transform: uppercase;
+  background: linear-gradient(90deg, #e8eaf1, #b5cdff 60%, #d6bdff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.hud-widget-sub {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-left: auto;
+}
+.hud-widget-body {
+  min-height: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.hud-widget-body-stack {
+  overflow: hidden;
+}
+
+/* Google wrapper specifics — the inner Inbox / Calendar / Drive
+   panels render as quiet sub-sections instead of separate framed
+   cards. Each sub-section claims a proportional share of the
+   widget's available vertical space via flex-grow, and scrolls
+   its own body when its list is longer than the share. */
+.hud-widget-google .waz-panel {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  padding: 6px 0 4px;
+  gap: 4px;
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: none;
+}
+.hud-widget-google .waz-panel:hover {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.hud-widget-google .waz-panel + .waz-panel {
+  border-top: 1px dashed rgba(255, 255, 255, 0.07);
+  margin-top: 2px;
+  padding-top: 8px;
+}
+.hud-widget-google .waz-panel-head {
+  padding: 0 0 4px;
+  border-bottom: 0;
+  gap: 8px;
+}
+.hud-widget-google .waz-panel-head h3 {
+  font-size: 9.5px;
+  letter-spacing: 0.20em;
+  color: var(--text-dim);
+}
+.hud-widget-google .waz-panel-sub {
+  font-size: 9px;
+  letter-spacing: 0.12em;
+}
+.hud-widget-google .waz-panel-body {
+  overflow-y: auto;
+  padding: 0;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.hud-widget-google .waz-panel-body::-webkit-scrollbar { width: 6px; }
+.hud-widget-google .waz-panel-body::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.07);
+  border-radius: 999px;
+}
+/* Inbox gets the largest share, Calendar in the middle, Drive the
+   least — same hierarchy as the previous three separate panels. */
+.hud-widget-google .waz-panel[aria-label="Inbox"]    { flex-grow: 4; }
+.hud-widget-google .waz-panel[aria-label="Calendar"] { flex-grow: 2.4; }
+.hud-widget-google .waz-panel[aria-label="Drive"]    { flex-grow: 2; }
+
+/* ---- Corner brackets ---------------------------------------------
+ * Eight tiny line segments drawn via background-gradient layers on
+ * two pseudo-elements (4 segments each). Each corner gets a 14px
+ * horizontal + 14px vertical "L" bracket. The top corners pick up
+ * the blue/violet brand gradient; the bottom corners use a quieter
+ * green/violet pair for a subtle vertical cue. A small LED-dot
+ * radial-gradient sits inside the top-left bracket. */
+.hud-widget::before,
+.rail-module::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background:
+    radial-gradient(circle at 6px 6px, rgba(138, 180, 255, 0.55) 0 1.5px, transparent 2.1px) no-repeat,
+    linear-gradient(rgba(138, 180, 255, 0.7), rgba(138, 180, 255, 0.7)) left  top / 14px 1px no-repeat,
+    linear-gradient(rgba(138, 180, 255, 0.7), rgba(138, 180, 255, 0.7)) left  top / 1px 14px no-repeat,
+    linear-gradient(rgba(195, 155, 255, 0.7), rgba(195, 155, 255, 0.7)) right top / 14px 1px no-repeat,
+    linear-gradient(rgba(195, 155, 255, 0.7), rgba(195, 155, 255, 0.7)) right top / 1px 14px no-repeat;
+  z-index: 1;
+}
+.hud-widget::after,
+.rail-module::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background:
+    linear-gradient(rgba(110, 231, 165, 0.55), rgba(110, 231, 165, 0.55)) left  bottom / 14px 1px no-repeat,
+    linear-gradient(rgba(110, 231, 165, 0.55), rgba(110, 231, 165, 0.55)) left  bottom / 1px 14px no-repeat,
+    linear-gradient(rgba(195, 155, 255, 0.7),  rgba(195, 155, 255, 0.7))  right bottom / 14px 1px no-repeat,
+    linear-gradient(rgba(195, 155, 255, 0.7),  rgba(195, 155, 255, 0.7))  right bottom / 1px 14px no-repeat;
+  z-index: 1;
+}
+
+/* Keep widget content above the bracket pseudos. The brackets are
+   on the border itself, but stacking contexts created by transforms
+   or filters elsewhere would otherwise paint them over text. */
+.hud-widget > *,
+.rail-module > * { position: relative; z-index: 2; }
+
+/* Soft ambient halo on hover/active — drawn as a third pseudo via
+   box-shadow so it composes with the existing card shadows. */
+.hud-widget:hover,
+.rail-module:hover {
+  box-shadow:
+    0 14px 38px rgba(0, 0, 0, 0.28),
+    0 0 0 1px rgba(138, 180, 255, 0.12),
+    0 0 24px rgba(138, 180, 255, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* The Google Workspace title gets a subtle pulse so the central
+   AI presence still wins, but each widget still hints at being
+   "live". Reduced-motion-safe. */
+@keyframes hud-title-shimmer {
+  0%, 100% { opacity: 0.95; }
+  50%      { opacity: 0.75; }
+}
+.hud-widget-title {
+  animation: hud-title-shimmer 6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud-widget-title { animation: none; }
+}
+
+/* ============================================================
+ * Rail / widget sizing — tightened so the page fits a normal
+ * desktop viewport without producing a rail-level scrollbar.
+ * Each widget body still scrolls internally when truly needed
+ * (root CLAUDE.md §13.2).
+ * ============================================================ */
+
+/* The rails no longer act as a single tall scroll column. They
+   stretch to fill the command-center row and distribute the
+   available space across their children via flex-grow. The
+   existing `mask-image` fade is retained for the rare case where
+   the rail does need to scroll on a tiny laptop viewport. */
+.waz-rail { gap: 12px; }
+
+/* Left rail: Google (consolidated) — Jobs — Finance. The Google
+   widget absorbs the previous three Gmail/Calendar/Drive panels
+   so the left column is just three framed widgets. Mins are kept
+   conservative so the three widgets fit a 1280×800 viewport
+   without triggering rail-level scroll. */
+.waz-rail-left .hud-widget-google { flex: 4 1 0; min-height: 240px; max-height: 460px; }
+.waz-rail-left .rail-module[aria-label="Jobs"]    { flex: 5 1 0; min-height: 180px; max-height: none; }
+.waz-rail-left .rail-module[aria-label="Finance"] { flex: 2 1 0; min-height: 108px; max-height: 220px; }
+
+/* Right rail: Approvals — Phone — Social. */
+.waz-rail-right .rail-module[aria-label="Approvals"] { flex: 3 1 0; min-height: 140px; }
+.waz-rail-right .rail-module[aria-label="Phone"]     { flex: 2 1 0; min-height: 116px; max-height: 240px; }
+.waz-rail-right .rail-module[aria-label="Social"]    { flex: 3 1 0; min-height: 140px; max-height: 280px; }
+
+/* On very small screens, let the home grow vertically (root
+ * CLAUDE.md §13 allows a stack on small viewports). */
+@media (max-width: 720px) {
+  .waz-home {
+    height: auto;
+    overflow: auto;
+  }
+  .waz-command-center {
+    grid-template-columns: 1fr;
+  }
+  .waz-rail-left,
+  .waz-rail-right {
+    overflow: visible;
+  }
+  .hud-widget-google .waz-panel-body { max-height: none; }
 }

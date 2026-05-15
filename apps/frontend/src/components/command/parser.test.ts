@@ -1,7 +1,32 @@
 import { describe, expect, it } from "vitest";
 
+import type { ActiveContextDescriptor } from "./context";
 import { findEntry, makeSelection, parseCommand } from "./parser";
 import type { FocusSelection } from "../focus/types";
+
+const noopModify = async () => {};
+const draftActive: ActiveContextDescriptor = {
+  kind: "gmail-message-draft",
+  messageId: "m1",
+  hasDraft: true,
+  draftBody: "Hi Cheshta, thanks for reaching out…",
+  recipientAddress: "cheshta@example.com",
+  subject: "Re: Job opportunity",
+  threadId: "t-1",
+  onModify: noopModify,
+};
+const draftActiveNoDraft: ActiveContextDescriptor = {
+  ...draftActive,
+  hasDraft: false,
+  draftBody: "",
+};
+const jobActive: ActiveContextDescriptor = {
+  kind: "job",
+  canonicalId: "cj-1",
+  title: "Senior ML Engineer",
+  company: "Ministry of Ontario",
+  supports: ["apply"],
+};
 
 describe("parseCommand — empty + clear", () => {
   it("returns noop on empty input", () => {
@@ -121,6 +146,142 @@ describe("parseCommand — chat fallback", () => {
     expect(parseCommand("what's my schedule today?", null)).toEqual({
       kind: "chat",
       text: "what's my schedule today?",
+    });
+  });
+});
+
+describe("parseCommand — modify_active (ADR-0015)", () => {
+  const focus: FocusSelection = { kind: "gmail-message", id: "m1" };
+
+  it("routes natural-language instructions to onModify when the active context exposes it", () => {
+    expect(parseCommand("make it more concise", focus, draftActive)).toEqual({
+      kind: "modify_active",
+      hint: "make it more concise",
+    });
+    expect(parseCommand("make this warmer", focus, draftActive)).toEqual({
+      kind: "modify_active",
+      hint: "make this warmer",
+    });
+    expect(
+      parseCommand("ask them whether this is remote", focus, draftActive),
+    ).toEqual({
+      kind: "modify_active",
+      hint: "ask them whether this is remote",
+    });
+  });
+
+  it("short bare verbs still win over modify_active when a handler exists", () => {
+    // "send" alone should be an action, not modify_active.
+    expect(parseCommand("send it", focus, draftActive)).toEqual({
+      kind: "action",
+      action: "send",
+    });
+    // "discard draft" → cancel.
+    expect(parseCommand("discard draft", focus, draftActive)).toEqual({
+      kind: "action",
+      action: "cancel",
+    });
+  });
+
+  it("a long sentence that begins with 'reply' is NOT eaten as a bare action", () => {
+    // This is the failure mode the user called out: a longer reply-
+    // shaped sentence should route to modify_active (or chat without
+    // an active context), never to the bare action.
+    expect(
+      parseCommand("reply that I'm not interested in this role", focus, draftActive),
+    ).toEqual({
+      kind: "modify_active",
+      hint: "reply that I'm not interested in this role",
+    });
+  });
+
+  it("falls back to chat when there's no modifiable active context", () => {
+    expect(parseCommand("make it more concise", focus, null)).toEqual({
+      kind: "chat",
+      text: "make it more concise",
+    });
+  });
+});
+
+describe("parseCommand — save_preference (ADR-0015)", () => {
+  const focus: FocusSelection = { kind: "gmail-message", id: "m1" };
+
+  it("extracts a compensation floor from 'remember I only want roles above 250K CAD'", () => {
+    const out = parseCommand(
+      "remember I only want roles above 250K CAD",
+      focus,
+      draftActive,
+    );
+    expect(out.kind).toBe("save_preference");
+    if (out.kind !== "save_preference") return;
+    expect(out.preference.key).toBe("jobs.compensation.floor");
+    expect(out.preference.value).toEqual({
+      amount: 250_000,
+      currency: "CAD",
+      basis: "annual",
+    });
+    expect(out.preference.note).toMatch(/250,000 CAD/);
+    expect(out.alsoModifyActive).toBe(true);
+  });
+
+  it("extracts a USD compensation floor from 'at least $300,000 USD'", () => {
+    const out = parseCommand(
+      "I'm only interested in roles paying at least $300000 USD",
+      focus,
+      draftActive,
+    );
+    expect(out.kind).toBe("save_preference");
+    if (out.kind !== "save_preference") return;
+    expect(out.preference.value).toEqual({
+      amount: 300_000,
+      currency: "USD",
+      basis: "annual",
+    });
+  });
+
+  it("does not save a preference when there's no active modifiable context AND the phrase wasn't explicit", () => {
+    // Without an active modifiable context the preference still
+    // extracts, but `alsoModifyActive` is false — the dispatcher
+    // won't try to forward to a non-existent onModify.
+    const out = parseCommand(
+      "save: I only want roles above 250K CAD",
+      focus,
+      null,
+    );
+    expect(out.kind).toBe("save_preference");
+    if (out.kind !== "save_preference") return;
+    expect(out.alsoModifyActive).toBe(false);
+  });
+
+  it("does not fire on numbers that aren't comp floors", () => {
+    expect(
+      parseCommand("schedule a 30 minute call with John", focus, draftActive),
+    ).toMatchObject({ kind: "modify_active" });
+  });
+});
+
+describe("parseCommand — action with no active draft still falls through to modify", () => {
+  it("'make this warmer' on a non-drafted message routes to modify_active (renderer starts a draft)", () => {
+    const focus: FocusSelection = { kind: "gmail-message", id: "m1" };
+    const out = parseCommand("make this warmer", focus, draftActiveNoDraft);
+    expect(out).toEqual({ kind: "modify_active", hint: "make this warmer" });
+  });
+});
+
+describe("parseCommand — jobs active context is non-modifiable today", () => {
+  it("free-text falls to chat when the job descriptor has no onModify", () => {
+    const focus: FocusSelection = { kind: "job", id: "cj-1" };
+    expect(parseCommand("tell me more about this role", focus, jobActive)).toEqual({
+      kind: "chat",
+      text: "tell me more about this role",
+    });
+  });
+
+  it("bare apply still fires", () => {
+    const focus: FocusSelection = { kind: "job", id: "cj-1" };
+    expect(parseCommand("apply to this job", focus, jobActive)).toEqual({
+      kind: "action",
+      action: "apply",
     });
   });
 });

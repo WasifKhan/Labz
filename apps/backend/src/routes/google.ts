@@ -52,6 +52,7 @@ import type {
   GmailLabelModifyExecuteResponse,
   GmailLabelModifyPrepareResponse,
   GmailLabelModifyRequest,
+  GmailMarkReadResponse,
   GmailMessageDeleteExecuteResponse,
   GmailMessageDeletePrepareResponse,
   GmailMessageDeleteRequest,
@@ -124,10 +125,12 @@ export async function registerGoogleRoutes(app: FastifyInstance): Promise<void> 
   );
 
   app.get<{
-    Querystring: { limit?: string };
+    Querystring: { limit?: string; unread?: string };
     Reply: GmailSnippetsResponse;
   }>("/api/google/gmail/recent", async (req) =>
-    app.services.google.gmailRecent(parseLimit(req.query.limit)),
+    app.services.google.gmailRecent(parseLimit(req.query.limit), {
+      unreadOnly: parseBoolFlag(req.query.unread),
+    }),
   );
 
   app.get<{
@@ -197,6 +200,20 @@ export async function registerGoogleRoutes(app: FastifyInstance): Promise<void> 
         .header("X-Waz-Audit-Id", result.auditId);
       return reply.send(result.bytes);
     },
+  );
+
+  /**
+   * Direct "mark as read" — flips UNREAD off on a single Gmail
+   * message. Low-risk + reversible per the action catalog; no approval
+   * required (inherits the gmail.modify scope already granted for the
+   * inbox surface). Wired to the rail row inline button and the
+   * detail-view affordance.
+   */
+  app.post<{
+    Params: { id: string };
+    Reply: GmailMarkReadResponse;
+  }>("/api/google/gmail/message/:id/mark-read", async (req) =>
+    app.services.google.markGmailMessageRead(decodeURIComponent(req.params.id)),
   );
 
   app.get<{
@@ -771,7 +788,19 @@ function parseReplyContext(raw: unknown): GmailReplyContext | undefined {
     typeof obj.references === "string" && !/[\r\n]/.test(obj.references)
       ? obj.references
       : null;
-  return { threadId, inReplyToMessageId, references };
+  const sourceRaw =
+    typeof obj.sourceMessageId === "string" ? obj.sourceMessageId.trim() : "";
+  if (sourceRaw && /[\r\n]/.test(sourceRaw)) {
+    throw new ValidationError(
+      "replyTo.sourceMessageId must not contain newlines",
+    );
+  }
+  return {
+    threadId,
+    inReplyToMessageId,
+    references,
+    ...(sourceRaw ? { sourceMessageId: sourceRaw } : {}),
+  };
 }
 
 function parseLimit(raw: string | undefined): number | undefined {
@@ -779,6 +808,12 @@ function parseLimit(raw: string | undefined): number | undefined {
   const n = Number(raw);
   if (!Number.isFinite(n)) return undefined;
   return n;
+}
+
+function parseBoolFlag(raw: string | undefined): boolean {
+  if (raw === undefined) return false;
+  const v = raw.trim().toLowerCase();
+  return v === "1" || v === "true" || v === "yes" || v === "on";
 }
 
 function jsonObject<T>(body: unknown): Partial<T> & Record<string, unknown> {

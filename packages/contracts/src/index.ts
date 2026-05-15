@@ -529,6 +529,28 @@ export interface GmailLabelModifyExecuteResult {
 export type GmailLabelModifyExecuteResponse =
   GoogleMutationExecuteEnvelope<GmailLabelModifyExecuteResult>;
 
+// ---- Gmail mark-as-read (low-risk, no approval) ---------------------
+
+/**
+ * Direct "mark as read" — removes the UNREAD label from a single Gmail
+ * message. Low-risk + reversible, so the action bypasses the full
+ * prepare → approval → execute mutation flow. Wired to the rail inline
+ * button and the detail-view affordance so the operator can clear an
+ * unread item without composing a reply.
+ */
+export interface GmailMarkReadResponse {
+  state: "connected" | "disconnected" | "not-found";
+  messageId: string;
+  /** Labels Gmail reports after the modify. Empty on disconnected/not-found. */
+  labelIds: string[];
+  /** True iff the message still carries UNREAD (unexpected; surfaces as partial). */
+  stillUnread: boolean;
+  /** Audit entry id for the mark call. Empty on disconnected/not-found. */
+  auditId: string;
+  reason: string;
+  timestamp: string;
+}
+
 // ---- Gmail message trash / delete -----------------------------------
 
 export interface GmailMessageTrashRequest {
@@ -1190,6 +1212,16 @@ export interface GmailReplyContext {
   inReplyToMessageId: string;
   /** Prior References header value (may be empty). */
   references: string | null;
+  /**
+   * Optional Gmail message id (internal id, not the Message-Id header)
+   * of the email being replied to. When supplied, a successful send
+   * triggers a follow-up `users.messages.modify` to remove the UNREAD
+   * label so the original message no longer appears in the unread view.
+   * Mark-as-read is a best-effort side effect: a failure here does not
+   * fail the send, but it is recorded in `GmailSendResponse.reason`
+   * and a separate audit entry.
+   */
+  sourceMessageId?: string;
 }
 
 // ---------- Gmail draft suggestion (ADR-0011) -------------------------
@@ -1202,6 +1234,16 @@ export interface GmailDraftSuggestRequest {
    * side. Never logged into the audit entry.
    */
   userHint?: string;
+  /**
+   * Optional existing draft body the user wants modified (ADR-0015).
+   * When present, the backend switches the system prompt to
+   * "rewrite this draft per the hint" rather than "draft from
+   * scratch." Plain-text only; capped server-side; never written to
+   * the audit log (only character length is recorded). Same trust
+   * class as `userHint` — user-authored content, not an upstream
+   * read of inbox body.
+   */
+  currentDraft?: string;
 }
 
 /**
@@ -1347,10 +1389,33 @@ export interface JobListingsResponse {
 export interface JobDetail extends JobListing {
   /** Plain-text description (markdown allowed); never raw HTML. */
   descriptionMarkdown: string;
+  /**
+   * Rich description in HTML form, as the provider serves it (with
+   * entities decoded once at the API boundary). The frontend runs
+   * this through its allowlist sanitizer before rendering. Empty
+   * when the provider exposed only plain text or markdown.
+   *
+   * The backend MUST NOT trust this string for any logic — it is
+   * passthrough content destined exclusively for the sanitized
+   * renderer.
+   */
+  descriptionHtml: string;
   /** Provider-declared custom questions if exposed (Greenhouse only today). */
   customQuestions: JobCustomQuestion[];
   /** True iff the provider's API exposed an `apply_url` for hand-off. */
   hasApplyUrl: boolean;
+  /**
+   * Bullet-style responsibilities, when the provider listing supplied a
+   * structured "what you'll do" section. Empty when the provider posted
+   * a free-form description. Plain text only — never HTML.
+   */
+  responsibilities: string[];
+  /**
+   * Bullet-style requirements / qualifications, when the provider
+   * listing supplied a structured "what we look for" section. Empty
+   * when not available. Plain text only — never HTML.
+   */
+  requirements: string[];
 }
 
 export interface JobCustomQuestion {
@@ -1470,8 +1535,23 @@ export type ApplicationPackageState =
   | "approval-pending"
   /** Operator denied submission via the approval surface. */
   | "approval-denied"
-  /** Approval granted; submission stub recorded but no real send. */
+  /**
+   * Fixture-mode terminal: submission stub recorded; no real wire
+   * traffic was issued. The legacy state from the pre-ADR-0017 era;
+   * still used whenever `JOB_BOARDS_LIVE` is off.
+   */
   | "submission-deferred"
+  /**
+   * Live-mode terminal positive (ADR-0017): real provider POST returned
+   * 2xx. The wire outcome rides on `ApplicationSubmissionResponse.wire`.
+   */
+  | "submitted"
+  /**
+   * Live-mode terminal negative (ADR-0017): real provider POST failed
+   * (non-2xx, network error, or unparseable response). Operator can
+   * retry from the rail or focus view.
+   */
+  | "submission-failed"
   /** Approval expired without decision. */
   | "approval-expired";
 
@@ -1518,30 +1598,50 @@ export interface ApplicationPackageResponse {
 
 export interface ApplicationSubmissionRequest {
   /**
-   * Explicit acknowledgement that this is a stub. Must be true; the
-   * backend never performs a real third-party submission in this slice
-   * regardless of value.
+   * Legacy acknowledgement field — retained for backwards
+   * compatibility with the pre-ADR-0017 contract shape, but no
+   * longer required to be `true`. Live wire submit (ADR-0017) is
+   * gated server-side by `JOB_BOARDS_LIVE`, not by this field.
    */
   acknowledgeStub: true;
   /**
    * Optional approval id if one already exists for this package.
-   * When absent, the backend issues a fresh approval and returns 409
-   * `approval_required` with the new id.
+   * Retained for backwards compatibility; the ADR-0010 carve-out
+   * means most callers omit this.
    */
   approvalId?: string;
+}
+
+/**
+ * Wire-submit outcome (ADR-0017). Always populated on every
+ * submission response; `attempted: false` for the fixture / dummy-
+ * mode path where no network call was issued.
+ */
+export interface ApplicationWireOutcome {
+  attempted: boolean;
+  provider: JobProviderId | null;
+  /** Short opaque label like `"greenhouse:embedded-apply"`. Never includes a token. */
+  endpointShape: string | null;
+  /** HTTP status on the wire response; `null` when no response was received. */
+  httpStatus: number | null;
+  /** Short safe-for-display reason. Always set. */
+  reason: string;
 }
 
 export interface ApplicationSubmissionResponse {
   package: ApplicationPackage;
   /**
-   * Always false in this slice. Future ADRs may flip this for
-   * specifically-authorized provider+account pairings.
+   * True iff a real provider POST landed with a 2xx response. False
+   * in fixture mode AND on every wire failure (network, non-2xx,
+   * unparseable). Inspect `wire` for the diagnostic detail.
    */
-  submitted: false;
+  submitted: boolean;
   /** Audit-entry id for the submission attempt. */
   auditId: string;
-  /** Why submission was not performed. */
+  /** Why submission completed the way it did. */
   reason: string;
+  /** Structured wire-attempt outcome. Never logs raw response bodies. */
+  wire: ApplicationWireOutcome;
 }
 
 export interface ApplicationsListResponse {
@@ -1579,6 +1679,16 @@ export interface JobSourceRef {
   applyUrl: string | null;
   firstSeenAt: string;
   lastSeenAt: string;
+  /**
+   * Last-known reachability of `url` as determined by the backend's
+   * best-effort HEAD probe. `null` when the URL has not yet been
+   * checked (cold start, recently discovered, or fixture row — the
+   * validator never probes fixtures). `false` when the most recent
+   * probe returned a non-2xx/3xx status or timed out. The frontend
+   * uses this to suppress an "Open original posting" link rather
+   * than render a known-broken URL.
+   */
+  urlValid: boolean | null;
 }
 
 /**
@@ -1621,12 +1731,171 @@ export type JobApplicationStatus =
   | "applying"
   /** Submission fully staged — terminal positive outcome in this slice. */
   | "applied"
-  /** Operator must intervene (missing field, denied approval, captcha, …). */
+  /** Operator must intervene (missing field, denied approval, …). */
   | "needs_user_review"
+  /**
+   * Driver hit a CAPTCHA / login wall / MFA prompt mid-apply. Honest
+   * surface for ADR-0018's browser-driver path: the row is paused with
+   * a concrete blocker the operator must resolve manually.
+   */
+  | "needs_user_action"
   /** Unrecoverable error path. */
   | "failed"
   /** Deduplicated against a prior attempt; rarely surfaced. */
   | "skipped_duplicate";
+
+/**
+ * Stage in the one-click apply flow. Names map to the operator-facing
+ * UI copy: "Opening application", "Filling form", etc.
+ *
+ *   preparing       — backend has accepted the click, validating prereqs.
+ *   resolving_resume — looking up the resume on Drive (or applying the
+ *                     operator override).
+ *   packaging       — building the provider-shaped application package.
+ *   submitting      — staging the submission with the audit log.
+ *   submitted       — terminal positive: submission staged (§12-deferred).
+ *   needs_review    — terminal: backend cannot proceed without operator help.
+ *   failed          — terminal negative.
+ *   uncertain       — terminal: backend can neither confirm nor deny.
+ */
+export type ApplicationProgressStage =
+  | "preparing"
+  | "resolving_resume"
+  | "packaging"
+  /** Browser navigated to a posting URL (ADR-0018). */
+  | "navigating"
+  /** Browser discovered the application form and is filling fields. */
+  | "filling_form"
+  /** Browser is attaching the resume / cover letter. */
+  | "uploading_documents"
+  | "submitting"
+  | "submitted"
+  | "needs_review"
+  /** Terminal: CAPTCHA / anti-bot challenge blocked the apply. */
+  | "captcha_blocked"
+  /** Terminal: login wall or MFA prompt blocked the apply. */
+  | "auth_blocked"
+  | "failed"
+  | "uncertain";
+
+export type ApplicationProgressStatus =
+  /** Step has finished successfully. Synonym of `passed`. */
+  | "done"
+  /** Step has finished successfully (used by the field-level runner). */
+  | "passed"
+  /** Step is currently running. UI animates this row. Synonym of `active`. */
+  | "running"
+  /** Step is currently running. */
+  | "active"
+  /** Step has not yet started. */
+  | "pending"
+  /** Step was reached and produced a terminal failure. */
+  | "failed"
+  /** Step was intentionally bypassed (e.g. §12-deferred submit). */
+  | "skipped"
+  /** Step needs Wasif to provide input before it can proceed. */
+  | "requires_user_input"
+  /** Step was reached and produced an uncertain outcome. */
+  | "uncertain";
+
+export interface ApplicationProgressStep {
+  stage: ApplicationProgressStage;
+  /** Short human-readable label rendered next to the indicator. */
+  label: string;
+  status: ApplicationProgressStatus;
+  /** ISO timestamp the step transitioned into its current status. */
+  at: string;
+  /** Optional short safe-for-display note. Never logged into audit. */
+  note?: string;
+  /**
+   * Optional structured detail for field-level steps (executor view).
+   * `kind: "field"` carries a label and a display value the operator
+   * sees in the live application log ("Entering email: w•••@gmail.com").
+   * `kind: "action"` is a non-field stage (validation, redirect, etc.).
+   */
+  detail?: ApplicationStepDetail;
+}
+
+export type ApplicationStepDetail =
+  | {
+      kind: "field";
+      /** Stable id derived from the provider's field name. */
+      fieldId: string;
+      /** Operator-facing label (e.g. "First name"). */
+      fieldLabel: string;
+      /** Safe-for-display value (masked where appropriate). */
+      displayValue: string;
+      /** True when the executor masked the value before recording. */
+      redacted: boolean;
+    }
+  | {
+      kind: "action";
+      /** Stable id (e.g. "validate-server-response", "attach-resume"). */
+      actionId: string;
+    }
+  | {
+      /**
+       * Browser-driver event (ADR-0018). Carries the URL host the driver
+       * was operating against and a structured event id. The optional
+       * `selector` carries the matched DOM selector for CAPTCHA / auth
+       * blocks so the operator can see exactly what was detected. Raw
+       * DOM bodies and field values never appear here.
+       */
+      kind: "browser";
+      eventId: string;
+      urlHost: string;
+      selector?: string;
+    };
+
+/**
+ * Outcome of the post-submit validation layer. Always honest:
+ *
+ *   - `verified`   — strong, externally-checkable signal of success
+ *                    (a confirmation email matched, or a future
+ *                    per-provider+account ADR returned a 200 with an
+ *                    application id).
+ *   - `unverified` — submission staged but no confirmation evidence
+ *                    yet. UI says "Submitted but unverified."
+ *   - `deferred`   — wire-level POST is §12-deferred at code level;
+ *                    no real network traffic was issued.
+ *   - `failed`     — execution produced a terminal error.
+ *   - `unsupported`— validator unable to run (e.g. Gmail not connected).
+ */
+export type ApplicationValidationOutcome =
+  | "verified"
+  | "unverified"
+  | "deferred"
+  | "failed"
+  | "unsupported";
+
+export interface ApplicationValidationResult {
+  outcome: ApplicationValidationOutcome;
+  /** Short, safe-for-display reason. Always set. */
+  reason: string;
+  /** Where the verifier looked. Used by the UI to show which channels ran. */
+  channelsChecked: ApplicationValidationChannel[];
+  /** Optional matched evidence (e.g. confirmation email subject). */
+  evidence: ApplicationValidationEvidence | null;
+  /** ISO timestamp the validator produced this result. */
+  at: string;
+}
+
+export type ApplicationValidationChannel =
+  | "wire-level-submit"
+  | "gmail-confirmation"
+  /** Browser observed a confirmation page after submit (ADR-0018). */
+  | "confirmation-page"
+  | "provider-callback";
+
+export interface ApplicationValidationEvidence {
+  channel: ApplicationValidationChannel;
+  /** Short headline ("Confirmation: Your application to Anthropic"). */
+  headline: string;
+  /** Optional ISO timestamp of the evidence (e.g. when the email arrived). */
+  observedAt: string | null;
+  /** Optional external id (provider's application id, Gmail message id). */
+  externalId: string | null;
+}
 
 /**
  * Durable record of a single apply attempt against a canonical job.
@@ -1647,17 +1916,101 @@ export interface ApplicationRecord {
   approvalId: string | null;
   /** Idempotency key the apply call submitted (or backend-issued). */
   idempotencyKey: string;
+  /**
+   * Ordered list of progress steps the backend recorded as it executed
+   * the apply flow. Persisted with the row so the UI can replay the
+   * progression after a refresh. Empty for `needs_user_review` rows
+   * created without ever entering the submit flow.
+   */
+  progressSteps: ApplicationProgressStep[];
+  /**
+   * Final post-submit validation result. Set once the runner has
+   * either confirmed or failed to confirm the submission. Null until
+   * the runner reaches its validation stage; the UI shows
+   * "Submitted but unverified" until this populates.
+   */
+  validation: ApplicationValidationResult | null;
   createdAt: string;
   updatedAt: string;
   completedAt: string | null;
 }
 
+/**
+ * Compensation fit tier from the salary normaliser. Public so the UI
+ * can render a chip without hand-coding the bucket strings.
+ */
+export type CompensationFit =
+  | "confirmed_above_target"
+  | "likely_above_target"
+  | "unknown_salary_but_plausible"
+  | "unknown_salary"
+  | "below_target"
+  | "clearly_too_low";
+
+/**
+ * Location classification. GTA-only for hybrid/on-site; remote
+ * acceptable worldwide with Canada/USA preferred.
+ */
+export type LocationFit =
+  | "remote_preferred"
+  | "remote_acceptable"
+  | "gta_hybrid_or_onsite"
+  | "location_unclear"
+  | "non_gta_onsite_reject";
+
+/** Match tier the rail card colours itself with. */
+export type JobMatchTier = "bullseye" | "strong" | "good" | "weak" | "reject";
+
+export interface JobCompensationVerdict {
+  fit: CompensationFit;
+  cadUpperPerYear: number | null;
+  cadMidpointPerYear: number | null;
+  sourceCurrency: string | null;
+  sourcePeriod: JobCompensation["period"];
+  reasoning: string;
+}
+
+export interface JobLocationVerdict {
+  fit: LocationFit;
+  isRemote: boolean;
+  inGta: boolean;
+  reasoning: string;
+}
+
+/**
+ * Structured score attached to every canonical job in the available
+ * feed. The ranking engine produces this; the frontend renders it as a
+ * tier chip, a list of tags, and a short summary.
+ */
+export interface JobMatchScore {
+  score: number;
+  tier: JobMatchTier;
+  summary: string;
+  reasons: string[];
+  concerns: string[];
+  tags: string[];
+  compensation: JobCompensationVerdict;
+  location: JobLocationVerdict;
+}
+
+/**
+ * Canonical job plus the structured profile-aware match score. Keeps
+ * every existing CanonicalJob field intact so unranked consumers can
+ * ignore `match`.
+ */
+export interface ScoredCanonicalJob extends CanonicalJob {
+  match: JobMatchScore;
+}
+
 export interface AvailableJobsResponse {
   /**
    * Canonical jobs not yet applied to (and not in a non-terminal apply
-   * state). Always cross-board-deduplicated.
+   * state). Always cross-board-deduplicated. Excludes jobs Wasif
+   * dismissed via "not interested" (ADR-0013). Each row carries a
+   * profile-aware `match` score; the array is sorted descending by
+   * score with `reject`-tier rows filtered out by default.
    */
-  jobs: CanonicalJob[];
+  jobs: ScoredCanonicalJob[];
   /** True iff at least one provider was successfully refreshed this call. */
   liveFetchUsed: boolean;
   /** Per-source-level status the UI can show as small badges. */
@@ -1666,6 +2019,19 @@ export interface AvailableJobsResponse {
   discoveredCount: number;
   /** Number of canonical jobs hidden because Wasif already applied. */
   appliedCount: number;
+  /** Number of canonical jobs hidden because Wasif dismissed them. */
+  dismissedCount: number;
+  /**
+   * Number of canonical jobs hidden because a standing rule
+   * (e.g. "block all from Company X") matched (ADR-0014).
+   */
+  standingRuleSuppressedCount: number;
+  /**
+   * Number of canonical jobs hidden because the ranking engine
+   * produced a `reject` tier (junior, far-below-target comp, non-GTA
+   * on-site, …).
+   */
+  rankRejectedCount: number;
   timestamp: string;
 }
 
@@ -1698,6 +2064,134 @@ export interface ApplyCanonicalResponse {
 
 export interface ApplicationRecordsResponse {
   records: ApplicationRecord[];
+  timestamp: string;
+}
+
+// ---- Dismissed jobs (ADR-0013, "not interested") ---------------------
+
+/**
+ * Minimal label snapshot kept on the dismissal row so the history view
+ * still renders something useful when the underlying canonical row has
+ * been pruned (e.g. a provider stopped surfacing the posting).
+ */
+export interface DismissedJobSnapshot {
+  title: string;
+  company: string;
+  location: string;
+  primaryUrl: string;
+}
+
+/**
+ * Durable "not interested" marker for a canonical job.
+ *
+ *   - `canonicalJob` is the live row when still present in the canonical
+ *     store. `null` after the underlying posting has rotated out — the
+ *     `snapshot` is the rendering fallback.
+ *   - `canonicalHash` mirrors `CanonicalJob.canonicalHash` so a re-
+ *     discovered duplicate (different provider, same identity) stays
+ *     suppressed without requiring the canonical row id to be stable.
+ *   - `reason` is operator-supplied free text, bounded server-side.
+ */
+export interface DismissedJob {
+  id: string;
+  canonicalJobId: string;
+  canonicalHash: string;
+  canonicalJob: CanonicalJob | null;
+  snapshot: DismissedJobSnapshot;
+  reason: string | null;
+  dismissedAt: string;
+}
+
+export interface JobDismissRequest {
+  /** Optional free-form reason. Capped server-side at 280 chars. */
+  reason?: string | null;
+}
+
+export interface JobDismissResponse {
+  dismissal: DismissedJob;
+  /** Audit-entry id for the dismissal. */
+  auditId: string;
+  timestamp: string;
+}
+
+export interface JobRestoreResponse {
+  /** Canonical job id that was restored. */
+  canonicalJobId: string;
+  /**
+   * True iff the canonical job is still present in the canonical store
+   * (i.e. the restore will let it reappear in the active feed). False
+   * when the underlying posting has been pruned upstream — the audit
+   * trail of the dismissal is still removed, but the row will not
+   * resurface until the provider re-publishes the posting.
+   */
+  reappearsInFeed: boolean;
+  /** Audit-entry id for the restore. */
+  auditId: string;
+  timestamp: string;
+}
+
+export interface DismissedJobsResponse {
+  dismissals: DismissedJob[];
+  timestamp: string;
+}
+
+// ---- Standing dismiss rules (ADR-0014) -------------------------------
+
+/**
+ * Currently the only supported kind is `"company"`, matched against
+ * the normalized canonical company string (the same normalization the
+ * cross-board dedup hash uses, so `"Acme, Inc."` and `"Acme"` collapse
+ * to one rule). Extending the union requires an ADR.
+ */
+export type DismissRuleKind = "company";
+
+/**
+ * Durable "block all from X" rule for the active feed. Read-time
+ * filter only — removing a rule lets the matching canonical rows
+ * reappear immediately (no synthetic dismissals to clean up).
+ */
+export interface StandingDismissRule {
+  id: string;
+  kind: DismissRuleKind;
+  /** Normalized form used for matching. Lowercase, stripped of suffixes. */
+  matchValue: string;
+  /** Original casing for the history view. Never used for matching. */
+  displayValue: string;
+  /** Optional free-form reason; bounded server-side to 280 chars. */
+  reason: string | null;
+  createdAt: string;
+}
+
+export interface CreateStandingDismissRuleRequest {
+  kind: DismissRuleKind;
+  /** Operator-supplied value. Normalized server-side. */
+  value: string;
+  reason?: string | null;
+}
+
+export interface CreateStandingDismissRuleResponse {
+  rule: StandingDismissRule;
+  /**
+   * True iff this call created a fresh row; false when an equivalent
+   * rule already existed (idempotent create).
+   */
+  created: boolean;
+  /** Audit-entry id for the create. */
+  auditId: string;
+  /** Number of canonical jobs currently active that this rule will hide. */
+  matchedActiveJobs: number;
+  timestamp: string;
+}
+
+export interface DeleteStandingDismissRuleResponse {
+  ruleId: string;
+  /** Audit-entry id for the delete. */
+  auditId: string;
+  timestamp: string;
+}
+
+export interface StandingDismissRulesResponse {
+  rules: StandingDismissRule[];
   timestamp: string;
 }
 
@@ -1936,10 +2430,497 @@ export interface BankingSummaryResponse {
   timestamp: string;
 }
 
+// ---------- User preferences (ADR-0015) -------------------------------
+
+/**
+ * Source of a durable preference write:
+ *   - `user`     — explicit instruction from Wasif (typed / spoken).
+ *   - `inferred` — derived by Waz from observed behaviour; needs
+ *                  confirmation before it's used to shape sends.
+ *   - `system`   — set by app boot from config (rare; reserved).
+ */
+export type PreferenceSource = "user" | "inferred" | "system";
+
+export interface UserPreference {
+  /** Stable, dotted key. Last write wins. */
+  key: string;
+  /** JSON-decoded value. Free-form per key. */
+  value: unknown;
+  /** Where this preference came from. */
+  source: PreferenceSource;
+  /** Human-readable label for inspection. May be empty. */
+  note: string;
+  /** ISO timestamp of the most recent write. */
+  updatedAt: string;
+}
+
+export interface UserPreferencesResponse {
+  preferences: UserPreference[];
+  timestamp: string;
+}
+
+export interface SetUserPreferenceRequest {
+  /** JSON-encodable value. Validated server-side per key shape. */
+  value: unknown;
+  /** Defaults to `user` when omitted. */
+  source?: PreferenceSource;
+  /** Optional human note ("min comp 250K CAD, annual"). */
+  note?: string;
+}
+
+export interface SetUserPreferenceResponse {
+  preference: UserPreference;
+  auditId: string;
+  timestamp: string;
+}
+
+export interface DeleteUserPreferenceResponse {
+  key: string;
+  deleted: boolean;
+  auditId: string;
+  timestamp: string;
+}
+
 export interface BankingTransactionsResponse {
   transactions: BankTransaction[];
   /** Days of history covered. */
   windowDays: number;
   health: BankingHealth;
+  timestamp: string;
+}
+
+// ---------- Phone (read-only context + outbound SMS) ------------------
+//
+// The Phone integration adds permissioned visibility into recent
+// messages, device status, location, and installed-app metadata,
+// plus an outbound `phone.message.send` flow. Every read is
+// audit-logged; every send requires either an explicit user click
+// against a configured outbound provider (Twilio-style) or a future
+// companion Mobile Bridge agent. There is no scraping, screen
+// capture, or implicit interception — the integration is opt-in
+// and revocable (root CLAUDE.md §5).
+
+export type PhoneProviderId = "mock" | "twilio" | "mobile-bridge" | "none";
+
+export type PhonePermissionId =
+  | "messages.read"
+  | "messages.send"
+  | "location.read"
+  | "apps.read"
+  | "device.status";
+
+/** Per-permission state surfaced on the home page and detail panel. */
+export interface PhonePermissionState {
+  id: PhonePermissionId;
+  label: string;
+  /** Whether the permission has been granted on the device side. */
+  granted: boolean;
+  /** Short, safe-for-display reason for the current state. */
+  reason: string;
+}
+
+export interface PhoneProviderStatus {
+  provider: PhoneProviderId;
+  /** Display label for the provider. */
+  displayName: string;
+  /** True when the underlying provider is reachable and connected. */
+  connected: boolean;
+  /** Last successful sync time, when known. */
+  lastSyncAt: string | null;
+  /** Per-capability permission states. */
+  permissions: PhonePermissionState[];
+  /** Short, safe-for-display note. Never includes secrets. */
+  note: string;
+}
+
+export interface TextMessageContact {
+  /** Display name for the other party, when available. */
+  displayName: string | null;
+  /** E.164 number, masked except for the last 4 when sensitive. */
+  phoneNumberMasked: string;
+}
+
+export type TextMessageDirection = "incoming" | "outgoing";
+
+export interface TextMessage {
+  id: string;
+  direction: TextMessageDirection;
+  contact: TextMessageContact;
+  /** Short body preview — no attachments or media bytes. */
+  bodyPreview: string;
+  /** Truncation marker when bodyPreview was clipped. */
+  truncated: boolean;
+  receivedAt: string;
+  /** SMS+MMS read state. Null when unknown. */
+  read: boolean | null;
+}
+
+export interface PhoneLocationSnapshot {
+  capturedAt: string;
+  /** Coarse label — "home", "near work", "in transit", etc. */
+  coarseLabel: string;
+  /** Optional precise lat/lon; omitted unless precise sharing is enabled. */
+  preciseLat: number | null;
+  preciseLng: number | null;
+  /** Accuracy radius in meters when known. */
+  accuracyMeters: number | null;
+}
+
+export interface InstalledApp {
+  id: string;
+  name: string;
+  /** "communication", "productivity", … */
+  category: string | null;
+  lastOpenedAt: string | null;
+}
+
+export interface DeviceStatus {
+  model: string | null;
+  osVersion: string | null;
+  batteryPercent: number | null;
+  batteryState: "charging" | "discharging" | "unknown";
+  onWifi: boolean | null;
+  onCellular: boolean | null;
+  lastSeenAt: string | null;
+  doNotDisturb: boolean | null;
+}
+
+export interface PhoneSummary {
+  unreadCount: number;
+  lastMessage: TextMessage | null;
+  device: Pick<
+    DeviceStatus,
+    "batteryPercent" | "batteryState" | "doNotDisturb" | "lastSeenAt"
+  > | null;
+  location: { coarseLabel: string; capturedAt: string } | null;
+}
+
+export interface PhoneSummaryResponse {
+  status: PhoneProviderStatus;
+  summary: PhoneSummary | null;
+  timestamp: string;
+}
+
+export interface PhoneMessagesResponse {
+  status: PhoneProviderStatus;
+  messages: TextMessage[];
+  windowSize: number;
+  timestamp: string;
+}
+
+export interface PhoneLocationResponse {
+  status: PhoneProviderStatus;
+  location: PhoneLocationSnapshot | null;
+  timestamp: string;
+}
+
+export interface PhoneAppsResponse {
+  status: PhoneProviderStatus;
+  apps: InstalledApp[];
+  timestamp: string;
+}
+
+export interface PhoneDeviceStatusResponse {
+  status: PhoneProviderStatus;
+  device: DeviceStatus | null;
+  timestamp: string;
+}
+
+export interface SendMessageRequest {
+  /**
+   * Recipient phone number. Must already be in E.164 form. Server
+   * rejects malformed numbers before any provider call.
+   */
+  toPhoneNumber: string;
+  toDisplayName?: string;
+  /** Plain-text body. No HTML, no attachments in this slice. */
+  body: string;
+}
+
+export interface SendMessageResult {
+  auditId: string;
+  providerMessageId: string | null;
+  state: "sent" | "queued" | "failed" | "blocked";
+  reason: string;
+  /** Echoed for the UI to render the outbound row. */
+  message: TextMessage;
+  timestamp: string;
+}
+
+// ---------- Health / smartwatch ---------------------------------------
+//
+// Generic health-metrics surface (no device-specific assumptions).
+// All values are read-only and treated as sensitive: the summary
+// avoids leaking precise values until the user opens the detail
+// panel. There are no medical claims — metrics + trends only.
+
+export type HealthProviderId =
+  | "mock"
+  | "apple-health"
+  | "google-fit"
+  | "fitbit"
+  | "garmin"
+  | "oura"
+  | "none";
+
+export type HealthPermissionId =
+  | "heart-rate.read"
+  | "sleep.read"
+  | "activity.read"
+  | "workouts.read"
+  | "body.read";
+
+export interface HealthPermissionState {
+  id: HealthPermissionId;
+  label: string;
+  granted: boolean;
+  reason: string;
+}
+
+export interface HealthProviderStatus {
+  provider: HealthProviderId;
+  displayName: string;
+  connected: boolean;
+  lastSyncAt: string | null;
+  permissions: HealthPermissionState[];
+  note: string;
+}
+
+export interface HeartRateMetric {
+  current: number | null;
+  restingBpm: number | null;
+  averageBpm: number | null;
+  /** HRV (RMSSD ms) when supported. */
+  hrvMs: number | null;
+  asOf: string | null;
+}
+
+export type SleepStage = "awake" | "light" | "deep" | "rem";
+
+export interface SleepStageBreakdown {
+  stage: SleepStage;
+  minutes: number;
+}
+
+export interface SleepSummary {
+  totalMinutes: number;
+  /** 0-100 quality / readiness score when supported. */
+  qualityScore: number | null;
+  stages: SleepStageBreakdown[];
+  startedAt: string | null;
+  endedAt: string | null;
+}
+
+export interface ActivitySummary {
+  steps: number;
+  /** Active energy burned, kcal. */
+  activeKcal: number | null;
+  /** Distance walked/run, meters. */
+  distanceMeters: number | null;
+  activeMinutes: number | null;
+  asOf: string | null;
+}
+
+export interface WorkoutSummary {
+  id: string;
+  kind: string;
+  startedAt: string;
+  durationMinutes: number;
+  activeKcal: number | null;
+  averageBpm: number | null;
+  distanceMeters: number | null;
+}
+
+export interface HealthSummary {
+  heart: HeartRateMetric | null;
+  sleep: SleepSummary | null;
+  activity: ActivitySummary | null;
+  /** Optional non-medical headline. */
+  highlight: string | null;
+}
+
+export interface HealthSummaryResponse {
+  status: HealthProviderStatus;
+  summary: HealthSummary | null;
+  timestamp: string;
+}
+
+export interface HealthSleepResponse {
+  status: HealthProviderStatus;
+  sleep: SleepSummary | null;
+  /** Trailing-week summaries (most-recent first). */
+  history: SleepSummary[];
+  timestamp: string;
+}
+
+export interface HealthHeartRateResponse {
+  status: HealthProviderStatus;
+  metric: HeartRateMetric | null;
+  /** Recent samples for sparkline rendering. */
+  samples: Array<{ at: string; bpm: number }>;
+  timestamp: string;
+}
+
+export interface HealthActivityResponse {
+  status: HealthProviderStatus;
+  activity: ActivitySummary | null;
+  daily: Array<{ date: string; steps: number; activeKcal: number | null }>;
+  timestamp: string;
+}
+
+export interface HealthWorkoutsResponse {
+  status: HealthProviderStatus;
+  workouts: WorkoutSummary[];
+  timestamp: string;
+}
+
+// ---------- Social media ----------------------------------------------
+//
+// Read + draft + publish for Instagram, X, and YouTube via their
+// official APIs. Publishing is split from drafting: a draft is
+// authored locally; a UI-driven publish click invokes the provider.
+// No scraping, no automated logins, no private-message access via
+// unsupported channels.
+
+export type SocialPlatform = "instagram" | "x" | "youtube";
+
+export interface SocialCapabilityFlags {
+  canReadPosts: boolean;
+  canReadMessages: boolean;
+  canCreateDraft: boolean;
+  canPublishText: boolean;
+  canPublishImage: boolean;
+  canPublishVideo: boolean;
+  /** True until the operator completes the per-platform handshake. */
+  requiresManualAuth: boolean;
+  isConnected: boolean;
+}
+
+export interface SocialAccount {
+  platform: SocialPlatform;
+  handle: string;
+  displayName: string | null;
+  profileUrl: string | null;
+  followers: number | null;
+  following: number | null;
+  postCount: number | null;
+  capabilities: SocialCapabilityFlags;
+  asOf: string;
+}
+
+export interface SocialMediaAsset {
+  kind: "image" | "video";
+  url: string;
+  altText: string | null;
+}
+
+export interface SocialPost {
+  id: string;
+  platform: SocialPlatform;
+  authorHandle: string;
+  bodyPreview: string;
+  truncated: boolean;
+  media: SocialMediaAsset[];
+  likes: number | null;
+  comments: number | null;
+  shares: number | null;
+  postedAt: string;
+  url: string;
+}
+
+export interface SocialMessage {
+  id: string;
+  platform: SocialPlatform;
+  fromHandle: string;
+  bodyPreview: string;
+  truncated: boolean;
+  receivedAt: string;
+  read: boolean | null;
+}
+
+export interface SocialDraft {
+  id: string;
+  platform: SocialPlatform;
+  body: string;
+  assetUrls: string[];
+  createdAt: string;
+  updatedAt: string;
+  published: boolean;
+  publishedPostId: string | null;
+}
+
+export interface SocialProviderStatus {
+  platform: SocialPlatform;
+  displayName: string;
+  capabilities: SocialCapabilityFlags;
+  note: string;
+  account: SocialAccount | null;
+  lastSyncAt: string | null;
+}
+
+export interface SocialSummary {
+  platform: SocialPlatform;
+  handle: string | null;
+  /** Top callout — newest post or message. */
+  highlight: string | null;
+  followers: number | null;
+  unreadMessages: number | null;
+  isConnected: boolean;
+}
+
+export interface SocialSummaryResponse {
+  summaries: SocialSummary[];
+  /** Per-platform full status (for the detail header). */
+  statuses: SocialProviderStatus[];
+  timestamp: string;
+}
+
+export interface SocialAccountsResponse {
+  accounts: SocialAccount[];
+  timestamp: string;
+}
+
+export interface SocialFeedResponse {
+  posts: SocialPost[];
+  timestamp: string;
+}
+
+export interface SocialMessagesResponse {
+  messages: SocialMessage[];
+  timestamp: string;
+}
+
+export interface CreateSocialDraftRequest {
+  platform: SocialPlatform;
+  body: string;
+  assetUrls?: string[];
+}
+
+export interface CreateSocialDraftResponse {
+  draft: SocialDraft;
+  auditId: string;
+  timestamp: string;
+}
+
+export interface SocialDraftsResponse {
+  drafts: SocialDraft[];
+  timestamp: string;
+}
+
+export interface PublishRequest {
+  draftId: string;
+}
+
+export interface PublishResult {
+  draft: SocialDraft;
+  providerPostId: string | null;
+  state: "published" | "queued" | "failed" | "blocked";
+  reason: string;
+  auditId: string;
+  timestamp: string;
+}
+
+export interface SocialProviderStatusResponse {
+  statuses: SocialProviderStatus[];
   timestamp: string;
 }

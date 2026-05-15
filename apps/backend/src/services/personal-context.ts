@@ -2,10 +2,12 @@ import type {
   PersonalContextSource,
   PersonalContextSourceState,
   PersonalContextStatus,
+  UserPreference,
 } from "@waz/contracts";
 
 import type { AppConfig } from "../config.js";
 import type { GoogleService } from "./google.js";
+import type { PreferencesService } from "./preferences.js";
 
 /**
  * Personal-context resolver — Wasif-first identity seam (ADR-0007).
@@ -40,7 +42,23 @@ export class PersonalContextService {
   constructor(
     private readonly config: AppConfig,
     private readonly google: GoogleService,
+    private readonly preferences: PreferencesService | null = null,
   ) {}
+
+  /**
+   * Read durable user preferences for prompt-time hydration (ADR-0015).
+   * Returns [] when the preferences service is not wired in (e.g.
+   * in older tests). Read failures are swallowed — a broken
+   * preferences store must never break a chat or draft call.
+   */
+  listPreferences(): UserPreference[] {
+    if (!this.preferences) return [];
+    try {
+      return this.preferences.list();
+    } catch {
+      return [];
+    }
+  }
 
   /** The Wasif identity record. Non-secret, safe to render server-side. */
   identity(): WasifIdentity {

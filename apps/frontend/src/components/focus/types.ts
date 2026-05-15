@@ -16,6 +16,7 @@ import type {
   ApprovalRequest,
   BankAccount,
   CanonicalJob,
+  SocialPlatform,
 } from "@waz/contracts";
 
 export type FocusKind =
@@ -23,8 +24,13 @@ export type FocusKind =
   | "calendar-event"
   | "drive-file"
   | "job"
+  | "jobs-history"
   | "bank-account"
-  | "approval";
+  | "approval"
+  | "profile"
+  | "phone"
+  | "health"
+  | "social";
 
 /**
  * Selection envelope dispatched by module rails into the Focus Panel.
@@ -34,14 +40,24 @@ export type FocusKind =
  * it so the focus renderer can render immediately without re-fetching.
  * Modules that only have an id (e.g. Gmail list snippets) pass just
  * the id and let the renderer fetch by id.
+ *
+ * The `profile` kind is the single, well-known entry point for
+ * Wasif's personal-profile detail surface. Only one such selection
+ * exists at a time, so the id is fixed (`wasif`) and there is no
+ * payload — the renderer reads from `/api/status` + `/api/google/status`.
  */
 export type FocusSelection =
   | { kind: "gmail-message"; id: string }
   | { kind: "calendar-event"; id: string }
   | { kind: "drive-file"; id: string }
   | { kind: "job"; id: string; payload?: CanonicalJob }
+  | { kind: "jobs-history"; id: string }
   | { kind: "bank-account"; id: string; payload?: BankAccount }
-  | { kind: "approval"; id: string; payload?: ApprovalRequest };
+  | { kind: "approval"; id: string; payload?: ApprovalRequest }
+  | { kind: "profile"; id: string }
+  | { kind: "phone"; id: string }
+  | { kind: "health"; id: string }
+  | { kind: "social"; id: string; payload?: { platform: SocialPlatform } };
 
 /** The active focus, or null when the Focus Panel is in its idle state. */
 export type FocusState = FocusSelection | null;

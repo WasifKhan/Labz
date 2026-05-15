@@ -370,7 +370,15 @@ export class GmailSendService {
         to: draft.to,
         subject: draft.subject,
         text: draft.body,
-        ...(draft.reply ? { reply: draft.reply } : {}),
+        ...(draft.reply
+          ? {
+              reply: {
+                threadId: draft.reply.threadId,
+                inReplyToMessageId: draft.reply.inReplyToMessageId,
+                references: draft.reply.references,
+              },
+            }
+          : {}),
       });
       const entry = this.deps.audit.append({
         actor: "backend.services.gmail.send",
@@ -392,11 +400,28 @@ export class GmailSendService {
         providerMessageId: result.messageId || null,
         lastTransitionAuditId: entry.id,
       });
+
+      // Side effect (best-effort): mark the original as read so the
+      // unread inbox view drops it. Send is already audited as success;
+      // a failure here is recorded separately and surfaced in `reason`,
+      // but never reverses the send outcome.
+      let markReadNote = "";
+      const sourceMessageId = draft.reply?.sourceMessageId;
+      if (sourceMessageId) {
+        const markResult = await this.markOriginalRead(
+          tokens.accessToken,
+          sourceMessageId,
+        );
+        if (markResult.kind === "failed") {
+          markReadNote = ` Original could not be marked read: ${markResult.reason}.`;
+        }
+      }
+
       return {
         draft: toPublic(updated),
         sent: true,
         auditId: entry.id,
-        reason: `Sent to ${draft.to}.`,
+        reason: `Sent to ${draft.to}.${markReadNote}`,
       };
     } catch (err) {
       const summary = errorSummary(err);
@@ -428,6 +453,80 @@ export class GmailSendService {
   }
 
   // ---- Helpers ------------------------------------------------------
+
+  /**
+   * Remove the UNREAD label from a message Wasif just replied to.
+   * Failures are audited and surfaced to the caller as a structured
+   * note; they never roll back the send. Returns `skipped` when the
+   * Gmail API reports the message is already read (no UNREAD label
+   * in the response), so the caller can stay quiet in that case.
+   */
+  private async markOriginalRead(
+    accessToken: string,
+    messageId: string,
+  ): Promise<
+    | { kind: "ok" }
+    | { kind: "skipped" }
+    | { kind: "failed"; reason: string }
+  > {
+    const allow = authorize(
+      { kind: "user", id: "wasif" },
+      "google.gmail.message.mark-read",
+    );
+    if (allow.decision === "deny") {
+      this.deps.audit.append({
+        actor: "backend.services.gmail.send",
+        actionClass: "google.gmail.message.mark-read",
+        riskClass: "low",
+        reversibility: "reversible",
+        target: `google:gmail:message:${messageId}`,
+        outcome: "denied",
+        detail: { reason: allow.reason },
+      });
+      return { kind: "failed", reason: allow.reason };
+    }
+    try {
+      const result = await this.deps.gmail.modifyMessageLabels(
+        accessToken,
+        messageId,
+        { removeLabelIds: ["UNREAD"] },
+      );
+      // Gmail's modify response echoes the post-state labels. If UNREAD
+      // is still present we treat that as a partial outcome rather than
+      // silently claiming success; in practice Gmail returns the
+      // modified labels list, so the only way UNREAD survives is if
+      // Gmail itself didn't apply the change.
+      const stillUnread = result.labelIds.includes("UNREAD");
+      this.deps.audit.append({
+        actor: "backend.services.gmail.send",
+        actionClass: "google.gmail.message.mark-read",
+        riskClass: "low",
+        reversibility: "reversible",
+        target: `google:gmail:message:${messageId}`,
+        outcome: stillUnread ? "partial" : "success",
+        detail: {
+          messageId,
+          labelRemoved: "UNREAD",
+          stillUnread,
+        },
+      });
+      return stillUnread
+        ? { kind: "failed", reason: "Gmail accepted the modify but UNREAD persisted." }
+        : { kind: "ok" };
+    } catch (err) {
+      const summary = errorSummary(err);
+      this.deps.audit.append({
+        actor: "backend.services.gmail.send",
+        actionClass: "google.gmail.message.mark-read",
+        riskClass: "low",
+        reversibility: "reversible",
+        target: `google:gmail:message:${messageId}`,
+        outcome: "failure",
+        detail: { messageId, labelRemoved: "UNREAD", error: summary },
+      });
+      return { kind: "failed", reason: summary };
+    }
+  }
 
   listDrafts(): GmailSendDraft[] {
     return [...this.drafts.values()]

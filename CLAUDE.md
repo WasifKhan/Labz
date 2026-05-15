@@ -142,15 +142,46 @@ Every action Waz can take must be classified by risk before execution. See
   approval.
 
 **Named carve-out — `jobs.application.*`
-([ADR-0010](./docs/adr/0010-one-click-job-apply.md)).** The
-`jobs.application.apply` and `jobs.application.submit` action classes
-are **low-risk** and do **not** require a fresh approval. This is the
-only named carve-out from the "high-risk always requires approval" rule
-and does **not** generalise. The substantive safety guarantee for job
-applications is the §12 code-level deferral of the real third-party
-POST, not the approval gate. Every other historically-high-risk action
-class — Gmail send, Drive delete, calendar mutations, contact deletes —
-keeps its fresh-approval requirement.
+([ADR-0010](./docs/adr/0010-one-click-job-apply.md), extended by
+[ADR-0017](./docs/adr/0017-jobs-real-provider-post.md),
+[ADR-0018](./docs/adr/0018-jobs-browser-apply.md), and
+[ADR-0019](./docs/adr/0019-automated-captcha-resolution.md)
+**Band A**).** The `jobs.application.apply` and
+`jobs.application.submit` action classes are **low-risk** and do
+**not** require a fresh approval. This is the only named carve-out
+from the "high-risk always requires approval" rule and does **not**
+generalise. The substantive safety guarantees for the job-apply
+flow are now: (a) Wasif's explicit apply click as the consent
+record, (b) one-attempt-per-canonical-job idempotency at the DB
+layer, (c) full audit trail of every wire request and its outcome,
+(d) the `JOB_BOARDS_LIVE` env gate that keeps real wire POSTs and
+browser-driven submits off unless the operator explicitly opts in,
+and (e) for the browser-driver path specifically: a host allowlist,
+CAPTCHA / login / MFA pre-submit detection that — under ADR-0019
+Band A, when `CAPTCHA_SOLVER_LIVE=true` and the matched
+`(parentActionClass, challengeType)` pair appears in
+`CAPTCHA_SOLVER_ALLOWLIST` — routes the challenge through the
+configured third-party solver (currently 2Captcha) before falling
+back to `needs_user_action`. With the solver disabled, off the
+allowlist, rate-limited, or failed, the short-circuit to
+`needs_user_action` is unchanged. The solver path adds: per-solve
+audit entries (no token / image / sitekey stored), rate-limit floor
+(3/60s, 50/24h), one-solve-per-challenge idempotency, and no
+credential capture. No credential capture, masked-value progress
+logging, and a hard 90s per-apply timeout still apply. ADR-0017
+lifts the previous "code-level deferral of the real third-party
+POST" — wire submit is now permitted across every supported job-
+board provider. ADR-0018 additionally authorises a Puppeteer-based
+browser driver as the primary execution path when live mode is on.
+A mid-apply CAPTCHA / login / MFA prompt does NOT escalate to a
+fresh approval; under Band A the solver may complete the CAPTCHA
+within the same authorized apply attempt, and on solver
+unavailability the row transitions to `needs_user_action` and
+surfaces the blocker in the main widget for Wasif to resolve
+manually. Every other historically-high-risk action class — Gmail
+send, Drive delete, calendar mutations, contact deletes — keeps
+its fresh-approval requirement, and the ADR-0019 solver path does
+**not** extend to them under Band A.
 
 ### 5.3 Hard prohibitions
 
@@ -167,6 +198,25 @@ Waz must never:
   must be visible and queryable in the audit log.
 - Perform irreversible sensitive actions without explicit approval.
 - Impersonate Wasif externally without authorization and audit logs.
+
+**Carve-out — `jobs.application.*`
+([ADR-0018](./docs/adr/0018-jobs-browser-apply.md), extended by
+[ADR-0019](./docs/adr/0019-automated-captcha-resolution.md)
+**Band A**).** Inside the browser-driver path for the apply flow,
+"modify external state" is authorised by the operator's apply click
+(§5.2 carve-out). The driver MUST still: never capture credentials
+from the page, never attempt to bypass CAPTCHA **outside the
+ADR-0019 solver path** (which is the only authorized solver path
+and is itself gated by `CAPTCHA_SOLVER_LIVE` and the per-(action,
+challenge) allowlist), never navigate to a host outside the
+per-provider allowlist, and never click "I agree" on a third-party
+terms page without recording the click as an auditable step. A
+CAPTCHA / login / MFA detection either invokes the ADR-0019 solver
+(when configured and allowlisted) or short-circuits to
+`needs_user_action` — it never escalates to a fresh approval. The
+solver path produces its own `waz.captcha.solve` audit entries; the
+"no token / image / sitekey stored" invariant from ADR-0019 §"Audit
+schema" is non-negotiable and supersedes nothing.
 
 ### 5.4 Human-in-the-loop
 
@@ -221,6 +271,14 @@ This is the rule Claude breaks most often. Read it twice.
   authorize sending it. A task to "list jobs" does not authorize applying.
 - When something is unknown, write it down as an **open question** or an
   **ADR**, not as a guess.
+
+**Carve-out — `jobs.application.*`
+([ADR-0018](./docs/adr/0018-jobs-browser-apply.md)).** The apply flow
+MAY synthesize per-job board configuration (e.g., infer the
+Greenhouse / Lever / Ashby slug from the canonical job's URL)
+instead of requiring a global env var per board. This is the only
+place in the codebase that may do so; everywhere else, "Do not
+invent integrations / APIs / endpoints" stands unchanged.
 
 ---
 
@@ -331,13 +389,6 @@ referencing this section):
 - Deleting email, files, posts, comments, calendar events, or repository
   content.
 - Posting publicly or replying publicly on any platform.
-- **Real third-party `POST` against a job-board ATS.** The apply *flow*
-  itself is authorized by [ADR-0010](./docs/adr/0010-one-click-job-apply.md):
-  Waz may stage an application package, audit-log it, and transition the
-  durable record to `applied`. What stays blocked is the actual outbound
-  HTTP POST against a provider's submit endpoint — that requires a future
-  per-provider+account ADR (`ADR-0011+`) before any wire traffic leaves
-  the process.
 - Modifying calendar commitments.
 - Reading highly private data (health/biometric streams, location history,
   full inbox content).
@@ -349,6 +400,51 @@ referencing this section):
 
 A Claude session that finds itself about to do any of these without an
 explicit, current authorization must stop and ask.
+
+**Affirmative authorizations (lifted by named ADRs).** For clarity,
+these surfaces previously sat on the §12 block list and have been
+lifted by an accepted ADR — Claude must NOT treat them as forbidden:
+
+- **Real third-party `POST` against any supported job-board ATS
+  (Greenhouse, Lever, Ashby).** Authorized for every provider, not
+  per-provider, by [ADR-0017](./docs/adr/0017-jobs-real-provider-post.md).
+  The wire send is gated by `JOB_BOARDS_LIVE=true` and audited on
+  every attempt; `submitApplication` may transition the package to
+  `submitted` or `submission-failed` and the durable apply record
+  may reflect a real provider response. The §5.2 one-click apply
+  carve-out continues to apply — no fresh approval is required.
+
+- **Server-side browser automation (Puppeteer / Chromium) against
+  supported job-board postings.** Authorized by
+  [ADR-0018](./docs/adr/0018-jobs-browser-apply.md). The browser
+  driver runs only in response to an explicit apply click (never
+  scheduled), is gated by `JOB_BOARDS_LIVE=true`, refuses to
+  navigate to any host outside the per-provider allowlist,
+  pre-scans the DOM for CAPTCHA / login / MFA widgets and
+  (under ADR-0019 Band A) routes matched challenges through the
+  configured solver before short-circuiting to `needs_user_action`,
+  and never captures credentials from the page. Progress events are
+  persisted incrementally for the main-widget execution log;
+  the audit log never carries raw DOM or field values. Auto-
+  running background workers remain blocked everywhere else.
+
+- **Third-party CAPTCHA-solver invocation within
+  `jobs.application.*`.** Authorized by
+  [ADR-0019](./docs/adr/0019-automated-captcha-resolution.md)
+  **Band A** (Bands B and C remain unaccepted). The solver fires
+  only as a sub-step of an already-authorized apply attempt, only
+  when `CAPTCHA_SOLVER_LIVE=true`, only when the matched
+  `(parentActionClass, challengeType)` pair is in
+  `CAPTCHA_SOLVER_ALLOWLIST`, only via the configured third-party
+  provider (currently 2Captcha — in-house solving remains
+  forbidden), and only inside the local rate-limit floor (3 solves
+  per rolling 60 s, 50 per rolling 24 h). Every solve emits a
+  `waz.captcha.solve` audit entry; the challenge image / sitekey /
+  response token / observed credentials are never stored. Solver
+  unavailability falls back to the pre-ADR-0019 `needs_user_action`
+  short-circuit. Other high-risk surfaces (Gmail send, Calendar,
+  Drive mutation, banking) keep their existing CAPTCHA posture and
+  are not authorized to invoke the solver under Band A.
 
 ---
 

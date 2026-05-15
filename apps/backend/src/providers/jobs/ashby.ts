@@ -10,12 +10,22 @@ import {
   ASHBY_FIXTURE_DETAILS,
   ASHBY_FIXTURE_LISTINGS,
 } from "./fixtures/ashby.js";
+import { listAcrossBoards, parseStampedExternalId } from "./multi-board.js";
 import type {
   JobProvider,
   ProviderConfig,
   ProviderDetailResult,
   ProviderListResult,
+  ProviderSubmitInput,
+  ProviderSubmitOutcome,
 } from "./types.js";
+import {
+  normalizeContact,
+  packCustomAnswers,
+  postMultipart,
+  resumeAsBlob,
+  type MultipartField,
+} from "./wire-submit.js";
 
 /**
  * Ashby job-board provider.
@@ -60,43 +70,51 @@ export class AshbyProvider implements JobProvider {
     };
   }
 
+  private activeSlugs(): string[] {
+    if (this.cfg.liveBoardSlugs && this.cfg.liveBoardSlugs.length > 0) {
+      return this.cfg.liveBoardSlugs;
+    }
+    return this.cfg.liveBoardSlug ? [this.cfg.liveBoardSlug] : [];
+  }
+
   async listJobs(limit: number): Promise<ProviderListResult> {
-    if (this.cfg.mode === "fixture" || !this.cfg.liveBoardSlug) {
+    const slugs = this.activeSlugs();
+    if (this.cfg.mode === "fixture" || slugs.length === 0) {
       return fixtureList(limit, "Fixture mode (no upstream call).");
     }
-    const url =
-      `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(this.cfg.liveBoardSlug)}`;
-    try {
+    const outcome = await listAcrossBoards(slugs, limit, async (slug) => {
+      const url =
+        `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(slug)}`;
       const data = await fetchJson(url, this.cfg);
-      const listings = toListings(data, this.cfg.liveBoardSlug).slice(0, limit);
-      if (listings.length === 0) {
-        return fixtureList(limit, "Live response had no listings; using fixtures.");
-      }
-      return {
-        listings,
-        liveFetchUsed: true,
-        fetchNote: `Live Ashby org "${this.cfg.liveBoardSlug}", ${listings.length} listings.`,
-      };
-    } catch (err) {
-      return fixtureList(
-        limit,
-        `Live fetch failed (${summaryErr(err)}). Using fixtures.`,
-      );
+      return toListings(data, slug);
+    });
+    if (outcome.listings.length === 0) {
+      return fixtureList(limit, `No live listings (${outcome.note}); using fixtures.`);
     }
+    return {
+      listings: outcome.listings,
+      liveFetchUsed: outcome.anyLive,
+      fetchNote: `Live Ashby orgs [${outcome.note}], ${outcome.listings.length} listings.`,
+    };
   }
 
   async getJob(externalId: string): Promise<ProviderDetailResult | null> {
-    const fixture = ASHBY_FIXTURE_DETAILS[externalId];
-    if (this.cfg.mode === "fixture" || !this.cfg.liveBoardSlug) {
+    const { slug: stampedSlug, id } = parseStampedExternalId(externalId);
+    const slug = stampedSlug ?? this.cfg.liveBoardSlug;
+    const fixture =
+      ASHBY_FIXTURE_DETAILS[externalId] ??
+      ASHBY_FIXTURE_DETAILS[id] ??
+      null;
+    if (this.cfg.mode === "fixture" || !slug) {
       if (!fixture) return null;
       return { detail: fixture, liveFetchUsed: false, fetchNote: "Fixture detail." };
     }
     const url =
-      `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(this.cfg.liveBoardSlug)}` +
-      `/${encodeURIComponent(externalId)}`;
+      `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(slug)}` +
+      `/${encodeURIComponent(id)}`;
     try {
       const data = await fetchJson(url, this.cfg);
-      const detail = toDetail(data, this.cfg.liveBoardSlug);
+      const detail = toDetail(data, slug);
       if (!detail) {
         if (!fixture) return null;
         return {
@@ -114,6 +132,73 @@ export class AshbyProvider implements JobProvider {
         fetchNote: `Live detail fetch failed (${summaryErr(err)}). Using fixture.`,
       };
     }
+  }
+
+  /**
+   * Real provider POST (ADR-0017). Targets Ashby's public
+   * application submit endpoint:
+   *
+   *   POST https://api.ashbyhq.com/posting-api/job-board/{org}/application
+   *
+   * Ashby's posting API accepts multipart/form-data with `jobId`,
+   * applicant fields, and `resume` as a file. Custom answers are
+   * encoded as `fieldSubmissions[{question_id}]`. No authentication
+   * is sent.
+   */
+  async submitApplication(
+    input: ProviderSubmitInput,
+  ): Promise<ProviderSubmitOutcome> {
+    const { slug: stampedSlug, id } = parseStampedExternalId(input.externalId);
+    const slug = stampedSlug ?? this.cfg.liveBoardSlug;
+    if (!slug) {
+      return {
+        ok: false,
+        httpStatus: null,
+        endpointShape: "ashby:embedded-apply",
+        reason: "No Ashby org slug configured; cannot route POST.",
+      };
+    }
+    const c = normalizeContact(input.contact);
+    const fields: MultipartField[] = [
+      { name: "jobId", value: id },
+      { name: "name", value: c.fullName || `${c.firstName} ${c.lastName}`.trim() },
+      { name: "email", value: c.email },
+    ];
+    if (c.phone) fields.push({ name: "phone", value: c.phone });
+    if (c.location) fields.push({ name: "location", value: c.location });
+    if (c.linkedinUrl) fields.push({ name: "linkedin", value: c.linkedinUrl });
+    if (c.githubUrl) fields.push({ name: "github", value: c.githubUrl });
+    if (c.portfolioUrl) fields.push({ name: "website", value: c.portfolioUrl });
+    const resumeBlob = resumeAsBlob(input.resume.bytes, input.resume.ref);
+    if (resumeBlob) {
+      fields.push({
+        name: "resume",
+        value: resumeBlob.blob,
+        filename: resumeBlob.filename,
+      });
+    } else if (input.resume.ref?.webViewLink) {
+      fields.push({ name: "resumeUrl", value: input.resume.ref.webViewLink });
+    }
+    const coverBlob = resumeAsBlob(
+      input.coverLetter.bytes,
+      input.coverLetter.ref,
+    );
+    if (coverBlob) {
+      fields.push({
+        name: "coverLetter",
+        value: coverBlob.blob,
+        filename: coverBlob.filename,
+      });
+    }
+    fields.push(
+      ...packCustomAnswers(
+        input.customAnswers,
+        (questionId) => `fieldSubmissions[${questionId}]`,
+      ),
+    );
+    const url =
+      `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(slug)}/application`;
+    return postMultipart(url, fields, this.cfg, "ashby:embedded-apply");
   }
 }
 
@@ -231,8 +316,13 @@ function toDetail(data: unknown, company: string): JobDetail | null {
     ...listing,
     descriptionMarkdown:
       j.descriptionPlain ?? stripHtml(j.descriptionHtml ?? "") ?? "",
+    // Ashby serves real HTML in `descriptionHtml`. Pass through;
+    // the frontend sanitizer is the gate.
+    descriptionHtml: j.descriptionHtml ?? "",
     customQuestions: [],
     hasApplyUrl: Boolean(j.applyLink ?? j.jobUrl),
+    responsibilities: [],
+    requirements: [],
   };
 }
 

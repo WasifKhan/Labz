@@ -29,7 +29,20 @@ ENV NODE_ENV=production
 WORKDIR /app
 
 RUN addgroup -S waz && adduser -S waz -G waz \
- && apk add --no-cache wget
+ && apk add --no-cache wget \
+ # ADR-0018: Puppeteer drives a real Chromium for the apply flow.
+ # Use the system-installed Chromium (the npm dep skips download).
+ && apk add --no-cache \
+      chromium \
+      nss \
+      freetype \
+      harfbuzz \
+      ca-certificates \
+      ttf-freefont
+
+# Point Puppeteer at the system Chromium and skip its own download.
+ENV PUPPETEER_SKIP_DOWNLOAD=true \
+    PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
 
 COPY --from=builder /workspace/apps/backend/package.json /app/apps/backend/package.json
 COPY --from=builder /workspace/apps/backend/dist /app/apps/backend/dist

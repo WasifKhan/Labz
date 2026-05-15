@@ -137,8 +137,10 @@ const KNOWN_KINDS: ReadonlySet<FocusKind> = new Set<FocusKind>([
   "calendar-event",
   "drive-file",
   "job",
+  "jobs-history",
   "bank-account",
   "approval",
+  "profile",
 ]);
 
 /**

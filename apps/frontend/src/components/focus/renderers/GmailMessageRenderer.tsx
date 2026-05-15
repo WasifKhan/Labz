@@ -8,7 +8,8 @@ import type {
 
 import { api, errorMessage, type Loadable } from "../../../lib/api";
 import { speak } from "../../../lib/voice";
-import { useCommand } from "../../command/context";
+import { useCommand, type ActiveContextDescriptor } from "../../command/context";
+import { useInboxRefresh } from "../../GoogleWorkspace";
 
 /**
  * Focus renderer for a single Gmail message.
@@ -31,12 +32,33 @@ export function GmailMessageRenderer({ messageId }: { messageId: string }) {
     state: "loading",
   });
   const [replyState, setReplyState] = useState<ReplyState>({ kind: "hidden" });
-  const { registerHandlers } = useCommand();
+  // Mark-as-read affordance state. `pending` shows the in-flight chip
+  // on the header action; `done` flips the visual unread state in the
+  // detail view; `error` surfaces an inline failure message.
+  const [markState, setMarkState] = useState<{
+    pending: boolean;
+    done: boolean;
+    error: string | null;
+  }>({ pending: false, done: false, error: null });
+  const { registerHandlers, registerActiveContext } = useCommand();
+  const { requestRefresh } = useInboxRefresh();
+  // Refs let the active-context getter read CURRENT state without
+  // re-registering on every keystroke. The getter is called at
+  // command time, not at render time, so refs are exactly right.
+  const stateRef = useRef(state);
+  const replyStateRef = useRef(replyState);
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+  useEffect(() => {
+    replyStateRef.current = replyState;
+  }, [replyState]);
 
   useEffect(() => {
     let cancelled = false;
     setState({ state: "loading" });
     setReplyState({ kind: "hidden" });
+    setMarkState({ pending: false, done: false, error: null });
     void api.google
       .gmailMessage(messageId)
       .then((res) => {
@@ -56,6 +78,30 @@ export function GmailMessageRenderer({ messageId }: { messageId: string }) {
       cancelled = true;
     };
   }, [messageId]);
+
+  const onMarkRead = useCallback(async () => {
+    setMarkState({ pending: true, done: false, error: null });
+    try {
+      const res = await api.google.gmailMarkRead(messageId);
+      if (res.state !== "connected" || res.stillUnread) {
+        setMarkState({
+          pending: false,
+          done: false,
+          error: res.reason,
+        });
+        return;
+      }
+      setMarkState({ pending: false, done: true, error: null });
+      // Bump the shared inbox key so the rail Unread tab drops the row.
+      requestRefresh();
+    } catch (e) {
+      setMarkState({
+        pending: false,
+        done: false,
+        error: errorMessage(e).message,
+      });
+    }
+  }, [messageId, requestRefresh]);
 
   const message = state.state === "ok" ? state.value : null;
 
@@ -83,6 +129,82 @@ export function GmailMessageRenderer({ messageId }: { messageId: string }) {
   const onChangeBody = useCallback((body: string) => {
     setReplyState({ kind: "editing", body });
   }, []);
+
+  /**
+   * ADR-0015 active-widget modification.
+   *
+   * Drives the LLM-backed draft pipeline in modify-mode: ships the
+   * current draft body + user hint to `/api/google/gmail/draft-suggest`
+   * and replaces the visible draft body with the response. If no
+   * draft is open yet, kick the standard draft path with the user's
+   * text as the steering hint instead — the user said something
+   * draft-shaped to a message that doesn't have a draft, the right
+   * answer is to start one.
+   */
+  const onModifyDraft = useCallback(
+    async (hint: string) => {
+      const current = stateRef.current;
+      if (current.state !== "ok") return;
+      const message = current.value;
+      const reply = replyStateRef.current;
+
+      // No draft yet → produce one with this text as the steering hint.
+      if (reply.kind === "hidden") {
+        setReplyState({ kind: "drafting" });
+        try {
+          const res = await api.google.suggestDraft({
+            messageId: message.id,
+            userHint: hint,
+          });
+          const body =
+            res.body.trim().length > 0 ? res.body : buildReplyTemplate(message);
+          setReplyState({ kind: "editing", body });
+          speak("Draft created.");
+        } catch (e) {
+          setReplyState({
+            kind: "editing",
+            body: buildReplyTemplate(message),
+          });
+          // Surface the error briefly via the header reply line by
+          // re-throwing — WazHeader catches and renders it.
+          throw e;
+        }
+        return;
+      }
+
+      // Modify-mode requires an editable body. If the reply is in a
+      // transient send-state (preparing / approving / sending), tell
+      // the orchestrator we cannot revise mid-send.
+      if (reply.kind !== "editing") {
+        throw new Error(
+          reply.kind === "sent"
+            ? "This draft has already been sent."
+            : "Draft is in flight — wait for it to settle before revising.",
+        );
+      }
+      const previousBody = reply.body;
+      setReplyState({ kind: "drafting" });
+      try {
+        const res = await api.google.suggestDraft({
+          messageId: message.id,
+          userHint: hint,
+          currentDraft: previousBody,
+        });
+        const next = res.body.trim();
+        if (!next) {
+          // Empty response — keep the previous body, surface the error.
+          setReplyState({ kind: "editing", body: previousBody });
+          throw new Error("Waz couldn't produce a revised draft.");
+        }
+        setReplyState({ kind: "editing", body: next });
+        speak("Draft updated.");
+      } catch (e) {
+        setReplyState({ kind: "editing", body: previousBody });
+        throw e;
+      }
+    },
+    [],
+  );
 
   const onSend = useCallback(async () => {
     if (!message) return;
@@ -112,6 +234,11 @@ export function GmailMessageRenderer({ messageId }: { messageId: string }) {
               threadId: message.threadId,
               inReplyToMessageId: message.messageIdHeader,
               references: message.referencesHeader,
+              // Backend uses this to remove UNREAD from the original
+              // after a confirmed send. Best-effort: a failure here
+              // surfaces in the response `reason` but never reverses
+              // the send.
+              sourceMessageId: message.id,
             }
           : undefined,
       });
@@ -149,6 +276,9 @@ export function GmailMessageRenderer({ messageId }: { messageId: string }) {
           draft: sendResult.draft,
           reason: sendResult.reason,
         });
+        // Bump the shared inbox key so GoogleRails refetches and the
+        // original message — now read — drops out of the Unread tab.
+        requestRefresh();
         speak("Email sent.");
       } else {
         setReplyState({
@@ -162,7 +292,7 @@ export function GmailMessageRenderer({ messageId }: { messageId: string }) {
       setReplyState({ kind: "error", message: errorMessage(e).message });
       speak("That failed.");
     }
-  }, [message, replyState]);
+  }, [message, replyState, requestRefresh]);
 
   // Expose draft/send/cancel as commands while this renderer is mounted.
   // The Waz header routes natural-language commands to these handlers
@@ -178,7 +308,40 @@ export function GmailMessageRenderer({ messageId }: { messageId: string }) {
       cancel: () => onCancelReply(),
     });
     return unregister;
-  }, [registerHandlers, replyState.kind, onDraft, onSend, onCancelReply]);
+  }, [registerHandlers, replyState.kind, onDraft, onSend, onCancelReply, requestRefresh]);
+
+  // ADR-0015: publish a structured active-context descriptor so the
+  // Waz orchestrator can route natural-language commands here. The
+  // getter is called at command time and reads via refs so it always
+  // reflects the latest draft state.
+  useEffect(() => {
+    const unregister = registerActiveContext(() => {
+      const s = stateRef.current;
+      const r = replyStateRef.current;
+      if (s.state !== "ok") return null;
+      const m = s.value;
+      const draftBody =
+        r.kind === "editing"
+          ? r.body
+          : r.kind === "preparing"
+            ? r.body
+            : r.kind === "approving" || r.kind === "sending" || r.kind === "sent" || r.kind === "failed"
+              ? r.draft.body
+              : "";
+      const desc: ActiveContextDescriptor = {
+        kind: "gmail-message-draft",
+        messageId: m.id,
+        hasDraft: r.kind !== "hidden",
+        draftBody,
+        recipientAddress: m.from.address,
+        subject: ensureReplySubject(m.subject),
+        threadId: m.threadId ?? null,
+        onModify: onModifyDraft,
+      };
+      return desc;
+    });
+    return unregister;
+  }, [registerActiveContext, onModifyDraft]);
 
   if (state.state === "loading") {
     return <p className="muted body-msg">Loading message…</p>;
@@ -191,10 +354,16 @@ export function GmailMessageRenderer({ messageId }: { messageId: string }) {
     );
   }
   const m = state.value;
+  const effectiveUnread = m.unread && !markState.done;
   return (
     <article className="focus-gmail gw-mail">
       <header className="gw-mail-head">
         <h2 className="gw-mail-subject">{m.subject || "(no subject)"}</h2>
+        {markState.error ? (
+          <p className="gw-mail-meta err" role="alert">
+            {markState.error}
+          </p>
+        ) : null}
         <p className="gw-mail-meta">
           <strong>{m.from.name || m.from.address || "(unknown)"}</strong>
           {m.from.address ? ` <${m.from.address}>` : ""}
@@ -258,9 +427,22 @@ export function GmailMessageRenderer({ messageId }: { messageId: string }) {
 
       <footer className="gw-mail-foot">
         {replyState.kind === "hidden" ? (
-          <button type="button" className="gw-btn gw-btn-primary" onClick={onDraft}>
-            Draft response
-          </button>
+          <>
+            <button type="button" className="gw-btn gw-btn-primary" onClick={onDraft}>
+              Draft response
+            </button>
+            {effectiveUnread ? (
+              <button
+                type="button"
+                className="gw-btn gw-btn-ghost gw-mail-mark-read"
+                onClick={onMarkRead}
+                disabled={markState.pending}
+                aria-busy={markState.pending}
+              >
+                {markState.pending ? "Marking…" : "Mark as read"}
+              </button>
+            ) : null}
+          </>
         ) : null}
         {replyState.kind === "drafting" ? (
           <span className="muted gw-mail-status">Drafting reply…</span>

@@ -4,7 +4,9 @@ import type {
   ApplicationDocumentRef,
   ApplicationPackage,
   ApplicationPackageState,
+  ApplicationProgressStep,
   ApplicationRecord,
+  ApplicationValidationResult,
   CanonicalJob,
   JobApplicationStatus,
 } from "@waz/contracts";
@@ -54,6 +56,8 @@ interface AttemptRow {
   inputs_json: string;
   provider_preview_json: string;
   job_snapshot_json: string;
+  progress_steps_json: string | null;
+  validation_json: string | null;
   created_at: string;
   updated_at: string;
   completed_at: string | null;
@@ -67,6 +71,8 @@ export interface ClaimAttemptInput {
   package: ApplicationPackage;
   idempotencyKey: string;
   resumeRef: ApplicationDocumentRef | null;
+  /** Initial progress trail recorded at claim time. */
+  progressSteps?: ApplicationProgressStep[];
 }
 
 export interface ClaimResult {
@@ -103,6 +109,9 @@ export class ApplicationAttemptRepository {
       // 3. Insert. Failure to insert under UNIQUE → re-read winner.
       const now = new Date().toISOString();
       const id = `aa-${randomUUID()}`;
+      const progressJson = i.progressSteps
+        ? JSON.stringify(i.progressSteps)
+        : null;
       try {
         this.db
           .prepare<
@@ -122,6 +131,7 @@ export class ApplicationAttemptRepository {
               string,
               string,
               string,
+              string | null,
               string,
               string,
             ]
@@ -131,8 +141,8 @@ export class ApplicationAttemptRepository {
               source_job_id, state, package_state, approval_id,
               resume_ref_json, failure_reason, needs_user_review_reason,
               idempotency_key, inputs_json, provider_preview_json,
-              job_snapshot_json, created_at, updated_at
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+              job_snapshot_json, progress_steps_json, created_at, updated_at
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
           )
           .run(
             id,
@@ -150,6 +160,7 @@ export class ApplicationAttemptRepository {
             JSON.stringify(i.package.inputs),
             JSON.stringify(i.package.providerPreview),
             JSON.stringify(i.package.jobSnapshot),
+            progressJson,
             now,
             now,
           );
@@ -184,6 +195,8 @@ export class ApplicationAttemptRepository {
       needsUserReviewReason?: string | null;
       preparedAuditId?: string | null;
       lastTransitionAuditId?: string | null;
+      progressSteps?: ApplicationProgressStep[];
+      validation?: ApplicationValidationResult | null;
       completed?: boolean;
     },
   ): void {
@@ -218,6 +231,16 @@ export class ApplicationAttemptRepository {
     if (patch.lastTransitionAuditId !== undefined) {
       sets.push("last_transition_audit_id = ?");
       args.push(patch.lastTransitionAuditId);
+    }
+    if (patch.progressSteps !== undefined) {
+      sets.push("progress_steps_json = ?");
+      args.push(JSON.stringify(patch.progressSteps));
+    }
+    if (patch.validation !== undefined) {
+      sets.push("validation_json = ?");
+      args.push(
+        patch.validation === null ? null : JSON.stringify(patch.validation),
+      );
     }
     sets.push("updated_at = ?");
     args.push(now);
@@ -301,6 +324,8 @@ export class ApplicationAttemptRepository {
     if (!canonical) return null;
     const pkg: ApplicationPackage =
       seedPackage ?? this.reconstructPackage(row, canonical);
+    const progressSteps = parseProgressSteps(row.progress_steps_json);
+    const validation = parseValidation(row.validation_json);
     return {
       id: row.id,
       canonicalJobId: row.canonical_job_id,
@@ -311,6 +336,8 @@ export class ApplicationAttemptRepository {
       package: pkg,
       approvalId: row.approval_id,
       idempotencyKey: row.idempotency_key ?? row.id,
+      progressSteps,
+      validation,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       completedAt: row.completed_at,
@@ -347,5 +374,46 @@ export class ApplicationAttemptRepository {
       inputs,
       providerPreview,
     } satisfies ApplicationPackage & { jobSnapshot: typeof jobSnapshot };
+  }
+}
+
+function parseProgressSteps(raw: string | null): ApplicationProgressStep[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (s): s is ApplicationProgressStep =>
+        s !== null &&
+        typeof s === "object" &&
+        typeof (s as { stage?: unknown }).stage === "string" &&
+        typeof (s as { label?: unknown }).label === "string" &&
+        typeof (s as { status?: unknown }).status === "string" &&
+        typeof (s as { at?: unknown }).at === "string",
+    );
+  } catch {
+    return [];
+  }
+}
+
+function parseValidation(
+  raw: string | null,
+): ApplicationValidationResult | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (
+      parsed !== null &&
+      typeof parsed === "object" &&
+      typeof (parsed as { outcome?: unknown }).outcome === "string" &&
+      typeof (parsed as { reason?: unknown }).reason === "string" &&
+      typeof (parsed as { at?: unknown }).at === "string" &&
+      Array.isArray((parsed as { channelsChecked?: unknown }).channelsChecked)
+    ) {
+      return parsed as ApplicationValidationResult;
+    }
+    return null;
+  } catch {
+    return null;
   }
 }

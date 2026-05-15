@@ -103,6 +103,7 @@ classification that turns out to be wrong is a safety incident.
 | Reply publicly to a social media post                 | High     |
 | Apply to a job posting (one-click; ADR-0010 carve-out) | **Low**  |
 | Real third-party POST against an ATS submit endpoint  | Blocked  |
+| Auto-solve a CAPTCHA inside a jobs.application.apply (ADR-0019 Band A) | **Medium** (consent inherited from parent) |
 | Delete an email or thread                             | High     |
 | Reschedule a meeting that has external attendees      | High     |
 | Read full inbox content beyond what a workflow needs  | High     |
@@ -149,6 +150,56 @@ the Task Execution agent's authorized-classes list at
 | `google.contacts.contact.create`                      | Low      | Reversible                          | No             |
 | `google.contacts.contact.modify`                      | Medium   | Reversible                          | No             |
 | `google.contacts.contact.delete`                      | High     | Irreversible                        | **Yes**        |
+
+### CAPTCHA-solver action class (ADR-0019 Band A)
+
+Authorized by
+[`../adr/0019-automated-captcha-resolution.md`](../adr/0019-automated-captcha-resolution.md)
+under **Band A** (`jobs.application.*` only). Bands B and C remain
+unaccepted. The solver fires only as a sub-step of an already-
+authorized apply attempt; consent is inherited from the parent
+action and a fresh approval is **not** requested. The medium-risk
+classification reflects the third-party state change a solve
+produces (a token is issued against Wasif's solver account) plus
+the audit shape spelled out in
+[`../security/audit-logging.md`](../security/audit-logging.md).
+
+| Action class         | Class  | Reversibility | Fresh approval |
+|----------------------|--------|---------------|----------------|
+| `waz.captcha.solve`  | Medium | Irreversible  | No (inherited) |
+
+Guardrails encoded in code (`apps/backend/src/services/captcha/solver.ts`):
+
+- Refuses any `parentActionClass` outside `{"jobs.application.apply",
+  "jobs.application.submit"}`.
+- Refuses any `(parentActionClass, challengeType)` pair not in
+  `CAPTCHA_SOLVER_ALLOWLIST`.
+- Refuses when `CAPTCHA_SOLVER_LIVE=false`, the provider is
+  misconfigured, or the API key is blank.
+- Local rate-limit floor: 3 solves / rolling 60 s, 50 solves /
+  rolling 24 h. Refusals are themselves audit-logged with
+  `outcome: "denied"`.
+- One-solve-per-`(parentActionId, challengeInstanceId)` idempotency.
+- Auth-kind blockers (password / MFA / OTP) are explicitly not
+  solver-eligible.
+
+A solver failure on any path falls back to the existing
+`needs_user_action` short-circuit for the apply.
+
+### Preferences action classes (ADR-0015)
+
+Authorized by
+[`../adr/0015-active-widget-orchestration-and-preferences.md`](../adr/0015-active-widget-orchestration-and-preferences.md).
+The store is local-only SQLite; no external system is ever touched.
+The act of issuing the write *is* Wasif's authorisation; the audit
+log records each call (key, source, value-type metadata — never the
+value itself).
+
+| Action class           | Class | Reversibility | Fresh approval |
+|------------------------|-------|---------------|----------------|
+| `preferences.read`     | Low   | Reversible    | No             |
+| `preferences.write`    | Low   | Reversible    | No             |
+| `preferences.delete`   | Low   | Reversible    | No             |
 
 Two ADR-0009 specifics worth restating here:
 

@@ -119,6 +119,16 @@ place (struck through or moved to a "resolved" section).
   scope row, and resolves the bootstrap-token over-scoping finding
   (the existing `GOOGLE_REFRESH_TOKEN` is now within the authorized
   scope set).
+- **Automated CAPTCHA resolution (Band A — `jobs.application.*`
+  only).** [ADR-0019](../adr/0019-automated-captcha-resolution.md)
+  authorises a third-party CAPTCHA solver (2Captcha) for the
+  browser-driven apply flow. Off by default
+  (`CAPTCHA_SOLVER_LIVE=false`); when on, only the per-(action,
+  challenge) allowlist pairs may invoke the solver. Bands B (read-
+  only surfaces) and C (all high-risk surfaces) remain unaccepted —
+  widening to either requires a successor ADR. Gmail send,
+  Calendar / Drive mutations, and banking keep their pre-ADR-0019
+  CAPTCHA short-circuit posture.
 
 ## Implementation follow-ups
 

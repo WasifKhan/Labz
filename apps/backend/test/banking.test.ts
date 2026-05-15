@@ -54,6 +54,9 @@ function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       greenhouseBoard: null,
       leverCompany: null,
       ashbyOrg: null,
+      greenhouseBoards: [],
+      leverCompanies: [],
+      ashbyOrgs: [],
       timeoutMs: 1_000,
     },
     banking: {

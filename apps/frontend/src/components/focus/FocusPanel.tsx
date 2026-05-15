@@ -58,6 +58,8 @@ function describeKind(kind: string): string {
       return "Account";
     case "approval":
       return "Approval";
+    case "profile":
+      return "Profile";
     default:
       return kind;
   }

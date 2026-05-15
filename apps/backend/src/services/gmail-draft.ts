@@ -22,6 +22,7 @@ import type { AuditLog } from "./audit.js";
 import {
   buildDraftSystemPrompt,
   DRAFT_SUGGEST_SYSTEM_PROMPT_ID,
+  summarizePreferencesForPrompt,
 } from "./gmail-draft.system-prompt.js";
 import { authorize } from "./permissions.js";
 import type { PersonalContextService } from "./personal-context.js";
@@ -45,6 +46,7 @@ import type { PersonalContextService } from "./personal-context.js";
 
 const MAX_HINT_LENGTH = 1_000;
 const MAX_ORIGINAL_PROMPT_BODY_CHARS = 8_000;
+const MAX_CURRENT_DRAFT_CHARS = 8_000;
 const SUGGEST_RATE_WINDOW_MS = 60_000;
 const SUGGEST_RATE_MAX = 10;
 
@@ -80,6 +82,11 @@ export class GmailDraftSuggestService {
       typeof input.userHint === "string"
         ? input.userHint.slice(0, MAX_HINT_LENGTH)
         : "";
+    const currentDraft =
+      typeof input.currentDraft === "string"
+        ? input.currentDraft.slice(0, MAX_CURRENT_DRAFT_CHARS)
+        : "";
+    const isModify = currentDraft.trim().length > 0;
 
     if (!this.deps.oauth) {
       throw new ServiceUnavailableError(
@@ -132,6 +139,9 @@ export class GmailDraftSuggestService {
       );
 
     const personal = await this.deps.personalContext.describe();
+    const preferences = summarizePreferencesForPrompt(
+      this.deps.personalContext.listPreferences(),
+    );
     const systemPrompt = buildDraftSystemPrompt({
       displayName: personal.displayName,
       primaryEmail: personal.primaryEmail,
@@ -140,11 +150,17 @@ export class GmailDraftSuggestService {
       subject: original.subject,
       originalBody,
       userHint,
+      currentDraft,
+      preferences,
     });
 
-    const userPrompt = userHint.trim().length > 0
-      ? `Draft the reply. Steering hint: ${userHint.trim()}`
-      : "Draft the reply.";
+    const userPrompt = isModify
+      ? userHint.trim().length > 0
+        ? `Revise the existing draft. Steering hint: ${userHint.trim()}`
+        : "Revise the existing draft (apply Wasif's standing preferences)."
+      : userHint.trim().length > 0
+        ? `Draft the reply. Steering hint: ${userHint.trim()}`
+        : "Draft the reply.";
 
     const start = Date.now();
     try {
@@ -168,6 +184,7 @@ export class GmailDraftSuggestService {
         detail: {
           scope: GOOGLE_SCOPE_GMAIL_MODIFY,
           systemPromptId: DRAFT_SUGGEST_SYSTEM_PROMPT_ID,
+          mode: isModify ? "modify" : "draft",
           messageId,
           threadId: original.threadId,
           provider: this.deps.provider.id,
@@ -176,8 +193,10 @@ export class GmailDraftSuggestService {
           latencyMs,
           originalBodyLength: originalBody.length,
           draftBodyLength: cleaned.length,
+          currentDraftLength: currentDraft.length,
           userHintLength: userHint.length,
-          // Bodies (original + draft + hint) are NEVER stored here.
+          preferenceCount: preferences.length,
+          // Bodies (original + draft + hint + currentDraft) are NEVER stored here.
         },
       });
 
@@ -201,11 +220,13 @@ export class GmailDraftSuggestService {
         detail: {
           scope: GOOGLE_SCOPE_GMAIL_MODIFY,
           systemPromptId: DRAFT_SUGGEST_SYSTEM_PROMPT_ID,
+          mode: isModify ? "modify" : "draft",
           messageId,
           provider: this.deps.provider.id,
           model: this.deps.config.llm.openaiModel,
           latencyMs,
           originalBodyLength: originalBody.length,
+          currentDraftLength: currentDraft.length,
           userHintLength: userHint.length,
           errorName: err instanceof Error ? err.name : "unknown",
           errorMessage:

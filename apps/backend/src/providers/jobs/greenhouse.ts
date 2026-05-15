@@ -10,12 +10,22 @@ import {
   GREENHOUSE_FIXTURE_DETAILS,
   GREENHOUSE_FIXTURE_LISTINGS,
 } from "./fixtures/greenhouse.js";
+import { listAcrossBoards, parseStampedExternalId } from "./multi-board.js";
 import type {
   JobProvider,
   ProviderConfig,
   ProviderDetailResult,
   ProviderListResult,
+  ProviderSubmitInput,
+  ProviderSubmitOutcome,
 } from "./types.js";
+import {
+  normalizeContact,
+  packCustomAnswers,
+  postMultipart,
+  resumeAsBlob,
+  type MultipartField,
+} from "./wire-submit.js";
 
 /**
  * Greenhouse job-board provider.
@@ -63,43 +73,53 @@ export class GreenhouseProvider implements JobProvider {
     };
   }
 
+  private activeSlugs(): string[] {
+    if (this.cfg.liveBoardSlugs && this.cfg.liveBoardSlugs.length > 0) {
+      return this.cfg.liveBoardSlugs;
+    }
+    return this.cfg.liveBoardSlug ? [this.cfg.liveBoardSlug] : [];
+  }
+
   async listJobs(limit: number): Promise<ProviderListResult> {
-    if (this.cfg.mode === "fixture" || !this.cfg.liveBoardSlug) {
+    const slugs = this.activeSlugs();
+    if (this.cfg.mode === "fixture" || slugs.length === 0) {
       return fixtureList(limit, "Fixture mode (no upstream call).");
     }
-    const url =
-      `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(this.cfg.liveBoardSlug)}/jobs`;
-    try {
+    const outcome = await listAcrossBoards(slugs, limit, async (slug) => {
+      const url =
+        `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(slug)}/jobs`;
       const data = await fetchJson(url, this.cfg);
-      const listings = toListings(data, this.cfg.liveBoardSlug).slice(0, limit);
-      if (listings.length === 0) {
-        return fixtureList(limit, "Live response had no jobs; using fixtures.");
-      }
-      return {
-        listings,
-        liveFetchUsed: true,
-        fetchNote: `Live Greenhouse board "${this.cfg.liveBoardSlug}", ${listings.length} listings.`,
-      };
-    } catch (err) {
-      return fixtureList(
-        limit,
-        `Live fetch failed (${summary(err)}). Using fixtures.`,
-      );
+      return toListings(data, slug);
+    });
+    if (outcome.listings.length === 0) {
+      return fixtureList(limit, `No live listings (${outcome.note}); using fixtures.`);
     }
+    return {
+      listings: outcome.listings,
+      liveFetchUsed: outcome.anyLive,
+      fetchNote: `Live Greenhouse boards [${outcome.note}], ${outcome.listings.length} listings.`,
+    };
   }
 
   async getJob(externalId: string): Promise<ProviderDetailResult | null> {
-    const fixture = GREENHOUSE_FIXTURE_DETAILS[externalId];
-    if (this.cfg.mode === "fixture" || !this.cfg.liveBoardSlug) {
+    // Multi-board stamping: parse `<slug>::<id>` back into its parts.
+    // When no stamp is present, fall back to the primary slug.
+    const { slug: stampedSlug, id } = parseStampedExternalId(externalId);
+    const slug = stampedSlug ?? this.cfg.liveBoardSlug;
+    const fixture =
+      GREENHOUSE_FIXTURE_DETAILS[externalId] ??
+      GREENHOUSE_FIXTURE_DETAILS[id] ??
+      null;
+    if (this.cfg.mode === "fixture" || !slug) {
       if (!fixture) return null;
       return { detail: fixture, liveFetchUsed: false, fetchNote: "Fixture detail." };
     }
     const url =
-      `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(this.cfg.liveBoardSlug)}` +
-      `/jobs/${encodeURIComponent(externalId)}?questions=true`;
+      `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(slug)}` +
+      `/jobs/${encodeURIComponent(id)}?questions=true`;
     try {
       const data = await fetchJson(url, this.cfg);
-      const detail = toDetail(data, this.cfg.liveBoardSlug);
+      const detail = toDetail(data, slug);
       if (!detail) {
         if (!fixture) return null;
         return {
@@ -117,6 +137,74 @@ export class GreenhouseProvider implements JobProvider {
         fetchNote: `Live detail fetch failed (${summary(err)}). Using fixture.`,
       };
     }
+  }
+
+  /**
+   * Real provider POST (ADR-0017). Targets Greenhouse's
+   * embedding-intended application endpoint:
+   *
+   *   POST https://boards-api.greenhouse.io/v1/boards/{board}/jobs/{id}
+   *
+   * Greenhouse accepts multipart/form-data with the conventional
+   * `first_name`, `last_name`, `email`, `phone`, `resume`,
+   * `cover_letter`, plus `question_<id>` fields for the custom
+   * questions exposed on the board. No authentication is sent.
+   */
+  async submitApplication(
+    input: ProviderSubmitInput,
+  ): Promise<ProviderSubmitOutcome> {
+    const { slug: stampedSlug, id } = parseStampedExternalId(input.externalId);
+    const slug = stampedSlug ?? this.cfg.liveBoardSlug;
+    if (!slug) {
+      return {
+        ok: false,
+        httpStatus: null,
+        endpointShape: "greenhouse:embedded-apply",
+        reason: "No board slug configured; cannot route Greenhouse POST.",
+      };
+    }
+    const c = normalizeContact(input.contact);
+    const fields: MultipartField[] = [
+      { name: "first_name", value: c.firstName },
+      { name: "last_name", value: c.lastName },
+      { name: "email", value: c.email },
+    ];
+    if (c.phone) fields.push({ name: "phone", value: c.phone });
+    if (c.location) fields.push({ name: "location", value: c.location });
+    const resumeBlob = resumeAsBlob(input.resume.bytes, input.resume.ref);
+    if (resumeBlob) {
+      fields.push({
+        name: "resume",
+        value: resumeBlob.blob,
+        filename: resumeBlob.filename,
+      });
+    } else if (input.resume.ref?.webViewLink) {
+      // Greenhouse's embedded API does not accept a URL field for the
+      // resume; we forward the link as a free-text answer so the
+      // recruiter has something to follow.
+      fields.push({
+        name: "resume_url",
+        value: input.resume.ref.webViewLink,
+      });
+    }
+    const coverBlob = resumeAsBlob(
+      input.coverLetter.bytes,
+      input.coverLetter.ref,
+    );
+    if (coverBlob) {
+      fields.push({
+        name: "cover_letter",
+        value: coverBlob.blob,
+        filename: coverBlob.filename,
+      });
+    }
+    fields.push(
+      ...packCustomAnswers(input.customAnswers, (questionId) => `question_${questionId}`),
+    );
+    const url =
+      `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(slug)}` +
+      `/jobs/${encodeURIComponent(id)}`;
+    return postMultipart(url, fields, this.cfg, "greenhouse:embedded-apply");
   }
 }
 
@@ -235,11 +323,21 @@ function toDetail(data: unknown, boardSlug: string): JobDetail | null {
   const listing = toListing(data as GhJob, boardSlug);
   if (!listing) return null;
   const j = data as GhJob;
+  // Greenhouse's `content` field is double-encoded: `<p>` arrives as
+  // `&lt;p&gt;` so the public API is safe to embed in any environment.
+  // Decode it once at the boundary so downstream consumers see real
+  // HTML. `descriptionMarkdown` keeps a plain-text shape for audit
+  // and summary computation; `descriptionHtml` is the rich form the
+  // frontend renders through its allowlist sanitizer.
+  const decoded = decodeEntitiesOnce(j.content ?? "");
   return {
     ...listing,
-    descriptionMarkdown: htmlToMarkdownSafe(j.content ?? ""),
+    descriptionMarkdown: htmlToMarkdownSafe(decoded),
+    descriptionHtml: decoded,
     customQuestions: extractQuestions(j.questions ?? []),
     hasApplyUrl: Boolean(j.absolute_url),
+    responsibilities: [],
+    requirements: [],
   };
 }
 
@@ -281,17 +379,57 @@ function summariseHtml(html: string): string {
 }
 
 function htmlToMarkdownSafe(html: string): string {
-  // Conservative HTML → text. We do NOT execute or trust upstream
-  // markup; we only strip it to plain characters for safe rendering.
+  // Conservative HTML → text. The input has already been
+  // entity-decoded once by `decodeEntitiesOnce`, so real tags are
+  // real `<…>` patterns the regex can match.
   return html
     .replace(/<\s*br\s*\/?>/gi, "\n")
     .replace(/<\/p\s*>/gi, "\n\n")
+    .replace(/<\/li\s*>/gi, "\n")
+    .replace(/<\/h[1-6]\s*>/gi, "\n\n")
     .replace(/<[^>]+>/g, "")
     .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'");
+    .replace(/&#39;/g, "'")
+    .replace(/&nbsp;/g, " ")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/**
+ * Decode HTML entities a single time. Greenhouse double-encodes the
+ * `content` field (`<` → `&lt;`); a single pass turns that back into
+ * real HTML so downstream consumers (the plain-text summariser AND
+ * the frontend sanitizer) see the same shape.
+ *
+ * Conservative on purpose: covers the well-known named + numeric
+ * entities and stops there. Anything else is left intact so the
+ * sanitizer can still see it.
+ */
+function decodeEntitiesOnce(input: string): string {
+  if (!input) return "";
+  return input
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => safeCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => safeCodePoint(parseInt(dec, 10)))
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#39;/g, "'")
+    .replace(/&nbsp;/g, " ");
+}
+
+function safeCodePoint(cp: number): string {
+  if (!Number.isFinite(cp) || cp < 0 || cp > 0x10ffff) return "";
+  try {
+    return String.fromCodePoint(cp);
+  } catch {
+    return "";
+  }
 }
 
 function summary(err: unknown): string {

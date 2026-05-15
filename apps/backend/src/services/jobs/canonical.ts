@@ -10,6 +10,8 @@ import type {
 
 import type { DatabaseHandle } from "../../db/index.js";
 
+import type { JobUrlValidator } from "./url-validator.js";
+
 /**
  * Canonical job identity + repository.
  *
@@ -65,7 +67,7 @@ function normalizeText(input: string): string {
     .trim();
 }
 
-function normalizeCompany(company: string): string {
+export function normalizeCompany(company: string): string {
   // Strip common legal suffixes / generic "(fixture)" markers so the
   // same company on two boards collapses even when one site stores
   // "Foo, Inc." and the other stores "Foo Inc".
@@ -227,7 +229,18 @@ export interface UpsertResult {
  * issue raw SQL.
  */
 export class CanonicalJobRepository {
-  constructor(private readonly db: DatabaseHandle) {}
+  constructor(
+    private readonly db: DatabaseHandle,
+    /**
+     * Optional URL validator. When provided, `materialize` consults
+     * the validator's in-memory cache to set `JobSourceRef.urlValid`.
+     * The validator is never invoked synchronously on the read path —
+     * the discovery pipeline is the one priming it. When omitted (or
+     * when no verdict exists yet) `urlValid` is `null` and the
+     * frontend treats the URL optimistically.
+     */
+    private readonly urlValidator?: JobUrlValidator,
+  ) {}
 
   upsertFromListing(listing: JobListing): UpsertResult {
     const hash = deriveCanonicalHash(listing);
@@ -419,6 +432,11 @@ export class CanonicalJobRepository {
       applyUrl: s.apply_url,
       firstSeenAt: s.first_seen_at,
       lastSeenAt: s.last_seen_at,
+      urlValid: resolveUrlValid(
+        Boolean(s.fixture),
+        s.apply_url ?? s.url,
+        this.urlValidator,
+      ),
     }));
     const compensation = row.compensation
       ? (JSON.parse(row.compensation) as JobCompensation)
@@ -444,10 +462,29 @@ export class CanonicalJobRepository {
   }
 }
 
+function resolveUrlValid(
+  fixture: boolean,
+  url: string,
+  validator: JobUrlValidator | undefined,
+): boolean | null {
+  // Fixtures are knowably unreachable; surface them as "unchecked"
+  // rather than "broken" so the frontend's existing fixture-suppress
+  // path (not this one) drives the link-hiding decision. This keeps
+  // the two concerns separate: the validator decides reachability for
+  // live URLs only; `JobSourceRef.fixture` decides whether to render
+  // an external link at all.
+  if (fixture || !validator) return null;
+  const verdict = validator.peek(url);
+  if (verdict === "ok") return true;
+  if (verdict === "broken") return false;
+  return null;
+}
+
 export const TEST_ONLY = {
   normalizeCompany,
   normalizeTitle,
   bucketLocation,
   canonicalApplyUrl,
   compensationFromSummary,
+  resolveUrlValid,
 };

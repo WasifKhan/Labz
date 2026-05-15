@@ -47,6 +47,9 @@ function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       greenhouseBoard: null,
       leverCompany: null,
       ashbyOrg: null,
+      greenhouseBoards: [],
+      leverCompanies: [],
+      ashbyOrgs: [],
       timeoutMs: 5_000,
     },
     banking: {
@@ -192,7 +195,15 @@ describe("GET /api/integrations", () => {
     assert.equal(res.statusCode, 200);
     const body = res.json() as { integrations: Array<{ id: string; status: string }> };
     const ids = body.integrations.map((i) => i.id).sort();
-    assert.deepEqual(ids, ["banking", "google", "job-boards", "openai"]);
+    assert.deepEqual(ids, [
+      "banking",
+      "google",
+      "health",
+      "job-boards",
+      "openai",
+      "phone",
+      "social",
+    ]);
     const openai = body.integrations.find((i) => i.id === "openai");
     assert.equal(openai?.status, "not-configured", "OpenAI must read as not-configured without a key");
     const banking = body.integrations.find((i) => i.id === "banking");

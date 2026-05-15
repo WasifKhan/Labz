@@ -17,8 +17,10 @@ the runtime.
    ADR; route to `product-architect`.
 2. **LLM consumers are explicitly listed.** Currently authorised:
    - `/api/chat` (ADR-0003) — foundation-test chat.
-   - `/api/google/gmail/draft-suggest` (ADR-0011) — Gmail reply
-     draft generation via the `LlmProvider` interface.
+   - `/api/google/gmail/draft-suggest` (ADR-0011, **extended by
+     ADR-0015** with modify-mode + standing-preference injection;
+     no new consumer added) — Gmail reply draft generation via the
+     `LlmProvider` interface.
 
    No other code path may import the OpenAI SDK or instantiate
    `OpenAiProvider`; both authorised paths consume the

@@ -48,6 +48,9 @@ function baseConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       greenhouseBoard: null,
       leverCompany: null,
       ashbyOrg: null,
+      greenhouseBoards: [],
+      leverCompanies: [],
+      ashbyOrgs: [],
       timeoutMs: 5_000,
     },
     banking: {
@@ -358,5 +361,100 @@ describe("Action catalogue — new low-risk read entries", () => {
       assert.equal(a.riskClass, "low", `${id} should be low-risk`);
       assert.equal(a.requiresFreshApproval, false, `${id} must not require fresh approval`);
     }
+  });
+
+  it("describes google.gmail.message.mark-read as low / reversible / no approval", async () => {
+    const mod = await import("../src/services/permissions.js");
+    const a = mod.describeAction("google.gmail.message.mark-read");
+    assert.equal(a.riskClass, "low");
+    assert.equal(a.reversibility, "reversible");
+    assert.equal(a.requiresFreshApproval, false);
+  });
+});
+
+describe("GmailClient.listRecentInbox — unread filter", () => {
+  it("passes is:unread when unreadOnly=true", async () => {
+    let sawListUrl: string | null = null;
+    const f = fetchMatcher([
+      {
+        match: (s) => s.includes("/users/me/messages?"),
+        response: () =>
+          new Response(JSON.stringify({ messages: [] }), { status: 200 }),
+      },
+    ]);
+    const wrapped: typeof fetch = ((url: string | URL | Request, init?: RequestInit) => {
+      const s = String(url);
+      if (s.includes("/users/me/messages?")) sawListUrl = s;
+      return f(url, init);
+    }) as unknown as typeof fetch;
+    const client = new GmailClient({ fetchImpl: wrapped });
+    await client.listRecentInbox("at", 3, { unreadOnly: true });
+    assert.ok(sawListUrl, "expected list URL to be observed");
+    // The URL should encode `q=in:inbox is:unread` (URL-encoded).
+    assert.match(
+      String(sawListUrl),
+      /q=in%3Ainbox(?:\+|%20)is%3Aunread/,
+      `unread q operator missing from ${sawListUrl}`,
+    );
+  });
+
+  it("uses the plain in:inbox q when unreadOnly is omitted", async () => {
+    let sawListUrl: string | null = null;
+    const f = fetchMatcher([
+      {
+        match: (s) => s.includes("/users/me/messages?"),
+        response: () =>
+          new Response(JSON.stringify({ messages: [] }), { status: 200 }),
+      },
+    ]);
+    const wrapped: typeof fetch = ((url: string | URL | Request, init?: RequestInit) => {
+      const s = String(url);
+      if (s.includes("/users/me/messages?")) sawListUrl = s;
+      return f(url, init);
+    }) as unknown as typeof fetch;
+    const client = new GmailClient({ fetchImpl: wrapped });
+    await client.listRecentInbox("at", 3);
+    assert.ok(sawListUrl);
+    assert.match(String(sawListUrl), /q=in%3Ainbox(?:&|$)/);
+    assert.equal(/is%3Aunread/.test(String(sawListUrl)), false);
+  });
+});
+
+describe("Gmail recent — unread query forwards through the route", () => {
+  let app: FastifyInstance;
+  let dir: string;
+  before(async () => {
+    dir = mkdtempSync(join(tmpdir(), "waz-unread-route-"));
+    app = await buildServer({
+      config: baseConfig({
+        google: {
+          configured: true,
+          clientId: "cid.apps.googleusercontent.com",
+          clientSecret: "secret",
+          redirectUri: "http://localhost:4000/api/google/auth/callback",
+          bootstrapRefreshToken: null,
+          tokenPath: join(dir, "tokens.json"),
+          successRedirectUrl: "http://localhost:5173/?google=connected",
+          failureRedirectUrl: "http://localhost:5173/?google=error",
+        },
+      }),
+    });
+    await app.ready();
+  });
+  after(async () => {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("accepts ?unread=1 and returns disconnected without tokens (no upstream call)", async () => {
+    const res = await app.inject({
+      method: "GET",
+      url: "/api/google/gmail/recent?unread=1&limit=4",
+    });
+    assert.equal(res.statusCode, 200);
+    const body = res.json() as { state: string };
+    // Without stored tokens the route must still respond disconnected
+    // rather than 500 — proving the flag flows through the handler.
+    assert.equal(body.state, "disconnected");
   });
 });

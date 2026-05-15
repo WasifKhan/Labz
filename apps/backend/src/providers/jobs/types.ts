@@ -1,4 +1,7 @@
 import type {
+  ApplicantContact,
+  ApplicationDocumentRef,
+  CustomAnswer,
   JobDetail,
   JobListing,
   JobProviderId,
@@ -53,6 +56,56 @@ export interface JobProvider {
    * Falls back to the fixture's detail when live fetch fails.
    */
   getJob(externalId: string): Promise<ProviderDetailResult | null>;
+
+  /**
+   * Perform the real third-party POST against the provider's public
+   * embed-style submit endpoint (ADR-0017). Implementations:
+   *
+   *   - Build a multipart/form-data body from the supplied applicant
+   *     contact + resume blob (when present) + custom answers.
+   *   - Never send any stored API credential. The endpoints are the
+   *     embedding-intended public surface every provider exposes.
+   *   - Return a structured `ProviderSubmitOutcome` describing the
+   *     wire result; never throw on 4xx/5xx, never return the raw
+   *     provider response body.
+   *
+   * The service layer's `JobsService.submitApplication` is the only
+   * caller and gates the call behind `JOB_BOARDS_LIVE=true`. The
+   * provider can assume the caller has already authorized the wire.
+   */
+  submitApplication(input: ProviderSubmitInput): Promise<ProviderSubmitOutcome>;
+}
+
+export interface ProviderSubmitInput {
+  /** Provider's own identifier — `<slug>::<id>` stamping is supported. */
+  externalId: string;
+  contact: ApplicantContact;
+  /**
+   * Resume bytes if the caller could fetch them; otherwise a
+   * by-reference document. When `bytes` is null and `ref` has a
+   * `webViewLink`, the provider may forward the link as a URL field
+   * where its endpoint accepts one.
+   */
+  resume: {
+    bytes: Uint8Array | null;
+    ref: ApplicationDocumentRef | null;
+  };
+  /** Optional cover-letter blob. */
+  coverLetter: {
+    bytes: Uint8Array | null;
+    ref: ApplicationDocumentRef | null;
+  };
+  customAnswers: CustomAnswer[];
+}
+
+export interface ProviderSubmitOutcome {
+  /** True iff the HTTP response was 2xx. */
+  ok: boolean;
+  httpStatus: number | null;
+  /** Short opaque label like `"greenhouse:embedded-apply"`. */
+  endpointShape: string;
+  /** Short safe-for-display reason. */
+  reason: string;
 }
 
 export interface ProviderListResult {
@@ -71,8 +124,21 @@ export interface ProviderDetailResult {
 
 export interface ProviderConfig {
   mode: JobProviderMode;
-  /** Public board / company slug used when `mode === "live"`. */
+  /** Primary public board / company slug used when `mode === "live"`. */
   liveBoardSlug: string | null;
+  /**
+   * Optional additional public slugs to fan-out across in live mode.
+   * When supplied AND longer than 1, the provider lists across every
+   * slug and merges the results. The first slug is the "primary" used
+   * for backwards-compatible single-board behaviour (detail fetches
+   * without an embedded board prefix fall back to the primary).
+   *
+   * Listings produced from a non-primary board encode the board slug
+   * into the externalId as `<slug>::<id>` so the per-job detail fetch
+   * later knows which board to query. Fixtures keep their existing
+   * externalId shape.
+   */
+  liveBoardSlugs?: string[];
   /** Request timeout in ms. */
   timeoutMs: number;
   /** Optional override for the fetch implementation (used in tests). */

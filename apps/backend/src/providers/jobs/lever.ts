@@ -10,12 +10,22 @@ import {
   LEVER_FIXTURE_DETAILS,
   LEVER_FIXTURE_LISTINGS,
 } from "./fixtures/lever.js";
+import { listAcrossBoards, parseStampedExternalId } from "./multi-board.js";
 import type {
   JobProvider,
   ProviderConfig,
   ProviderDetailResult,
   ProviderListResult,
+  ProviderSubmitInput,
+  ProviderSubmitOutcome,
 } from "./types.js";
+import {
+  normalizeContact,
+  packCustomAnswers,
+  postMultipart,
+  resumeAsBlob,
+  type MultipartField,
+} from "./wire-submit.js";
 
 /**
  * Lever job-board provider.
@@ -60,45 +70,53 @@ export class LeverProvider implements JobProvider {
     };
   }
 
+  private activeSlugs(): string[] {
+    if (this.cfg.liveBoardSlugs && this.cfg.liveBoardSlugs.length > 0) {
+      return this.cfg.liveBoardSlugs;
+    }
+    return this.cfg.liveBoardSlug ? [this.cfg.liveBoardSlug] : [];
+  }
+
   async listJobs(limit: number): Promise<ProviderListResult> {
-    if (this.cfg.mode === "fixture" || !this.cfg.liveBoardSlug) {
+    const slugs = this.activeSlugs();
+    if (this.cfg.mode === "fixture" || slugs.length === 0) {
       return fixtureList(limit, "Fixture mode (no upstream call).");
     }
-    const url =
-      `https://api.lever.co/v0/postings/${encodeURIComponent(this.cfg.liveBoardSlug)}?mode=json`;
-    try {
+    const outcome = await listAcrossBoards(slugs, limit, async (slug) => {
+      const url =
+        `https://api.lever.co/v0/postings/${encodeURIComponent(slug)}?mode=json`;
       const data = await fetchJson(url, this.cfg);
-      const listings = toListings(data, this.cfg.liveBoardSlug).slice(0, limit);
-      if (listings.length === 0) {
-        return fixtureList(limit, "Live response had no postings; using fixtures.");
-      }
-      return {
-        listings,
-        liveFetchUsed: true,
-        fetchNote: `Live Lever company "${this.cfg.liveBoardSlug}", ${listings.length} postings.`,
-      };
-    } catch (err) {
-      return fixtureList(
-        limit,
-        `Live fetch failed (${summaryErr(err)}). Using fixtures.`,
-      );
+      return toListings(data, slug);
+    });
+    if (outcome.listings.length === 0) {
+      return fixtureList(limit, `No live listings (${outcome.note}); using fixtures.`);
     }
+    return {
+      listings: outcome.listings,
+      liveFetchUsed: outcome.anyLive,
+      fetchNote: `Live Lever companies [${outcome.note}], ${outcome.listings.length} postings.`,
+    };
   }
 
   async getJob(externalId: string): Promise<ProviderDetailResult | null> {
-    const fixture = LEVER_FIXTURE_DETAILS[externalId];
-    if (this.cfg.mode === "fixture" || !this.cfg.liveBoardSlug) {
+    const { slug: stampedSlug, id } = parseStampedExternalId(externalId);
+    const slug = stampedSlug ?? this.cfg.liveBoardSlug;
+    const fixture =
+      LEVER_FIXTURE_DETAILS[externalId] ??
+      LEVER_FIXTURE_DETAILS[id] ??
+      null;
+    if (this.cfg.mode === "fixture" || !slug) {
       if (!fixture) return null;
       return { detail: fixture, liveFetchUsed: false, fetchNote: "Fixture detail." };
     }
     // Lever's public detail endpoint is the same listing endpoint with
     // `?id=` filter (the API doesn't expose a per-posting detail GET).
     const url =
-      `https://api.lever.co/v0/postings/${encodeURIComponent(this.cfg.liveBoardSlug)}/` +
-      `${encodeURIComponent(externalId)}?mode=json`;
+      `https://api.lever.co/v0/postings/${encodeURIComponent(slug)}/` +
+      `${encodeURIComponent(id)}?mode=json`;
     try {
       const data = await fetchJson(url, this.cfg);
-      const detail = toDetail(data, this.cfg.liveBoardSlug);
+      const detail = toDetail(data, slug);
       if (!detail) {
         if (!fixture) return null;
         return {
@@ -116,6 +134,75 @@ export class LeverProvider implements JobProvider {
         fetchNote: `Live detail fetch failed (${summaryErr(err)}). Using fixture.`,
       };
     }
+  }
+
+  /**
+   * Real provider POST (ADR-0017). Targets Lever's
+   * embedding-intended apply endpoint:
+   *
+   *   POST https://jobs.lever.co/{company}/{posting_id}/apply
+   *
+   * Lever's public posting page form posts here with multipart
+   * fields `name`, `email`, `phone`, `org`, `urls[LinkedIn]`,
+   * `urls[Other]`, `resume`, `coverLetter`, plus
+   * `cards[<id>][field<n>]` for the posting's custom-question
+   * answers. We send the conservative shape; unrecognised fields
+   * are dropped server-side without rejecting the submission.
+   */
+  async submitApplication(
+    input: ProviderSubmitInput,
+  ): Promise<ProviderSubmitOutcome> {
+    const { slug: stampedSlug, id } = parseStampedExternalId(input.externalId);
+    const slug = stampedSlug ?? this.cfg.liveBoardSlug;
+    if (!slug) {
+      return {
+        ok: false,
+        httpStatus: null,
+        endpointShape: "lever:embedded-apply",
+        reason: "No Lever company slug configured; cannot route POST.",
+      };
+    }
+    const c = normalizeContact(input.contact);
+    const fields: MultipartField[] = [
+      { name: "name", value: c.fullName || `${c.firstName} ${c.lastName}`.trim() },
+      { name: "email", value: c.email },
+    ];
+    if (c.phone) fields.push({ name: "phone", value: c.phone });
+    if (c.location) fields.push({ name: "location", value: c.location });
+    if (c.linkedinUrl) fields.push({ name: "urls[LinkedIn]", value: c.linkedinUrl });
+    if (c.githubUrl) fields.push({ name: "urls[GitHub]", value: c.githubUrl });
+    if (c.portfolioUrl) fields.push({ name: "urls[Portfolio]", value: c.portfolioUrl });
+    const resumeBlob = resumeAsBlob(input.resume.bytes, input.resume.ref);
+    if (resumeBlob) {
+      fields.push({
+        name: "resume",
+        value: resumeBlob.blob,
+        filename: resumeBlob.filename,
+      });
+    } else if (input.resume.ref?.webViewLink) {
+      fields.push({ name: "urls[Resume]", value: input.resume.ref.webViewLink });
+    }
+    const coverBlob = resumeAsBlob(
+      input.coverLetter.bytes,
+      input.coverLetter.ref,
+    );
+    if (coverBlob) {
+      fields.push({
+        name: "coverLetter",
+        value: coverBlob.blob,
+        filename: coverBlob.filename,
+      });
+    }
+    fields.push(
+      ...packCustomAnswers(
+        input.customAnswers,
+        (questionId) => `additional[${questionId}]`,
+      ),
+    );
+    const url =
+      `https://jobs.lever.co/${encodeURIComponent(slug)}/` +
+      `${encodeURIComponent(id)}/apply`;
+    return postMultipart(url, fields, this.cfg, "lever:embedded-apply");
   }
 }
 
@@ -230,8 +317,13 @@ function toDetail(data: unknown, company: string): JobDetail | null {
   return {
     ...listing,
     descriptionMarkdown: body,
+    // Lever serves real HTML in `description` (single-encoded).
+    // Pass it through; the frontend sanitizer is the gate.
+    descriptionHtml: p.description ?? "",
     customQuestions: [],
     hasApplyUrl: Boolean(p.applyUrl ?? p.hostedUrl),
+    responsibilities: [],
+    requirements: [],
   };
 }
 

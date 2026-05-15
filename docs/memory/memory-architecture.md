@@ -96,6 +96,45 @@ Properties:
 6. **No layer is an unbounded dump.** Each has a stated retention
    posture and an enforced expiration / rollup path.
 
+## Durable-layer foundation storage (ADR-0015)
+
+The first persistent durable-layer store landed with
+[ADR-0015](../adr/0015-active-widget-orchestration-and-preferences.md):
+a flat key/JSON-value preference table in the backend SQLite,
+managed by `apps/backend/src/services/preferences.ts` and reached
+over `/api/preferences`.
+
+| Column      | Notes                                                                  |
+|-------------|------------------------------------------------------------------------|
+| `key`       | Stable, dotted ASCII path (e.g. `jobs.compensation.floor`).            |
+| `value_json`| JSON-encoded value. Shape is per-key convention, not schema-enforced.  |
+| `source`    | `user` \| `inferred` \| `system` — for the future inspection surface.  |
+| `note`      | Short human note; rendered into the inspection UI and into prompts.    |
+| `updated_at`| ISO timestamp; last write wins.                                        |
+
+Reserved keys (initial set; new keys do **not** require an ADR):
+
+| Key                          | Value shape                                              |
+|------------------------------|----------------------------------------------------------|
+| `jobs.compensation.floor`    | `{ amount, currency, basis: "annual" \| "hourly" }`      |
+| `jobs.locations.preferred`   | `string[]`                                                |
+| `email.tone.default`         | `"warm"` \| `"neutral"` \| `"crisp"`                       |
+| `email.signoff`              | `string`                                                  |
+
+`PersonalContextService.listPreferences()` reads the store at prompt-
+build time so chat (ADR-0003) and Gmail draft suggestions (ADR-0011)
+both pick the preferences up automatically — no separate LLM
+consumer was added.
+
+The foundation store deliberately does **not** implement (each gets
+its own ADR when wanted):
+
+- Multi-source attribution beyond the single `source` enum.
+- Retention policies / sensitive-layer isolation.
+- Per-key value-shape validation.
+- Embedding-based or semantic recall.
+- Cross-device sync.
+
 ## Anti-patterns (forbidden)
 
 - Treating Episodic memory as an "everything we saw, forever"

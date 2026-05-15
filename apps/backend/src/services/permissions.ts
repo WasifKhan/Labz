@@ -252,6 +252,22 @@ const CATALOG: Record<string, ActionDescriptor> = {
     description: "Add or remove labels on an existing message.",
     requiresFreshApproval: false,
   },
+  // Side effect of a successful, already-approved send: remove the
+  // UNREAD label from the message that was just replied to so the
+  // unread tab updates. Low-risk + reversible (Wasif can mark unread
+  // again from Gmail). Inherits the gmail.modify scope already granted
+  // for the send. Not a standalone surface — invoked only by
+  // GmailSendService.send after `users.messages.send` returns 200.
+  "google.gmail.message.mark-read": {
+    actionClass: "google.gmail.message.mark-read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Remove the UNREAD label from a Gmail message Wasif just replied to. " +
+      "Runs only after a successful send whose approval already covered the " +
+      "outbound action; no separate approval is required.",
+    requiresFreshApproval: false,
+  },
   "google.gmail.message.trash": {
     actionClass: "google.gmail.message.trash",
     riskClass: "medium",
@@ -487,6 +503,127 @@ const CATALOG: Record<string, ActionDescriptor> = {
     description: "Read durable application-attempt records.",
     requiresFreshApproval: false,
   },
+  // Dismissals (ADR-0013). Both low-risk: dismissal is a local
+  // "not interested" marker that never reaches a provider; restore is
+  // an in-process delete of that marker.
+  "jobs.application.dismiss": {
+    actionClass: "jobs.application.dismiss",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Mark a canonical job as 'not interested' and hide it from the " +
+      "active feed. Local-only marker; never touches a provider. " +
+      "Reversible via jobs.application.restore.",
+    requiresFreshApproval: false,
+  },
+  "jobs.application.restore": {
+    actionClass: "jobs.application.restore",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Remove a 'not interested' marker. The canonical job becomes " +
+      "eligible to reappear in the active feed when next discovered, " +
+      "unless an application record already excludes it.",
+    requiresFreshApproval: false,
+  },
+  "jobs.application.dismissed.read": {
+    actionClass: "jobs.application.dismissed.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description: "Read durable 'not interested' markers.",
+    requiresFreshApproval: false,
+  },
+  // waz.captcha.solve — ADR-0019 Band A.
+  //
+  // Sub-action invoked by the ADR-0018 browser-driver when a CAPTCHA
+  // is detected on the apply page AND CAPTCHA_SOLVER_LIVE=true AND
+  // the (parentActionClass, challengeType) pair is in
+  // CAPTCHA_SOLVER_ALLOWLIST. Consent is inherited from the parent
+  // jobs.application.apply attempt — no fresh approval is requested
+  // (same construction ADR-0018 uses for its other sub-steps). Per
+  // ADR-0019 the action is medium-risk: it produces a third-party
+  // state change (token issued against Wasif's solver account) but
+  // does not itself mutate the apply target; the apply submit that
+  // consumes the token is the high-impact event and remains under
+  // jobs.application.apply's own classification. Outside Band A
+  // (any parentActionClass other than jobs.application.apply or
+  // jobs.application.submit), the solver service rejects the call;
+  // this descriptor is not a back door to enable Band B / C.
+  "waz.captcha.solve": {
+    actionClass: "waz.captcha.solve",
+    riskClass: "medium",
+    reversibility: "irreversible",
+    description:
+      "Route a detected CAPTCHA challenge through the configured " +
+      "third-party solver (currently 2Captcha) and return a response " +
+      "token to the parent action. Authorized by ADR-0019 Band A — " +
+      "only the jobs.application.* parent classes may invoke. Gated " +
+      "by CAPTCHA_SOLVER_LIVE + per-(action, challenge) allowlist + " +
+      "local rate-limit floor. Consent inherited from parent action; " +
+      "no fresh approval.",
+    requiresFreshApproval: false,
+  },
+  // Standing dismiss rules (ADR-0014). All low-risk: a rule is a
+  // local read-time filter that never reaches a provider; the
+  // canonical store and provider listings remain unchanged.
+  "jobs.standing_rule.create": {
+    actionClass: "jobs.standing_rule.create",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Create a standing 'block all from <company>' rule so future " +
+      "matches never appear in the active feed. Read-time filter " +
+      "only; nothing reaches a provider. Reversible via " +
+      "jobs.standing_rule.delete.",
+    requiresFreshApproval: false,
+  },
+  "jobs.standing_rule.delete": {
+    actionClass: "jobs.standing_rule.delete",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Remove a standing dismiss rule. Matching canonical rows " +
+      "become eligible to reappear in the active feed on the next " +
+      "discovery pass.",
+    requiresFreshApproval: false,
+  },
+  "jobs.standing_rule.read": {
+    actionClass: "jobs.standing_rule.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description: "Read the current set of standing dismiss rules.",
+    requiresFreshApproval: false,
+  },
+  // Durable user-preferences store (ADR-0015). Single-user, local-only
+  // state that never reaches an external system. The act of issuing
+  // the write is Wasif's authorisation. Audit-logged on every call.
+  "preferences.read": {
+    actionClass: "preferences.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Read durable user preferences (display name, comp floor, signoff, …) " +
+      "from the local SQLite store.",
+    requiresFreshApproval: false,
+  },
+  "preferences.write": {
+    actionClass: "preferences.write",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Upsert a durable user-preference row. Last write wins. Audit-logged " +
+      "with key, source, and value-type metadata — never the value itself.",
+    requiresFreshApproval: false,
+  },
+  "preferences.delete": {
+    actionClass: "preferences.delete",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Delete a durable user-preference row. Idempotent; audit entry " +
+      "records whether a row was actually removed.",
+    requiresFreshApproval: false,
+  },
   // Banking read-only foundation surfaces (ADR-0008, CIBC via Plaid).
   // NOTE: No money-movement action classes are registered here.
   // Adding one is a §12 boundary crossing: a new ADR + approval-gated
@@ -534,6 +671,187 @@ const CATALOG: Record<string, ActionDescriptor> = {
     description:
       "Build a homepage banking summary (primary debit balance, primary " +
       "credit card debt + limit, recent-purchases total). Read-only.",
+    requiresFreshApproval: false,
+  },
+  // Phone surfaces (permissioned reads + outbound SMS).
+  "phone.status.read": {
+    actionClass: "phone.status.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description: "Read the configured phone provider's connection state.",
+    requiresFreshApproval: false,
+  },
+  "phone.summary.read": {
+    actionClass: "phone.summary.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Build a compact phone summary (unread count, last message preview, " +
+      "battery / DND, coarse location). Read-only.",
+    requiresFreshApproval: false,
+  },
+  "phone.messages.read": {
+    actionClass: "phone.messages.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "List recent SMS / MMS messages with body previews truncated to a " +
+      "fixed cap. Audit metadata records counts only, never message bodies.",
+    requiresFreshApproval: false,
+  },
+  "phone.location.read": {
+    actionClass: "phone.location.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Read a coarse location snapshot from the phone provider. Precise " +
+      "coordinates require an explicit user share — never inferred.",
+    requiresFreshApproval: false,
+  },
+  "phone.apps.read": {
+    actionClass: "phone.apps.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "List installed-app metadata where the platform exposes it. " +
+      "Read-only and minimised to id / name / category / last-opened.",
+    requiresFreshApproval: false,
+  },
+  "phone.device.read": {
+    actionClass: "phone.device.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Read device status metadata (model, OS, battery, connectivity, DND).",
+    requiresFreshApproval: false,
+  },
+  "phone.message.send": {
+    // Classified low-risk because the route handler treats Wasif's
+    // explicit UI click as the consent record (same rationale as the
+    // ADR-0010 / ADR-0017 jobs.application.* carve-out). Until live
+    // SMS is authorised, every send is also gated by the mock /
+    // twilio provider, which returns `state: "blocked"` for the
+    // unauthorised real-wire path. The audit entry records
+    // recipient (masked) + body length + outcome — never the body.
+    actionClass: "phone.message.send",
+    riskClass: "low",
+    reversibility: "irreversible",
+    description:
+      "Send an outbound SMS/MMS via the configured provider. Always tied " +
+      "to an explicit UI click; the audit entry records recipient (masked) " +
+      "and body length, never the body text.",
+    requiresFreshApproval: false,
+  },
+  // Health surfaces (sensitive, read-only).
+  "health.status.read": {
+    actionClass: "health.status.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description: "Read the configured health provider's connection state.",
+    requiresFreshApproval: false,
+  },
+  "health.summary.read": {
+    actionClass: "health.summary.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Build a compact health summary (latest HR, sleep, activity). " +
+      "Read-only; the response carries metric values without medical claims.",
+    requiresFreshApproval: false,
+  },
+  "health.sleep.read": {
+    actionClass: "health.sleep.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description: "Read recent sleep sessions and per-stage breakdown.",
+    requiresFreshApproval: false,
+  },
+  "health.heart-rate.read": {
+    actionClass: "health.heart-rate.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description: "Read recent heart-rate samples and resting / HRV metrics.",
+    requiresFreshApproval: false,
+  },
+  "health.activity.read": {
+    actionClass: "health.activity.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description: "Read step / distance / active-energy summaries.",
+    requiresFreshApproval: false,
+  },
+  "health.workouts.read": {
+    actionClass: "health.workouts.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description: "Read recent workout summaries.",
+    requiresFreshApproval: false,
+  },
+  // Social surfaces (read + draft + publish).
+  "social.status.read": {
+    actionClass: "social.status.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description: "Read per-platform connection state and capabilities.",
+    requiresFreshApproval: false,
+  },
+  "social.summary.read": {
+    actionClass: "social.summary.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description: "Build the multi-platform social summary for the home page.",
+    requiresFreshApproval: false,
+  },
+  "social.account.read": {
+    actionClass: "social.account.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description: "Read per-platform account profile info (handle, counts).",
+    requiresFreshApproval: false,
+  },
+  "social.feed.read": {
+    actionClass: "social.feed.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description: "List recent posts from connected social platforms.",
+    requiresFreshApproval: false,
+  },
+  "social.messages.read": {
+    actionClass: "social.messages.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description: "List recent DMs / mentions where official APIs allow.",
+    requiresFreshApproval: false,
+  },
+  "social.draft.create": {
+    actionClass: "social.draft.create",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Create a local social-media draft. No platform mutation — drafts " +
+      "are local until an explicit publish action runs.",
+    requiresFreshApproval: false,
+  },
+  "social.draft.read": {
+    actionClass: "social.draft.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description: "List local social-media drafts.",
+    requiresFreshApproval: false,
+  },
+  "social.publish": {
+    // Classified low-risk by the same UI-click-as-consent carve-out
+    // as `phone.message.send`. Real-platform publishing is also
+    // architecturally blocked by the platform-specific provider
+    // placeholders (every `publish()` returns `state: "blocked"`
+    // for unauthorised platforms) until a per-platform ADR lands.
+    actionClass: "social.publish",
+    riskClass: "low",
+    reversibility: "partially-reversible",
+    description:
+      "Publish a previously-saved draft to its platform. Always tied to an " +
+      "explicit UI publish click; the audit entry records draft id, " +
+      "platform, and outcome.",
     requiresFreshApproval: false,
   },
 };

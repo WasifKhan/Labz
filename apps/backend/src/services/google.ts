@@ -531,18 +531,26 @@ export class GoogleService {
 
   // ---- Snippets --------------------------------------------------------
 
-  async gmailRecent(limit?: number): Promise<GmailSnippetsResponse> {
+  async gmailRecent(
+    limit?: number,
+    opts: { unreadOnly?: boolean } = {},
+  ): Promise<GmailSnippetsResponse> {
+    const unreadOnly = Boolean(opts.unreadOnly);
     return this.runSnippet({
       actionClass: "google.gmail.snippet.read",
       // ADR-0009 §1: gmail.modify subsumes gmail.readonly.
       scope: GOOGLE_SCOPE_GMAIL_MODIFY,
       scopeCheck: hasGmailReadAccess,
       target: "google:gmail:primary",
-      queryShape: { q: "in:inbox", maxResults: limit ?? 5 },
+      queryShape: {
+        q: unreadOnly ? "in:inbox is:unread" : "in:inbox",
+        maxResults: limit ?? 5,
+      },
       fetch: async (accessToken) => {
         const { items, partialFailures } = await this.gmail.listRecentInbox(
           accessToken,
           limit,
+          { unreadOnly },
         );
         return { items, partialFailures };
       },
@@ -666,6 +674,158 @@ export class GoogleService {
       this.audit.append({
         actor: "backend.services.google.gmail",
         actionClass: "google.gmail.message.read",
+        riskClass: "low",
+        reversibility: "reversible",
+        target: `google:gmail:message:${safeId}`,
+        outcome: "failure",
+        detail: { scope: GOOGLE_SCOPE_GMAIL_MODIFY, error: errorSummary(err) },
+      });
+      if (err instanceof OAuthUpstreamError) {
+        throw new UpstreamError(`Google API error (${err.status}).`, {
+          provider: "google",
+          upstreamStatus: err.status,
+        });
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Remove the UNREAD label from a single message — the "mark as read"
+   * affordance wired to the inbox rail row + the message detail view.
+   * Low-risk + reversible per the action catalog
+   * (`google.gmail.message.mark-read`), so it bypasses the prepare /
+   * approval / execute mutation flow. Inherits the gmail.modify scope
+   * already granted for the inbox surface.
+   */
+  async markGmailMessageRead(messageId: string): Promise<import("@waz/contracts").GmailMarkReadResponse> {
+    this.allow("google.gmail.message.mark-read");
+    await this.ensureBootstrapped();
+    const timestamp = new Date().toISOString();
+    const safeId = messageId.trim();
+    if (!safeId) {
+      throw new ValidationError("messageId is required");
+    }
+    if (!this.oauth) {
+      return {
+        state: "disconnected",
+        messageId: safeId,
+        labelIds: [],
+        stillUnread: false,
+        auditId: "",
+        reason: "GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET not set.",
+        timestamp,
+      };
+    }
+    let tokens: StoredTokens | null;
+    try {
+      tokens = await this.oauth.getAccessToken();
+    } catch (err) {
+      const handled = await this.handleAuthFailure("google.gmail.message.mark-read", err);
+      if (handled.disconnected) {
+        return {
+          state: "disconnected",
+          messageId: safeId,
+          labelIds: [],
+          stillUnread: false,
+          auditId: "",
+          reason: handled.reason,
+          timestamp,
+        };
+      }
+      throw err;
+    }
+    if (!tokens) {
+      return {
+        state: "disconnected",
+        messageId: safeId,
+        labelIds: [],
+        stillUnread: false,
+        auditId: "",
+        reason: "Google is not connected.",
+        timestamp,
+      };
+    }
+    const scopes = tokens.scope.split(/\s+/).filter(Boolean);
+    if (!hasGmailWriteAccess(scopes)) {
+      return {
+        state: "disconnected",
+        messageId: safeId,
+        labelIds: [],
+        stillUnread: false,
+        auditId: "",
+        reason: "The stored token does not grant Gmail modify access. Re-run consent.",
+        timestamp,
+      };
+    }
+    try {
+      const result = await this.gmail.modifyMessageLabels(
+        tokens.accessToken,
+        safeId,
+        { removeLabelIds: ["UNREAD"] },
+      );
+      const stillUnread = result.labelIds.includes("UNREAD");
+      const entry = this.audit.append({
+        actor: "backend.services.google.gmail",
+        actionClass: "google.gmail.message.mark-read",
+        riskClass: "low",
+        reversibility: "reversible",
+        target: `google:gmail:message:${safeId}`,
+        outcome: stillUnread ? "partial" : "success",
+        detail: {
+          scope: GOOGLE_SCOPE_GMAIL_MODIFY,
+          messageId: safeId,
+          labelRemoved: "UNREAD",
+          stillUnread,
+        },
+      });
+      return {
+        state: "connected",
+        messageId: result.messageId,
+        labelIds: result.labelIds,
+        stillUnread,
+        auditId: entry.id,
+        reason: stillUnread
+          ? "Gmail accepted the modify but UNREAD persisted."
+          : "Marked as read.",
+        timestamp,
+      };
+    } catch (err) {
+      const handled = await this.handleAuthFailure("google.gmail.message.mark-read", err);
+      if (handled.disconnected) {
+        return {
+          state: "disconnected",
+          messageId: safeId,
+          labelIds: [],
+          stillUnread: false,
+          auditId: "",
+          reason: handled.reason,
+          timestamp,
+        };
+      }
+      if (err instanceof OAuthUpstreamError && err.status === 404) {
+        const entry = this.audit.append({
+          actor: "backend.services.google.gmail",
+          actionClass: "google.gmail.message.mark-read",
+          riskClass: "low",
+          reversibility: "reversible",
+          target: `google:gmail:message:${safeId}`,
+          outcome: "failure",
+          detail: { scope: GOOGLE_SCOPE_GMAIL_MODIFY, error: "not_found" },
+        });
+        return {
+          state: "not-found",
+          messageId: safeId,
+          labelIds: [],
+          stillUnread: false,
+          auditId: entry.id,
+          reason: `Gmail message "${safeId}" not found.`,
+          timestamp,
+        };
+      }
+      this.audit.append({
+        actor: "backend.services.google.gmail",
+        actionClass: "google.gmail.message.mark-read",
         riskClass: "low",
         reversibility: "reversible",
         target: `google:gmail:message:${safeId}`,

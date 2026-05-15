@@ -174,6 +174,7 @@ every entry per §2 above.
 | `google.contacts.contact.create`                      | Contact id, after-hash                                                                               | Names, phone numbers, postal addresses, notes, any other contact PII                                     |
 | `google.contacts.contact.modify`                      | Contact id, before-hash, after-hash, structural summary (`{fields_changed: [...]}` — field names only) | Field values before / after; contact PII                                                                 |
 | `google.contacts.contact.delete`                      | Contact id, final content hash                                                                       | Contact PII                                                                                              |
+| `waz.captcha.solve` *(ADR-0019 Band A)*               | `parentActionClass`, `parentActionId`, `provider`, `challengeType`, `surfaceHost`, `responseTokenLength` (integer), `latencyMs`, `outcome`, `errorClass` (on non-`solved` outcomes) | Response token, sitekey, page DOM, page URL parameters, challenge image / audio, observed cookies, observed form values, any credential seen on the page |
 
 Deletes are the only place the audit log preserves a "what existed
 before deletion" fingerprint — the final content hash — because

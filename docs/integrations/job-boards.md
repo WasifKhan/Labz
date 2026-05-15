@@ -1,8 +1,12 @@
 # Job Boards (Greenhouse, Lever, Ashby) — Integration Spec
 
 Implements the [integration template](./integration-template.md).
-Authorised by [`ADR-0005`](../adr/0005-job-boards-foundation.md) and
-amended by [`ADR-0010`](../adr/0010-one-click-job-apply.md).
+Authorised by [`ADR-0005`](../adr/0005-job-boards-foundation.md),
+amended by [`ADR-0010`](../adr/0010-one-click-job-apply.md),
+extended by [`ADR-0016`](../adr/0016-profile-aware-job-ranking.md)
+(profile-aware ranking + multi-board fan-out), and further
+extended by [`ADR-0017`](../adr/0017-jobs-real-provider-post.md)
+(real third-party POST authorized across all supported providers).
 
 ---
 
@@ -32,13 +36,21 @@ Consumers (current and planned):
 - Read-only consumption of public job-board APIs ([`ADR-0005`](../adr/0005-job-boards-foundation.md)).
 - Local-only application-package preparation ([`ADR-0005`](../adr/0005-job-boards-foundation.md)).
 - One-click apply UX with no fresh approval gate ([`ADR-0010`](../adr/0010-one-click-job-apply.md)).
+- **Real third-party POSTs against every supported provider's
+  public submit endpoint ([`ADR-0017`](../adr/0017-jobs-real-provider-post.md)).**
+  Gated globally by `JOB_BOARDS_LIVE=true`. Audited on every attempt.
+  Transitions the package to `submitted` or `submission-failed`
+  according to the wire result.
 
 **Still blocked at code level**:
 
-- Real third-party POSTs against any provider's submit endpoint.
-  Lifting this requires a per-provider+account ADR (`ADR-0011+`).
-  Until then the apply flow records a `submission-deferred` audit
-  entry and transitions the durable row to `applied`.
+- Authenticated provider APIs (Greenhouse Harvest, Lever `/v1/`,
+  Ashby admin GraphQL). These require stored credentials and a
+  secrets-backend ADR ([`ADR-0001`](../adr/0001-decisions-deferred.md) §6)
+  before any code may touch them.
+- Headless-browser form fills against postings that do not expose
+  an embedding-style POST endpoint. Out of scope for ADR-0017; a
+  follow-up ADR would be required.
 
 ## 3. Declared scopes
 
@@ -120,6 +132,69 @@ constraints guarantee "apply once" semantics:
 - `UNIQUE(idempotency_key)` — repeated calls with the same key
   return the same row, not a new one.
 
+### 4c. Profile-aware ranking layer (ADR-0016)
+
+Every canonical row surfaced through `/api/jobs/available` is run
+through a heuristic ranker before the response leaves the backend.
+The ranker reads a single source of truth:
+`apps/backend/src/services/jobs/profile.ts` — title bullseye /
+strong / acceptable / junior / non-target tables, agentic-AI /
+LLM-platform / RAG / ML-platform / leadership keyword tables,
+comp threshold (CAD 250K), GTA city set, North-America tokens,
+and a currency→CAD FX table.
+
+Three pure helpers compose the verdict:
+
+- `salary.ts` → `classifyCompensation(job)` →
+  `{ cadUpperPerYear, fit, reasoning, … }`. Buckets:
+  `confirmed_above_target | likely_above_target | unknown_salary |
+  unknown_salary_but_plausible | below_target | clearly_too_low`.
+- `location.ts` → `classifyLocation(job)` →
+  `{ fit, isRemote, inGta, reasoning }`. Buckets:
+  `remote_preferred | remote_acceptable | gta_hybrid_or_onsite |
+  location_unclear | non_gta_onsite_reject`.
+- `ranking.ts` → `scoreCanonicalJob(job)` → `JobMatchScore`
+  (`score`, `tier`, `summary`, `reasons`, `concerns`, `tags`,
+  plus the two verdicts above).
+
+Hard rejects are surfaced as `tier === "reject"` and dropped from
+the active feed; the count lands on
+`AvailableJobsResponse.rankRejectedCount` so the history view can
+show "N hidden — poor fit" honestly. Rejection conditions:
+
+- Junior / intern / co-op / new-grad title.
+- Hybrid or on-site outside the GTA.
+- `compensation.fit === "clearly_too_low"` (upper bound < 50% of
+  CAD 250K target).
+
+Title is a **signal**, not a hard filter. A bare "Engineering
+Manager" role with strong agentic-AI / leadership signals in the
+description ranks `good` or better. A "Senior AI" title with
+data-analyst responsibilities downranks.
+
+The contract counterpart is `ScoredCanonicalJob` in
+`packages/contracts/src/index.ts`. The frontend renders the tier
+chip + tags on the rail card and a `MatchAnalysis` panel on the
+focus view (`apps/frontend/src/components/focus/renderers/JobRenderer.tsx`).
+
+### 4d. Multi-board live-mode fan-out
+
+`ProviderConfig.liveBoardSlugs?: string[]` lets each provider
+fan-out across several public boards per pass. Config wires it
+through three optional env variables:
+
+- `JOB_BOARDS_GREENHOUSE_BOARDS=anthropic,cohere,databricks`
+- `JOB_BOARDS_LEVER_COMPANIES=mistral,perplexity,runway`
+- `JOB_BOARDS_ASHBY_ORGS=ramp,replicate,inflection`
+
+The existing `JOB_BOARDS_*_BOARD` / `_COMPANY` / `_ORG` keys still
+designate the primary slug (always first; preserved for
+backwards-compatible single-board behaviour). Each slug is
+fetched in parallel under the existing per-request timeout via
+`providers/jobs/multi-board.ts`. Listings from non-primary slugs
+encode the slug into the external id as `<slug>::<id>` so the
+per-job detail fetch can route to the right board.
+
 ## 5. Actions supported
 
 Read actions (all **low-risk**, **reversible**):
@@ -144,11 +219,16 @@ Apply-staging actions (**low-risk per [ADR-0010](../adr/0010-one-click-job-apply
   job. Atomically claims the durable row, prepares the package,
   stages the submission. No fresh approval required (ADR-0010
   carve-out from root `CLAUDE.md §5.2`).
-- `jobs.application.submit` — stage the prepared package. Records a
-  `submission-deferred` audit entry with `outcome: "partial"` and
-  `stage: "submission_deferred"`. Per root `CLAUDE.md §12` no real
-  third-party POST is issued. Lifting this floor requires a per-
-  provider+account ADR (`ADR-0011+`).
+- `jobs.application.submit` — stage the prepared package and, when
+  `JOB_BOARDS_LIVE=true`, perform the real provider POST
+  ([ADR-0017](../adr/0017-jobs-real-provider-post.md)). On a 2xx
+  response the package transitions to `submitted` and the audit
+  entry records `outcome: "success"` with the wire status. On a
+  non-2xx, network failure, or unparseable response the package
+  transitions to `submission-failed` and the audit entry records
+  `outcome: "failure"` with the reason. In fixture mode
+  (`JOB_BOARDS_LIVE=false`, the default) the wire is not touched and
+  the legacy `submission-deferred` state + audit shape are used.
 
 ## 6. Audit obligations
 
@@ -164,8 +244,13 @@ For every application transition the backend appends:
 
 - `jobs.application.prepare` — package id, dummy-mode flag, presence
   flags for resume / cover-letter, custom-answer count.
-- `jobs.application.submit` — `outcome: "partial"` with
-  `stage: "submission_deferred"` and the §12 reason. Always
+- `jobs.application.submit` — fixture mode records `outcome: "partial"`
+  with `stage: "submission_deferred"` and the legacy reason; live
+  mode records `outcome: "success"` (2xx) or `outcome: "failure"`
+  (non-2xx / network error / unparseable) with a `wire` block
+  carrying `provider`, `endpointShape`, `httpStatus`, and a short
+  reason. Raw provider response bodies are NEVER logged
+  ([ADR-0017](../adr/0017-jobs-real-provider-post.md)). Always
   `riskClass: "low"` per ADR-0010.
 - `jobs.discovery.refresh` — per-provider counts of fetched and
   newly-created canonical rows.

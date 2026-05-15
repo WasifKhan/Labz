@@ -58,6 +58,9 @@ function baseConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       greenhouseBoard: null,
       leverCompany: null,
       ashbyOrg: null,
+      greenhouseBoards: [],
+      leverCompanies: [],
+      ashbyOrgs: [],
       timeoutMs: 5_000,
     },
     banking: {

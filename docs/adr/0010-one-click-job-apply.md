@@ -80,6 +80,26 @@ The substantive risks that the approval gate exists to mitigate are
    No "Confirm" intermediate. No approval inbox card for the apply
    action class. The audit log carries the full record.
 
+   The `Applying…` transient is **not** a fake spinner: the backend
+   records a durable, ordered `progressSteps[]` list on the
+   `ApplicationRecord` (contract: `ApplicationProgressStep`). The
+   steps are:
+
+   ```
+   preparing → resolving_resume → packaging → submitting → submitted
+                                                          → failed       (terminal)
+                                                          → needs_review (terminal,
+                                                            replaces submitting
+                                                            when prereqs are missing)
+   ```
+
+   The UI consumes that array — rail rows show the active step as
+   compact inline copy, the Focus Panel job-detail view renders the
+   full vertical step indicator. Refresh during/after an apply
+   replays the trail from the persisted row, never an animation.
+   No step transitions to `done` unless the backend actually reached
+   it.
+
 5. **Lifting §12 (the real-POST block) remains a high-risk decision.**
    The action class that names the eventual real-POST surface
    (a per-provider class, e.g. `jobs.greenhouse.application.submit`)
@@ -113,6 +133,14 @@ The substantive risks that the approval gate exists to mitigate are
 - Reclassifying any other action class. The carve-out is named and
   scoped — `jobs.application.*`, nothing else.
 - Standing approvals as a general concept (`docs/context/open-questions.md`).
+
+## Related decisions
+
+- [ADR-0013](./0013-job-dismissal-and-history.md) extends the
+  `jobs.application.*` family with `dismiss` / `restore` (both low,
+  reversible, no approval) and moves the applied/dismissed history
+  surface out of the compact rail and into a Focus-Panel renderer.
+  ADR-0013 does not change anything ADR-0010 fixed about apply.
 
 ## Audit-log invariants preserved
 

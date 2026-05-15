@@ -98,6 +98,48 @@ export class IntegrationsRegistry {
               "Server-side only; the frontend never receives the key."
             : "OPENAI_API_KEY not set. /api/chat returns 503 until set.",
       },
+      {
+        id: "phone",
+        displayName: "Phone (read context + outbound SMS)",
+        status:
+          (this.config.phone?.provider ?? "none") === "none"
+            ? "not-configured"
+            : "configured-not-authorized",
+        authorizingAdr: null,
+        notes:
+          (this.config.phone?.provider ?? "none") === "none"
+            ? "Not configured. Set WAZ_SMS_PROVIDER (mock | twilio | mobile-bridge). " +
+              "See docs/integrations/phone.md."
+            : `Provider seam available (provider=${this.config.phone?.provider}). ` +
+              "Real wire send awaits its ADR; mock provider echoes locally only.",
+      },
+      {
+        id: "health",
+        displayName: "Health (smartwatch metrics, sensitive)",
+        status:
+          (this.config.health?.provider ?? "none") === "none"
+            ? "not-configured"
+            : "configured-not-authorized",
+        authorizingAdr: null,
+        notes:
+          (this.config.health?.provider ?? "none") === "none"
+            ? "Not configured. Set WAZ_HEALTH_PROVIDER " +
+              "(mock | apple-health | google-fit | fitbit | oura). " +
+              "See docs/integrations/health.md."
+            : `Provider seam available (provider=${this.config.health?.provider}). ` +
+              "Read-only; sensitive memory. No diagnoses or medical claims surfaced.",
+      },
+      {
+        id: "social",
+        displayName: "Social media (Instagram, X, YouTube)",
+        status: "configured-not-authorized",
+        authorizingAdr: null,
+        notes:
+          "Provider seam ready for all three platforms. Mock providers " +
+          `enabled for: ${
+            [...(this.config.social?.mockProviders ?? new Set())].join(", ") || "none"
+          }. Real publish awaits per-platform ADRs. See docs/integrations/social.md.`,
+      },
     ];
   }
 

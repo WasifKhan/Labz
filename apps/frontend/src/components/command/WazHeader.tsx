@@ -9,11 +9,23 @@ import {
 import type { ChatResponse } from "@waz/contracts";
 
 import { api, errorMessage } from "../../lib/api";
+import { type WakeupGreeting } from "../../lib/greeting";
 import { speak, voiceAvailable } from "../../lib/voice";
 import { WazPresence, type WazState } from "../WazPresence";
 import { useFocus } from "../focus/context";
 import { useCommand } from "./context";
 import { findEntry, makeSelection, parseCommand } from "./parser";
+
+// Module-level latch: a single browser session speaks the wakeup
+// greeting at most once. React StrictMode double-mounts in dev,
+// Vite hot-reloads remount, and the user may navigate back to the
+// home page — none of these should produce a fresh utterance.
+let wakeupSpoken = false;
+
+/** Test-only: reset the module latch between renders. */
+export function __resetWakeupForTests(): void {
+  wakeupSpoken = false;
+}
 
 /**
  * Persistent Waz command header.
@@ -34,26 +46,63 @@ export interface WazHeaderProps {
   onStateChange: (next: WazState) => void;
   /** Disable inputs (used when the backend is known-down). */
   disabled?: boolean;
+  /**
+   * Pre-computed wakeup greeting. Null while the parent is still
+   * collecting app-state data (and within its time cap). The header
+   * displays + speaks it exactly once when it first becomes non-null;
+   * subsequent changes are ignored — the greeting must not flicker
+   * as data streams in.
+   */
+  greeting?: WakeupGreeting | null;
 }
 
 type Reply =
   | { kind: "none" }
+  | { kind: "greeting"; text: string }
   | { kind: "ok"; text: string }
   | { kind: "error"; message: string };
 
-export function WazHeader({ state, onStateChange, disabled }: WazHeaderProps) {
+export function WazHeader({
+  state,
+  onStateChange,
+  disabled,
+  greeting,
+}: WazHeaderProps) {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState<Reply>({ kind: "none" });
   const [listening, setListening] = useState(false);
   const settleTimer = useRef<number | null>(null);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const greetingShownRef = useRef(false);
 
   const { focus, setFocus, clearFocus } = useFocus();
-  const { getHandlers, getEntries } = useCommand();
+  const { getHandlers, getEntries, getActiveContext } = useCommand();
 
   const sttSupported = useMemo(() => Boolean(getRecognitionCtor()), []);
   const ttsSupported = useMemo(() => voiceAvailable(), []);
+
+  // Display + speak the wakeup greeting exactly once when it first
+  // becomes non-null. The module-level `wakeupSpoken` latch survives
+  // StrictMode double-mount and hot reloads so voice never repeats.
+  // The component-level `greetingShownRef` guards against late
+  // changes to the prop (the parent may keep updating once data
+  // streams in; the wakeup line must stay stable).
+  useEffect(() => {
+    if (!greeting || greetingShownRef.current) return;
+    greetingShownRef.current = true;
+    setReply({ kind: "greeting", text: greeting.message });
+    if (
+      greeting.shouldSpeak &&
+      ttsSupported &&
+      !wakeupSpoken &&
+      typeof document !== "undefined" &&
+      document.visibilityState !== "hidden"
+    ) {
+      wakeupSpoken = true;
+      speak(greeting.message);
+    }
+  }, [greeting, ttsSupported]);
 
   useEffect(() => () => {
     if (settleTimer.current) window.clearTimeout(settleTimer.current);
@@ -71,10 +120,19 @@ export function WazHeader({ state, onStateChange, disabled }: WazHeaderProps) {
     }, ms);
   }
 
+  function onInputChange(value: string) {
+    setInput(value);
+    // First keystroke ends the wakeup greeting — it's served its
+    // purpose. We never auto-time it out; the user dismisses it by
+    // engaging with Waz.
+    setReply((prev) => (prev.kind === "greeting" ? { kind: "none" } : prev));
+  }
+
   async function dispatch(rawText: string) {
     const text = rawText.trim();
     if (!text || busy) return;
-    const intent = parseCommand(text, focus);
+    const active = getActiveContext();
+    const intent = parseCommand(text, focus, active);
 
     if (intent.kind === "noop") return;
 
@@ -116,6 +174,62 @@ export function WazHeader({ state, onStateChange, disabled }: WazHeaderProps) {
       // jobs loaded — try refreshing the rail").
     }
 
+    if (intent.kind === "save_preference") {
+      setBusy(true);
+      onStateChange("thinking");
+      try {
+        await api.preferences.set(intent.preference.key, {
+          value: intent.preference.value,
+          source: "user",
+          note: intent.preference.note,
+        });
+        // If the same utterance is a draft-modify too, chain it
+        // through onModify so the visible widget reflects the new
+        // preference immediately.
+        if (intent.alsoModifyActive && active && "onModify" in active && active.onModify) {
+          await active.onModify(intent.hint);
+        }
+        setReply({ kind: "ok", text: `Saved: ${intent.preference.note}` });
+        if (ttsSupported) speak("Saved.");
+        setInput("");
+        scheduleIdle();
+        clearReplyLater();
+      } catch (e) {
+        setReply({ kind: "error", message: errorMessage(e).message });
+        onStateChange("error");
+        scheduleIdle(6000);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
+    if (intent.kind === "modify_active") {
+      // The parser only returns this when the active context exposes
+      // onModify; the type guard here keeps TS happy.
+      if (active && "onModify" in active && active.onModify) {
+        setBusy(true);
+        onStateChange("thinking");
+        try {
+          await active.onModify(intent.hint);
+          // Renderer is responsible for the voice utterance and the
+          // visible state change. The header just clears the input.
+          setInput("");
+          setReply({ kind: "none" });
+          onStateChange("idle");
+        } catch (e) {
+          setReply({ kind: "error", message: errorMessage(e).message });
+          onStateChange("error");
+          scheduleIdle(6000);
+        } finally {
+          setBusy(false);
+        }
+        return;
+      }
+      // Fall through to chat if the descriptor was withdrawn between
+      // the parser read and dispatch.
+    }
+
     await sendChat(text);
   }
 
@@ -127,7 +241,10 @@ export function WazHeader({ state, onStateChange, disabled }: WazHeaderProps) {
       const value: ChatResponse = await api.chat({ prompt: text });
       onStateChange("speaking");
       setReply({ kind: "ok", text: value.content });
-      if (ttsSupported) speak(truncate(value.content, 240));
+      // The Voice Agent prepares the spoken form (strips markdown,
+      // truncates to the profile's max utterance length). The text
+      // shown on screen is the unmodified response.
+      if (ttsSupported) speak(value.content);
       setInput("");
       scheduleIdle();
       clearReplyLater();
@@ -203,7 +320,7 @@ export function WazHeader({ state, onStateChange, disabled }: WazHeaderProps) {
           <textarea
             className="waz-header-input"
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(e) => onInputChange(e.target.value)}
             onKeyDown={onKeyDown}
             rows={1}
             disabled={busy || disabled}
@@ -248,6 +365,21 @@ function WazHeaderReply({ reply, state }: { reply: Reply; state: WazState }) {
       </p>
     );
   }
+  if (reply.kind === "greeting") {
+    // Wakeup greeting. Same slot as a chat reply so it never adds a
+    // new vertical row (root CLAUDE.md §13). aria-live polite so a
+    // screen reader announces it without preempting other content.
+    return (
+      <p
+        className="waz-header-reply waz-header-reply-greeting"
+        role="status"
+        aria-live="polite"
+        data-testid="waz-wakeup-greeting"
+      >
+        {reply.text}
+      </p>
+    );
+  }
   if (reply.kind === "ok") {
     return (
       <p
@@ -269,11 +401,6 @@ function WazHeaderReply({ reply, state }: { reply: Reply; state: WazState }) {
     );
   }
   return null;
-}
-
-function truncate(s: string, n: number): string {
-  if (s.length <= n) return s;
-  return s.slice(0, n - 1).trimEnd() + "…";
 }
 
 // ---- Web Speech API typing (browser-only) -----------------------------

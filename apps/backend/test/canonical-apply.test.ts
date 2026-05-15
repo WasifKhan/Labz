@@ -9,9 +9,14 @@ import type {
   ApplicationRecord,
   ApplyCanonicalResponse,
   AvailableJobsResponse,
+  CreateStandingDismissRuleResponse,
+  DismissedJobsResponse,
   JobDetail,
+  JobDismissResponse,
   JobListing,
   JobProviderId,
+  JobRestoreResponse,
+  StandingDismissRulesResponse,
 } from "@waz/contracts";
 
 import { buildServer } from "../src/server.js";
@@ -70,6 +75,9 @@ function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       greenhouseBoard: null,
       leverCompany: null,
       ashbyOrg: null,
+      greenhouseBoards: [],
+      leverCompanies: [],
+      ashbyOrgs: [],
       timeoutMs: 1_000,
     },
     banking: {
@@ -294,6 +302,15 @@ function mkProvider(
         fetchNote: "test",
       };
     },
+    // Fixture-mode provider stub: never hits the wire. The real
+    // wire-submit path (ADR-0017) is exercised in apps/backend/test/
+    // job-wire-submit.test.ts with a mocked fetch.
+    submitApplication: async () => ({
+      ok: false,
+      httpStatus: null,
+      endpointShape: `${id}:test-stub`,
+      reason: "Fixture-mode provider stub; no wire call.",
+    }),
   };
 }
 
@@ -352,6 +369,46 @@ describe("POST /api/jobs/canonical/:id/apply — idempotency", () => {
       "ADR-0010: no approval is issued for the apply flow",
     );
     assert.match(body.reason, /§12|defer|staged/);
+
+    // Progress trail is durable and terminates with the explicit
+    // "submitted" step. The runner emits one row per provider field
+    // plus the validation row at the end, so the list is richer than
+    // the seeded five-step shape. The asserted invariants:
+    //   - non-empty
+    //   - opens with "preparing"
+    //   - contains at least one of each milestone stage
+    //   - the wire-level submit step is `skipped` (§12-deferred)
+    //   - terminates with the validation row (stage: "submitted")
+    const steps = body.record.progressSteps;
+    assert.ok(steps.length > 0, "progress trail must be persisted");
+    assert.equal(steps[0]!.stage, "preparing");
+    const stages = new Set(steps.map((s) => s.stage));
+    for (const required of [
+      "preparing",
+      "resolving_resume",
+      "packaging",
+      "submitting",
+      "submitted",
+    ] as const) {
+      assert.ok(stages.has(required), `expected stage "${required}" in trail`);
+    }
+    const submitStep = steps.find((s) => s.stage === "submitting");
+    assert.ok(submitStep);
+    assert.equal(
+      submitStep!.status,
+      "skipped",
+      "wire-level submit is §12-deferred and must be 'skipped'",
+    );
+    assert.equal(steps[steps.length - 1]!.stage, "submitted");
+    // Every other step should be in a terminal status (passed/skipped/
+    // requires_user_input/failed); no "pending"/"running" left dangling.
+    for (const s of steps) {
+      assert.notEqual(s.status, "pending", `step ${s.stage} still pending`);
+      assert.notEqual(s.status, "running", `step ${s.stage} still running`);
+      assert.notEqual(s.status, "active", `step ${s.stage} still active`);
+    }
+    // Validation result must be populated.
+    assert.ok(body.record.validation, "validation result must be set");
   });
 
   it("second click with the same key returns the same record without creating", async () => {
@@ -558,6 +615,383 @@ describe("POST /api/jobs/canonical/:id/apply — error paths", () => {
       payload: {},
     });
     assert.equal(res.statusCode, 404);
+  });
+});
+
+// ---- Dismissals (ADR-0013) ------------------------------------------
+
+describe("POST /api/jobs/canonical/:id/dismiss", () => {
+  let app: FastifyInstance;
+  before(async () => {
+    app = await freshServer();
+  });
+  after(async () => {
+    await app.close();
+  });
+
+  it("removes the canonical row from /available and surfaces it in /dismissed", async () => {
+    const before = await app.inject({ method: "GET", url: "/api/jobs/available" });
+    const beforeBody = before.json() as AvailableJobsResponse;
+    const target = beforeBody.jobs[0]!;
+    const dismissedBefore = beforeBody.dismissedCount;
+
+    const dismissRes = await app.inject({
+      method: "POST",
+      url: `/api/jobs/canonical/${target.id}/dismiss`,
+      payload: { reason: "Wrong stack." },
+    });
+    assert.equal(dismissRes.statusCode, 200);
+    const dismissBody = dismissRes.json() as JobDismissResponse;
+    assert.equal(dismissBody.dismissal.canonicalJobId, target.id);
+    assert.equal(dismissBody.dismissal.reason, "Wrong stack.");
+    assert.ok(dismissBody.auditId, "dismiss must emit an audit entry");
+
+    const afterAvail = await app.inject({
+      method: "GET",
+      url: "/api/jobs/available",
+    });
+    const afterAvailBody = afterAvail.json() as AvailableJobsResponse;
+    assert.ok(
+      !afterAvailBody.jobs.some((j) => j.id === target.id),
+      "dismissed job must not appear in /available",
+    );
+    assert.equal(afterAvailBody.dismissedCount, dismissedBefore + 1);
+
+    const dismissed = await app.inject({
+      method: "GET",
+      url: "/api/jobs/dismissed",
+    });
+    const dismissedBody = dismissed.json() as DismissedJobsResponse;
+    assert.ok(
+      dismissedBody.dismissals.some((d) => d.canonicalJobId === target.id),
+      "dismissed listing must include the just-dismissed job",
+    );
+  });
+
+  it("re-dismissing the same canonical job is idempotent", async () => {
+    const avail = await app.inject({ method: "GET", url: "/api/jobs/available" });
+    const target = (avail.json() as AvailableJobsResponse).jobs[0]!;
+
+    const first = await app.inject({
+      method: "POST",
+      url: `/api/jobs/canonical/${target.id}/dismiss`,
+      payload: {},
+    });
+    assert.equal(first.statusCode, 200);
+    const second = await app.inject({
+      method: "POST",
+      url: `/api/jobs/canonical/${target.id}/dismiss`,
+      payload: { reason: "Updated reason." },
+    });
+    assert.equal(second.statusCode, 200);
+
+    const listed = await app.inject({
+      method: "GET",
+      url: "/api/jobs/dismissed",
+    });
+    const matches = (listed.json() as DismissedJobsResponse).dismissals.filter(
+      (d) => d.canonicalJobId === target.id,
+    );
+    assert.equal(matches.length, 1, "must not duplicate the dismissal row");
+    assert.equal(
+      matches[0]!.reason,
+      "Updated reason.",
+      "re-dismiss must refresh the reason",
+    );
+  });
+
+  it("404s on an unknown canonical id", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/jobs/canonical/cj-nope/dismiss",
+      payload: {},
+    });
+    assert.equal(res.statusCode, 404);
+  });
+
+  it("refuses to dismiss an already-applied job", async () => {
+    const avail = await app.inject({ method: "GET", url: "/api/jobs/available" });
+    const target = (avail.json() as AvailableJobsResponse).jobs[0]!;
+    const apply = await app.inject({
+      method: "POST",
+      url: `/api/jobs/canonical/${target.id}/apply`,
+      payload: { idempotencyKey: "applied-then-dismiss", resume: STUB_RESUME },
+    });
+    assert.equal(apply.statusCode, 200);
+    assert.equal(
+      (apply.json() as ApplyCanonicalResponse).record.status,
+      "applied",
+    );
+
+    const dismiss = await app.inject({
+      method: "POST",
+      url: `/api/jobs/canonical/${target.id}/dismiss`,
+      payload: {},
+    });
+    assert.equal(dismiss.statusCode, 400);
+  });
+});
+
+describe("POST /api/jobs/canonical/:id/restore", () => {
+  let app: FastifyInstance;
+  before(async () => {
+    app = await freshServer();
+  });
+  after(async () => {
+    await app.close();
+  });
+
+  it("undoes a dismissal and lets the canonical row reappear in /available", async () => {
+    const before = await app.inject({ method: "GET", url: "/api/jobs/available" });
+    const target = (before.json() as AvailableJobsResponse).jobs[0]!;
+    await app.inject({
+      method: "POST",
+      url: `/api/jobs/canonical/${target.id}/dismiss`,
+      payload: {},
+    });
+
+    // Confirm it left the active list.
+    const hidden = await app.inject({ method: "GET", url: "/api/jobs/available" });
+    assert.ok(
+      !(hidden.json() as AvailableJobsResponse).jobs.some(
+        (j) => j.id === target.id,
+      ),
+    );
+
+    const restoreRes = await app.inject({
+      method: "POST",
+      url: `/api/jobs/canonical/${target.id}/restore`,
+    });
+    assert.equal(restoreRes.statusCode, 200);
+    const restoreBody = restoreRes.json() as JobRestoreResponse;
+    assert.equal(restoreBody.canonicalJobId, target.id);
+    assert.equal(
+      restoreBody.reappearsInFeed,
+      true,
+      "canonical row still present + no application record → restore must let it return",
+    );
+
+    const after = await app.inject({ method: "GET", url: "/api/jobs/available" });
+    assert.ok(
+      (after.json() as AvailableJobsResponse).jobs.some(
+        (j) => j.id === target.id,
+      ),
+      "restored job must reappear in /available",
+    );
+  });
+
+  it("404s on a canonical that is not currently dismissed", async () => {
+    const avail = await app.inject({ method: "GET", url: "/api/jobs/available" });
+    const target = (avail.json() as AvailableJobsResponse).jobs[0]!;
+    const res = await app.inject({
+      method: "POST",
+      url: `/api/jobs/canonical/${target.id}/restore`,
+    });
+    assert.equal(res.statusCode, 404);
+  });
+});
+
+describe("Dismissed-state durability across server restart", () => {
+  it("a fresh server reading the same SQLite file still excludes the dismissed job", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "waz-jobs-dismiss-test-"));
+    const dbPath = join(dir, "waz-dismiss.sqlite");
+    const cfg = testConfig({
+      database: { url: null, sqlitePath: dbPath },
+    });
+
+    let app = await freshServer(cfg);
+    const beforeAvail = await app.inject({
+      method: "GET",
+      url: "/api/jobs/available",
+    });
+    const target = (beforeAvail.json() as AvailableJobsResponse).jobs[0]!;
+    await app.inject({
+      method: "POST",
+      url: `/api/jobs/canonical/${target.id}/dismiss`,
+      payload: { reason: "across restart" },
+    });
+    await app.close();
+
+    // Restart against the same file.
+    app = await freshServer(cfg);
+    const afterAvail = await app.inject({
+      method: "GET",
+      url: "/api/jobs/available",
+    });
+    assert.ok(
+      !(afterAvail.json() as AvailableJobsResponse).jobs.some(
+        (j) => j.id === target.id,
+      ),
+      "dismissed job must remain hidden after restart",
+    );
+    const afterDismissed = await app.inject({
+      method: "GET",
+      url: "/api/jobs/dismissed",
+    });
+    const dismissals = (afterDismissed.json() as DismissedJobsResponse)
+      .dismissals;
+    const match = dismissals.find((d) => d.canonicalJobId === target.id);
+    assert.ok(match, "the durable dismissal must persist across restart");
+    assert.equal(match!.reason, "across restart");
+    await app.close();
+  });
+});
+
+// ---- Standing dismiss rules (ADR-0014) ------------------------------
+
+describe("POST /api/jobs/standing-rules (company)", () => {
+  let app: FastifyInstance;
+  let companyToBlock: string;
+
+  before(async () => {
+    app = await freshServer();
+    const avail = await app.inject({ method: "GET", url: "/api/jobs/available" });
+    companyToBlock = (avail.json() as AvailableJobsResponse).jobs[0]!.company;
+    assert.ok(companyToBlock.length > 0, "fixture company must be non-empty");
+  });
+  after(async () => {
+    await app.close();
+  });
+
+  it("creates a rule and hides every matching canonical row from /available", async () => {
+    const before = await app.inject({ method: "GET", url: "/api/jobs/available" });
+    const beforeJobs = (before.json() as AvailableJobsResponse).jobs;
+    const matchingCount = beforeJobs.filter(
+      (j) => j.company === companyToBlock,
+    ).length;
+    assert.ok(matchingCount >= 1);
+
+    const createRes = await app.inject({
+      method: "POST",
+      url: "/api/jobs/standing-rules",
+      payload: { kind: "company", value: companyToBlock, reason: "Bad fit." },
+    });
+    assert.equal(createRes.statusCode, 200);
+    const body = createRes.json() as CreateStandingDismissRuleResponse;
+    assert.equal(body.created, true);
+    assert.equal(body.rule.kind, "company");
+    assert.equal(body.rule.displayValue, companyToBlock);
+    assert.ok(body.matchedActiveJobs >= matchingCount);
+
+    const after = await app.inject({ method: "GET", url: "/api/jobs/available" });
+    const afterBody = after.json() as AvailableJobsResponse;
+    assert.ok(
+      !afterBody.jobs.some((j) => j.company === companyToBlock),
+      "no canonical row from a rule-blocked company may appear in /available",
+    );
+    assert.ok(afterBody.standingRuleSuppressedCount >= matchingCount);
+  });
+
+  it("re-creating an equivalent rule is idempotent (created=false)", async () => {
+    const lower = companyToBlock.toUpperCase(); // different casing → same normalized
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/jobs/standing-rules",
+      payload: { kind: "company", value: lower },
+    });
+    assert.equal(res.statusCode, 200);
+    const body = res.json() as CreateStandingDismissRuleResponse;
+    assert.equal(body.created, false, "casing variant must resolve to existing rule");
+
+    const list = await app.inject({ method: "GET", url: "/api/jobs/standing-rules" });
+    const rules = (list.json() as StandingDismissRulesResponse).rules.filter(
+      (r) => r.kind === "company" && r.displayValue === companyToBlock,
+    );
+    assert.equal(rules.length, 1, "must not duplicate the standing rule row");
+  });
+
+  it("rejects unsupported kinds and empty values", async () => {
+    const bad = await app.inject({
+      method: "POST",
+      url: "/api/jobs/standing-rules",
+      payload: { kind: "title_pattern", value: "anything" },
+    });
+    assert.equal(bad.statusCode, 400);
+    const empty = await app.inject({
+      method: "POST",
+      url: "/api/jobs/standing-rules",
+      payload: { kind: "company", value: "   " },
+    });
+    assert.equal(empty.statusCode, 400);
+  });
+
+  it("DELETE removes the rule and matching rows reappear", async () => {
+    const list = await app.inject({ method: "GET", url: "/api/jobs/standing-rules" });
+    const rule = (list.json() as StandingDismissRulesResponse).rules.find(
+      (r) => r.kind === "company" && r.displayValue === companyToBlock,
+    );
+    assert.ok(rule, "rule from earlier test must still be present");
+
+    const del = await app.inject({
+      method: "DELETE",
+      url: `/api/jobs/standing-rules/${rule!.id}`,
+    });
+    assert.equal(del.statusCode, 200);
+    const after = await app.inject({ method: "GET", url: "/api/jobs/available" });
+    const afterJobs = (after.json() as AvailableJobsResponse).jobs;
+    assert.ok(
+      afterJobs.some((j) => j.company === companyToBlock),
+      "removing the rule must let matching rows reappear",
+    );
+  });
+});
+
+describe("Standing-rule dismissals survive server restart", () => {
+  it("a fresh server reading the same SQLite file still hides matching rows", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "waz-jobs-rule-test-"));
+    const dbPath = join(dir, "waz-rule.sqlite");
+    const cfg = testConfig({
+      database: { url: null, sqlitePath: dbPath },
+    });
+
+    let app = await freshServer(cfg);
+    const before = await app.inject({ method: "GET", url: "/api/jobs/available" });
+    const company = (before.json() as AvailableJobsResponse).jobs[0]!.company;
+
+    await app.inject({
+      method: "POST",
+      url: "/api/jobs/standing-rules",
+      payload: { kind: "company", value: company },
+    });
+    await app.close();
+
+    app = await freshServer(cfg);
+    const after = await app.inject({ method: "GET", url: "/api/jobs/available" });
+    assert.ok(
+      !(after.json() as AvailableJobsResponse).jobs.some(
+        (j) => j.company === company,
+      ),
+      "standing rule must survive restart",
+    );
+    await app.close();
+  });
+});
+
+describe("Apply against a rule-blocked canonical emits a rule-override warning", () => {
+  let app: FastifyInstance;
+  before(async () => { app = await freshServer(); });
+  after(async () => { await app.close(); });
+
+  it("apply succeeds, warnings include the rule-override notice", async () => {
+    const avail = await app.inject({ method: "GET", url: "/api/jobs/available" });
+    const target = (avail.json() as AvailableJobsResponse).jobs[0]!;
+    await app.inject({
+      method: "POST",
+      url: "/api/jobs/standing-rules",
+      payload: { kind: "company", value: target.company },
+    });
+    const res = await app.inject({
+      method: "POST",
+      url: `/api/jobs/canonical/${target.id}/apply`,
+      payload: { idempotencyKey: "rule-override-1", resume: STUB_RESUME },
+    });
+    assert.equal(res.statusCode, 200);
+    const body = res.json() as ApplyCanonicalResponse;
+    assert.equal(body.record.status, "applied");
+    assert.ok(
+      body.warnings.some((w) => /standing rule/i.test(w)),
+      "rule-override warning must appear in the response warnings list",
+    );
   });
 });
 

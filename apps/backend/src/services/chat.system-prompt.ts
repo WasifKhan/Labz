@@ -1,4 +1,8 @@
-import type { PersonalContextSource, PersonalContextStatus } from "@waz/contracts";
+import type {
+  PersonalContextSource,
+  PersonalContextStatus,
+  UserPreference,
+} from "@waz/contracts";
 
 /**
  * System prompt for the foundation-test chat (ADR-0003) — now built
@@ -22,6 +26,13 @@ export interface ChatPromptContext {
   primaryEmail: string | null;
   /** Per-source readiness, used to tell the model what *is* reachable. */
   sources: PersonalContextSource[];
+  /**
+   * Durable user preferences (ADR-0015). The model is told these are
+   * Wasif's standing instructions; it applies them when answering
+   * personal questions and when shaping suggestions. Empty list is
+   * fine — the section is omitted.
+   */
+  preferences: ReadonlyArray<{ key: string; description: string }>;
 }
 
 /** Build the system prompt for a single chat request. */
@@ -82,6 +93,15 @@ export function buildChatSystemPrompt(ctx: ChatPromptContext): string {
   }
   lines.push("");
 
+  // --- Standing preferences (ADR-0015) --------------------------------
+  if (ctx.preferences.length > 0) {
+    lines.push(`${displayName}'s standing preferences (durable; honor them when answering):`);
+    for (const p of ctx.preferences) {
+      lines.push(`- ${p.key}: ${p.description}`);
+    }
+    lines.push("");
+  }
+
   // --- Behavioral rules ------------------------------------------------
   lines.push("Behavioral rules:");
   lines.push(
@@ -118,15 +138,31 @@ export function buildChatSystemPrompt(ctx: ChatPromptContext): string {
  * identifier embeds a content hash so audit entries can pin the exact
  * prompt variant served.
  */
-export const FOUNDATION_TEST_SYSTEM_PROMPT_ID = "foundation-test/v2";
+export const FOUNDATION_TEST_SYSTEM_PROMPT_ID = "foundation-test/v3";
 
 /** Convenience for tests / callers that only need a status-of-build view. */
 export function describeChatPromptContext(
   personal: PersonalContextStatus,
+  preferences: ReadonlyArray<UserPreference> = [],
 ): ChatPromptContext {
+  const promptPrefs = preferences.slice(0, 16).map((p) => {
+    let description = (p.note ?? "").trim();
+    if (!description) {
+      try {
+        description = JSON.stringify(p.value);
+      } catch {
+        description = "(unrenderable value)";
+      }
+    }
+    if (description.length > 240) {
+      description = description.slice(0, 240).trimEnd() + "…";
+    }
+    return { key: p.key, description };
+  });
   return {
     displayName: personal.displayName,
     primaryEmail: personal.primaryEmail,
     sources: personal.sources,
+    preferences: promptPrefs,
   };
 }

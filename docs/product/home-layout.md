@@ -73,6 +73,106 @@ The header does not carry helper microcopy ("Speak to Waz",
 personal software for Wasif — the interface assumes he knows what
 the inputs do.
 
+### Wakeup greeting
+
+On first load Waz greets Wasif with a short, warm, slightly
+spontaneous line ("Morning, Wasif. I've got the dashboard warmed
+up.") rendered in the reply slot — the same compact area chat
+responses use, so the greeting never adds a new vertical row to the
+home page (root [`CLAUDE.md`](../../CLAUDE.md) §13).
+
+Implementation lives in [`apps/frontend/src/lib/greeting.ts`](../../apps/frontend/src/lib/greeting.ts):
+
+```
+generateWakeupGreeting(context) → { message, category, shouldSpeak, debug }
+```
+
+The header generates one greeting per mount (a `useEffect` with no
+deps), stores it as a new `Reply` variant `{ kind: "greeting" }`,
+and clears it the moment the user types the first character. It
+does **not** auto-time out — the greeting is dismissed by
+engagement, not by a timer.
+
+`GreetingContext` is intentionally a loose bag the caller fills
+with whatever it has on hand. Today the caller is
+[`useWakeupGreeting`](../../apps/frontend/src/lib/useWakeupGreeting.ts)
+— a hook called once from `App.tsx` that races four lightweight
+fetches (Gmail unread count, next calendar event, available jobs,
+pending approvals) against an **800ms cap**:
+
+- whichever finishes first — all four resolving or the timeout
+  firing — triggers `generateWakeupGreeting()` with whatever data
+  arrived.
+- Fetch errors are deliberately swallowed; a failed approvals
+  call must not block or change the greeting.
+- The greeting is generated **exactly once per mount**.
+  Late-arriving data is discarded, and `WazHeader` ignores prop
+  changes after the first non-null greeting — the wakeup line
+  must not flicker as data streams in.
+- The hook accepts `skipFetches: true` (e.g., when the backend is
+  known-down) to commit synchronously from the base context.
+
+The 800ms cap is a deliberate trade between "feels alive" and
+"feels contextual". On a slow connection the greeting falls back
+to a time/date template; that's the desired degradation, not a
+bug.
+
+Categories the picker can choose from:
+
+| Category          | When it fires                                                            |
+|-------------------|--------------------------------------------------------------------------|
+| `welcome`         | always available                                                         |
+| `time-of-day`     | always available — morning / afternoon / evening / late-night templates  |
+| `day-of-week`     | always available — Friday / weekend / Monday flavors                     |
+| `date-fact`       | only on a hand-curated `MM-DD` (Pi Day, New Year's, …); never invented   |
+| `app-state`       | only when the caller supplied a non-zero hint                            |
+| `calm-state`      | only when the caller supplied hints and they were all zero               |
+| `current-context` | only when `context.currentContext` is supplied by a verified provider    |
+
+#### Safety rule — no fake news
+
+`generateWakeupGreeting` **must not** generate any claim about
+world events on its own. The only path to a "current context" line
+is via `context.currentContext` (a `{ text, fetchedAt }` payload),
+and there is **no provider supplying it today**. Adding one
+requires:
+
+1. A real upstream data source (news feed, calendar of
+   fact-checked summaries, etc.) — not the LLM.
+2. Freshness metadata on every record (`fetchedAt`).
+3. Conservative, factual framing — no sensational language.
+4. Graceful fallback to date/time/local-app-state when the provider
+   is unavailable.
+
+The unit test
+[`apps/frontend/src/lib/greeting.test.ts`](../../apps/frontend/src/lib/greeting.test.ts)
+asserts that under 200 random seeds the generator never produces a
+`current-context` line without a provider, and never mentions wars,
+elections, headlines, attacks, or markets.
+
+#### Voice
+
+If the platform exposes Web Speech TTS, the greeting is spoken **at
+most once per browser session**. A module-level latch in
+`WazHeader.tsx` (`wakeupSpoken`) survives React StrictMode double-
+mounts and Vite hot-reloads so dev iteration doesn't produce
+repeated utterances. Voice is gated on
+`document.visibilityState !== "hidden"` so a backgrounded tab on
+startup doesn't talk to an empty room. The voice abstraction itself
+is the Voice Agent in `lib/voice/` — same module every other short
+utterance goes through.
+
+#### Adding a new template or category
+
+1. Add the line(s) to the matching bank function in `greeting.ts`
+   (`welcomeLines`, `timeOfDayLines`, `dayOfWeekLines`, …) or push
+   a new `Candidate` in `generateWakeupGreeting` with a sensible
+   weight.
+2. If you add a `Candidate`, gate it on a `context` flag — never
+   let a new category fire when its precondition is missing.
+3. Add a test that proves the new category appears at least once
+   under N seeds, and that no other context produces it.
+
 ### Command-first interaction
 
 Three input modes share one dispatch path:
@@ -111,6 +211,42 @@ each action — the header never duplicates state. When no handler is
 registered for the intent, the input falls through to chat so Waz
 can explain ("there's no draft to send right now").
 
+### Active-context provider (ADR-0015)
+
+Renderers can additionally publish a structured snapshot of *what
+the user is looking at* via `useCommand().registerActiveContext(getter)`.
+The getter is called at command time and returns an
+`ActiveContextDescriptor`:
+
+```ts
+type ActiveContextDescriptor =
+  | { kind: "gmail-message-draft"; messageId; hasDraft; draftBody;
+      recipientAddress; subject; threadId; onModify(hint) }
+  | { kind: "gmail-message-view";  messageId; subject; onModify? }
+  | { kind: "job"; canonicalId; title; company; supports; onModify? }
+  | { kind: "generic"; label; onModify? };
+```
+
+The Waz parser uses this in two ways:
+
+- When an `onModify` is present, natural-language instructions that
+  aren't recognised verbs (`make it more concise`, `say I only want
+  roles above 250K CAD`) route to `onModify(hint)` instead of the
+  chat fallback. The renderer is responsible for translating the
+  hint into the right backend call and updating its own state.
+- When a `save_preference` phrase matches, the orchestrator persists
+  the preference via `/api/preferences` and, if `onModify` is
+  registered, also forwards the hint so the visible widget reflects
+  the new preference immediately.
+
+| Renderer                  | `draft` | `send` | `apply` | `cancel` | `onModify` |
+|---------------------------|---------|--------|---------|----------|------------|
+| `GmailMessageRenderer`    |   ✓     |   ✓    |         |   ✓      |     ✓      |
+| `JobRenderer`             |         |        |   ✓     |          |            |
+
+Adding a new modifiable surface is two lines: register a getter that
+returns the descriptor, and implement the `onModify(hint)` callback.
+
 ### Rail entry registry
 
 Rail modules register the items they currently display via
@@ -123,9 +259,26 @@ match.
 
 ### Voice responses
 
-`apps/frontend/src/lib/voice.ts` is a small abstraction over the
-browser's `SpeechSynthesis`. Renderers `speak()` short utterances
-after meaningful state changes — never narration:
+Voice is owned by the **Voice Agent** in
+`apps/frontend/src/lib/voice/`. It is the single source of truth for
+how Waz sounds — provider-agnostic profile + adapter pattern, with
+the browser's `SpeechSynthesis` as the only active adapter today and
+a placeholder for a future server-side neural TTS.
+
+The agent's responsibilities:
+
+- Hold the active `VoiceProfile` (the Waz vocal character — deep
+  masculine, calm-confident, subtle warmth, no theatrical energy,
+  no celebrity imitation — defined in `voice/profile.ts`).
+- Prepare text for speech without semantic change (`voice/prepare.ts`):
+  strip markdown, unwrap links, replace bare URLs, truncate within
+  the profile's max utterance length.
+- Route the prepared utterance to the active `VoiceAdapter`.
+- Fall back silently when no adapter is available — voice never
+  blocks the response pipeline.
+
+Renderers and the header `speak()` short utterances after meaningful
+state changes — never narration:
 
 | Event                                        | Utterance              |
 |----------------------------------------------|------------------------|
@@ -134,16 +287,20 @@ after meaningful state changes — never narration:
 | `GmailMessageRenderer` send failed           | "That failed."         |
 | `JobRenderer` apply succeeded                | "Application started." |
 | `JobRenderer` apply failed                   | "That failed."         |
-| `WazHeader` chat reply (when TTS supported)  | first ~240 chars       |
+| `WazHeader` chat reply (when TTS supported)  | the response, prepared |
 
-Voice selection prefers an English voice whose platform name maps to
-a deeper / masculine timbre (Daniel, Alex, Fred, Aaron, Bruce, Reed,
-Liam, Tom, Guy, …). Pitch is dropped slightly. The provider can be
-swapped later — the public API (`speak`, `voiceAvailable`,
-`cancelSpeech`) is intentionally narrow.
+The Web Speech adapter picks the deepest masculine voice it can
+find on the platform (`Daniel`, `Alex`, `Fred`, `Aaron`, `Bruce`,
+`Reed`, `Liam`, `Tom`, `Guy`, …); the profile's abstract delivery
+params (`pitch`, `rate`, `volume`) map to the Web Speech utterance.
+A future server-side adapter consumes the same profile via
+`VoiceAgent#styleDirection()`, which renders the character and
+delivery notes into a free-text style prompt.
 
-TTS is best-effort: every error is swallowed; missing support is a
-silent no-op. The UI never blocks on voice.
+The public API (`speak`, `voiceAvailable`, `cancelSpeech`,
+`getVoiceAgent`) is intentionally narrow — adapter swaps are
+internal. TTS is best-effort: every error is swallowed; missing
+support is a silent no-op. The UI never blocks on voice.
 
 ## 4. The Focus Panel
 
@@ -163,9 +320,18 @@ type FocusSelection =
   | { kind: "calendar-event"; id: string }
   | { kind: "drive-file";     id: string }
   | { kind: "job";            id: string; payload?: CanonicalJob }
+  | { kind: "jobs-history";   id: string }
   | { kind: "bank-account";   id: string; payload?: BankAccount }
-  | { kind: "approval";       id: string; payload?: ApprovalRequest };
+  | { kind: "approval";       id: string; payload?: ApprovalRequest }
+  | { kind: "profile";        id: string };
 ```
+
+The `profile` kind is the one well-known singleton — the id is fixed
+(`wasif`) and the renderer reads identity / linked accounts / source
+readiness from `/api/status` + `/api/google/status`. Sensitive
+attributes (age, gender, DOB, …) are intentionally **not** part of
+the local profile and are not displayed — root `CLAUDE.md` §6 forbids
+inventing them.
 
 `FocusState = FocusSelection | null`. `null` is the idle state and
 renders a calm, decorative WazPresence orb (no helper copy) inside
@@ -214,11 +380,114 @@ left or right rail. Today's modules:
 
 | Module     | File                                                          | Rail   | Click dispatches                |
 |------------|---------------------------------------------------------------|--------|---------------------------------|
-| Identity   | `components/App.tsx` (`IdentityStrip`)                       | Left   | (informational)                 |
+| Identity   | `components/App.tsx` (`IdentityEntry`)                        | Left   | `profile`                       |
 | Google     | `components/GoogleWorkspace.tsx` (`GoogleRails`)              | Left   | `gmail-message` / `calendar-event` / `drive-file` |
-| Jobs       | `components/modules/JobsModule.tsx`                          | Right  | `job`                           |
-| Finance    | `components/modules/FinanceModule.tsx`                       | Right  | `bank-account`                  |
-| Approvals  | `components/modules/ApprovalsModule.tsx`                     | Right  | `approval` *(via the inbox)*    |
+| Jobs       | `components/modules/JobsModule.tsx`                           | Right  | `job` (rail click opens detail; inline Apply button drives the one-click flow without leaving the rail) |
+| Finance    | `components/modules/FinanceModule.tsx`                        | Right  | `bank-account`                  |
+| Approvals  | `components/modules/ApprovalsModule.tsx`                      | Right  | `approval` *(via the inbox)*    |
+
+### Identity entry
+
+The left-rail identity surface is **not** a multi-row card. It is a
+single compact pill (`IdentityEntry`) showing Wasif's display name
+that opens the full profile in the Focus Panel via `kind: "profile"`.
+The earlier `IdentityStrip` (email + Google address as rail rows) was
+constitutional clutter — detail belongs in the Focus Panel.
+
+### Google rail sizing hierarchy
+
+The left rail's three Google panels are sized by relative `flex-grow`,
+not absolute heights, so the page never scrolls and the hierarchy
+holds at any viewport:
+
+| Panel    | `flex-grow` | min height | max height |
+|----------|-------------|------------|------------|
+| Inbox    | 5           | 260px      | (unbounded inside rail) |
+| Calendar | 3           | 200px      | 320px |
+| Drive    | 2           | 160px      | 280px |
+
+Drive is the smallest because its content is the least time-sensitive
+and its rows are deliberately compact: a 36-pixel thumbnail (for
+images) or a coloured type chip (PDF / DOC / XLS / …) + filename +
+relative date, all in a single row. Calendar shows event title + the
+"Event" / "All day" tag, then a single meta line (start time + range
++ optional location). Inbox keeps its three-line snippet layout
+because previewable subject lines are what triage relies on.
+
+The Inbox panel header carries an **All / Unread** tab control
+inline with the title. The active tab drives the `unread` query on
+`GET /api/google/gmail/recent` (`unread=1` swaps the upstream Gmail
+`q` from `in:inbox` to `in:inbox is:unread`) — never client-side
+filtering. Switching tabs refetches the rail but leaves the Focus
+Panel's selection untouched. When Waz successfully sends a reply,
+the backend strips the UNREAD label from the original message and
+the rail re-fetches via the shared `InboxRefreshProvider` so the
+just-replied-to message disappears from the Unread view without an
+app restart. The mark-as-read side effect is best-effort: a failure
+there is audited as `google.gmail.message.mark-read` outcome
+`failure` and surfaced in `GmailSendResponse.reason`, but it never
+reverses the send.
+
+The rail **defaults to the Unread tab** so Wasif lands on what
+actually needs attention. The first Unread fetch decides whether
+that default sticks: if it returns zero items we silently flip to
+All, exactly once per mount, so a quiet inbox never opens onto an
+empty pane. After that first decision the user's manual tab
+selection is sticky for the rest of the session.
+
+The **Unread tab carries a small numeric badge** populated by a
+separate count-only fetch (`?unread=1&limit=10`) that runs on every
+inbox refresh, so the count stays visible while the All tab is
+active. Counts saturate at the backend's per-call cap (10) render
+as `10+`; zero unread hides the badge entirely.
+
+The tab control implements the WAI-ARIA **roving-tabindex** pattern:
+only the active tab is in the tab order (`tabIndex=0`), the others
+are reachable with `ArrowLeft` / `ArrowRight` (wrap-around) and
+`Home` / `End`. Selection activates on the same key press —
+appropriate for two cheap inbox filters where a separate "activate"
+step would only add friction.
+
+### Jobs rail card
+
+Each Jobs rail card is a `div[role=button]` (not a `<button>`) so the
+inline Apply and Dismiss buttons can nest inside without violating
+HTML. The card click toggles the Focus Panel; the inline Apply button
+calls `event.stopPropagation()` and drives
+`POST /api/jobs/canonical/:id/apply`; the inline **×** button
+(`jobs-rail-dismiss`) stops propagation and opens an inline
+`DismissPopover` (ADR-0014). The popover collects an optional 280-char
+reason and an "Also future jobs from <Company>" checkbox; on confirm
+it drives `POST /api/jobs/canonical/:id/dismiss` and, if the checkbox
+is on, `POST /api/jobs/standing-rules` for that employer. Esc and
+click-outside cancel without dismissing. The card body shows title,
+company, location, and salary (when the provider supplied one).
+Persistent applied-job dedup is unchanged — the backend's
+`UNIQUE(canonical_job_id)` constraint is the source of truth, and the
+rail mirrors but never overrides it.
+
+The compact rail shows **only actionable new jobs**: applied,
+in-flight, failed, needs-review, and dismissed canonical rows never
+appear inline (ADR-0013). Each rail card carries Apply and × side by
+side, plus the title / company / location / salary block. Clicking the
+rail header (`rail-module-head-button`) opens the persistent Jobs
+history view in the Focus Panel via `setFocus({ kind: "jobs-history" })`
+— see [ADR-0013](../adr/0013-job-dismissal-and-history.md).
+
+### Jobs history (Focus Panel)
+
+`JobsHistoryRenderer` is the persistent state surface for the Jobs
+module. It groups records into six sections — Applied, In progress,
+Needs attention, Failed, Not interested, and **Standing rules**
+(ADR-0014). Each dismissed row offers **Undo** plus **Block all**
+(creates a standing rule for that employer; switches to "Blocked"
+once an active rule already covers it). The Standing rules section
+lists each active rule with a **Remove** button that deletes it via
+`DELETE /api/jobs/standing-rules/:id`. The server's
+`JobRestoreResponse.reappearsInFeed` flag is surfaced verbatim so the
+operator sees whether the restore will actually return the row to the
+active list. The compact rail never duplicates this content; the rail
+is for new actionable rows only.
 
 ### Contract a rail module follows
 

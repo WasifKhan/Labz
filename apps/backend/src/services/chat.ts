@@ -81,7 +81,10 @@ export class FoundationChatService implements ChatService {
     // identity + integration state (ADR-0007). The personal-context
     // resolver is the single source of truth for both.
     const personal = await this.personalContext.describe();
-    const systemPrompt = buildChatSystemPrompt(describeChatPromptContext(personal));
+    const preferences = this.personalContext.listPreferences();
+    const systemPrompt = buildChatSystemPrompt(
+      describeChatPromptContext(personal, preferences),
+    );
 
     try {
       const result = await this.provider.complete({

@@ -34,6 +34,11 @@ const DriveFileRenderer = lazy(() =>
 const JobRenderer = lazy(() =>
   import("./renderers/JobRenderer").then((m) => ({ default: m.JobRenderer })),
 );
+const JobsHistoryRenderer = lazy(() =>
+  import("./renderers/JobsHistoryRenderer").then((m) => ({
+    default: m.JobsHistoryRenderer,
+  })),
+);
 const BankAccountRenderer = lazy(() =>
   import("./renderers/BankAccountRenderer").then((m) => ({
     default: m.BankAccountRenderer,
@@ -42,6 +47,26 @@ const BankAccountRenderer = lazy(() =>
 const ApprovalRenderer = lazy(() =>
   import("./renderers/ApprovalRenderer").then((m) => ({
     default: m.ApprovalRenderer,
+  })),
+);
+const ProfileRenderer = lazy(() =>
+  import("./renderers/ProfileRenderer").then((m) => ({
+    default: m.ProfileRenderer,
+  })),
+);
+const PhoneRenderer = lazy(() =>
+  import("./renderers/PhoneRenderer").then((m) => ({
+    default: m.PhoneRenderer,
+  })),
+);
+const HealthRenderer = lazy(() =>
+  import("./renderers/HealthRenderer").then((m) => ({
+    default: m.HealthRenderer,
+  })),
+);
+const SocialRenderer = lazy(() =>
+  import("./renderers/SocialRenderer").then((m) => ({
+    default: m.SocialRenderer,
   })),
 );
 
@@ -63,10 +88,24 @@ function pickRenderer(selection: FocusSelection) {
       return <DriveFileRenderer fileId={selection.id} />;
     case "job":
       return <JobRenderer canonicalId={selection.id} job={selection.payload ?? null} />;
+    case "jobs-history":
+      return <JobsHistoryRenderer />;
     case "bank-account":
       return <BankAccountRenderer accountId={selection.id} account={selection.payload ?? null} />;
     case "approval":
       return <ApprovalRenderer approvalId={selection.id} approval={selection.payload ?? null} />;
+    case "profile":
+      return <ProfileRenderer />;
+    case "phone":
+      return <PhoneRenderer />;
+    case "health":
+      return <HealthRenderer />;
+    case "social":
+      return (
+        <SocialRenderer
+          platform={selection.payload?.platform ?? (selection.id as "instagram" | "x" | "youtube")}
+        />
+      );
   }
 }
 

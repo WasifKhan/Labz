@@ -2,6 +2,29 @@
 // Shapes come from @waz/contracts — never hand-rolled here.
 
 import type {
+  CreateSocialDraftRequest,
+  CreateSocialDraftResponse,
+  HealthActivityResponse,
+  HealthHeartRateResponse,
+  HealthProviderStatus,
+  HealthSleepResponse,
+  HealthSummaryResponse,
+  HealthWorkoutsResponse,
+  PhoneAppsResponse,
+  PhoneDeviceStatusResponse,
+  PhoneLocationResponse,
+  PhoneMessagesResponse,
+  PhoneProviderStatus,
+  PhoneSummaryResponse,
+  PublishResult,
+  SendMessageRequest,
+  SendMessageResult,
+  SocialAccountsResponse,
+  SocialDraftsResponse,
+  SocialFeedResponse,
+  SocialMessagesResponse,
+  SocialProviderStatusResponse,
+  SocialSummaryResponse,
   ApplicationPackageResponse,
   ApplicationPreparationRequest,
   ApplicationRecordsResponse,
@@ -22,12 +45,18 @@ import type {
   CandidatePackageResponse,
   ChatRequest,
   ChatResponse,
+  CreateStandingDismissRuleRequest,
+  CreateStandingDismissRuleResponse,
+  DeleteStandingDismissRuleResponse,
+  DeleteUserPreferenceResponse,
+  DismissedJobsResponse,
   DriveFileDetailResponse,
   DriveFilePreviewResponse,
   DriveSnippetsResponse,
   ErrorEnvelope,
   GmailDraftSuggestRequest,
   GmailDraftSuggestResponse,
+  GmailMarkReadResponse,
   GmailMessageDetailResponse,
   GmailPrepareSendRequest,
   GmailPrepareSendResponse,
@@ -41,9 +70,16 @@ import type {
   HealthResponse,
   IntegrationsResponse,
   JobDetailResponse,
+  JobDismissRequest,
+  JobDismissResponse,
   JobListingsResponse,
   JobProviderStatusResponse,
+  JobRestoreResponse,
+  SetUserPreferenceRequest,
+  SetUserPreferenceResponse,
+  StandingDismissRulesResponse,
   StatusResponse,
+  UserPreferencesResponse,
 } from "@waz/contracts";
 
 export type Loadable<T> =
@@ -100,10 +136,15 @@ export const api = {
     authUrl: () => request<GoogleAuthUrlResponse>("/api/google/auth/url"),
     disconnect: () =>
       request<GoogleDisconnectResponse>("/api/google/disconnect", { method: "POST" }),
-    gmail: (limit?: number) =>
-      request<GmailSnippetsResponse>(
-        `/api/google/gmail/recent${limit ? `?limit=${limit}` : ""}`,
-      ),
+    gmail: (limit?: number, opts: { unreadOnly?: boolean } = {}) => {
+      const params = new URLSearchParams();
+      if (limit) params.set("limit", String(limit));
+      if (opts.unreadOnly) params.set("unread", "1");
+      const qs = params.toString();
+      return request<GmailSnippetsResponse>(
+        `/api/google/gmail/recent${qs ? `?${qs}` : ""}`,
+      );
+    },
     calendar: (limit?: number) =>
       request<CalendarSnippetsResponse>(
         `/api/google/calendar/upcoming${limit ? `?limit=${limit}` : ""}`,
@@ -115,6 +156,11 @@ export const api = {
     gmailMessage: (id: string) =>
       request<GmailMessageDetailResponse>(
         `/api/google/gmail/message/${encodeURIComponent(id)}`,
+      ),
+    gmailMarkRead: (id: string) =>
+      request<GmailMarkReadResponse>(
+        `/api/google/gmail/message/${encodeURIComponent(id)}/mark-read`,
+        { method: "POST" },
       ),
     calendarEvent: (id: string) =>
       request<CalendarEventDetailResponse>(
@@ -197,6 +243,98 @@ export const api = {
       ),
     applicationRecords: () =>
       request<ApplicationRecordsResponse>("/api/jobs/application-records"),
+    dismiss: (canonicalId: string, body: JobDismissRequest = {}) =>
+      request<JobDismissResponse>(
+        `/api/jobs/canonical/${encodeURIComponent(canonicalId)}/dismiss`,
+        { method: "POST", body: JSON.stringify(body) },
+      ),
+    restore: (canonicalId: string) =>
+      request<JobRestoreResponse>(
+        `/api/jobs/canonical/${encodeURIComponent(canonicalId)}/restore`,
+        { method: "POST", body: JSON.stringify({}) },
+      ),
+    dismissed: () => request<DismissedJobsResponse>("/api/jobs/dismissed"),
+    standingRules: () =>
+      request<StandingDismissRulesResponse>("/api/jobs/standing-rules"),
+    createStandingRule: (body: CreateStandingDismissRuleRequest) =>
+      request<CreateStandingDismissRuleResponse>("/api/jobs/standing-rules", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    deleteStandingRule: (ruleId: string) =>
+      request<DeleteStandingDismissRuleResponse>(
+        `/api/jobs/standing-rules/${encodeURIComponent(ruleId)}`,
+        { method: "DELETE" },
+      ),
+  },
+  preferences: {
+    list: () => request<UserPreferencesResponse>("/api/preferences"),
+    set: (key: string, body: SetUserPreferenceRequest) =>
+      request<SetUserPreferenceResponse>(
+        `/api/preferences/${encodeURIComponent(key)}`,
+        { method: "PUT", body: JSON.stringify(body) },
+      ),
+    delete: (key: string) =>
+      request<DeleteUserPreferenceResponse>(
+        `/api/preferences/${encodeURIComponent(key)}`,
+        { method: "DELETE" },
+      ),
+  },
+  phone: {
+    summary: () => request<PhoneSummaryResponse>("/api/phone/summary"),
+    status: () => request<PhoneProviderStatus>("/api/phone/status"),
+    messages: (limit?: number) =>
+      request<PhoneMessagesResponse>(
+        `/api/phone/messages${limit ? `?limit=${limit}` : ""}`,
+      ),
+    location: () => request<PhoneLocationResponse>("/api/phone/location"),
+    apps: () => request<PhoneAppsResponse>("/api/phone/apps"),
+    deviceStatus: () =>
+      request<PhoneDeviceStatusResponse>("/api/phone/device-status"),
+    send: (body: SendMessageRequest) =>
+      request<SendMessageResult>("/api/phone/messages/send", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+  },
+  // `healthMetrics` (not `health`) to avoid colliding with
+  // `api.health()` — the liveness probe at GET /health that the
+  // root App polls.
+  healthMetrics: {
+    status: () => request<HealthProviderStatus>("/api/health/provider-status"),
+    summary: () => request<HealthSummaryResponse>("/api/health/summary"),
+    sleep: () => request<HealthSleepResponse>("/api/health/sleep"),
+    heartRate: () => request<HealthHeartRateResponse>("/api/health/heart-rate"),
+    activity: () => request<HealthActivityResponse>("/api/health/activity"),
+    workouts: (limit?: number) =>
+      request<HealthWorkoutsResponse>(
+        `/api/health/workouts${limit ? `?limit=${limit}` : ""}`,
+      ),
+  },
+  social: {
+    summary: () => request<SocialSummaryResponse>("/api/social/summary"),
+    statuses: () =>
+      request<SocialProviderStatusResponse>("/api/social/provider-status"),
+    accounts: () => request<SocialAccountsResponse>("/api/social/accounts"),
+    feed: (limit?: number) =>
+      request<SocialFeedResponse>(
+        `/api/social/feed${limit ? `?limit=${limit}` : ""}`,
+      ),
+    messages: (limit?: number) =>
+      request<SocialMessagesResponse>(
+        `/api/social/messages${limit ? `?limit=${limit}` : ""}`,
+      ),
+    drafts: () => request<SocialDraftsResponse>("/api/social/drafts"),
+    createDraft: (body: CreateSocialDraftRequest) =>
+      request<CreateSocialDraftResponse>("/api/social/drafts", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    publish: (draftId: string) =>
+      request<PublishResult>("/api/social/publish", {
+        method: "POST",
+        body: JSON.stringify({ draftId }),
+      }),
   },
 };
 

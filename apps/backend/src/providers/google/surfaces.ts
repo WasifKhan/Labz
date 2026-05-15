@@ -155,10 +155,12 @@ export class GmailClient {
   async listRecentInbox(
     accessToken: string,
     limit?: number,
+    opts: { unreadOnly?: boolean } = {},
   ): Promise<{ items: GmailSnippet[]; partialFailures: number }> {
     const n = clampLimit(limit);
+    const q = opts.unreadOnly ? "in:inbox is:unread" : "in:inbox";
     const list = await getJson<GmailListResponse>(
-      `${GMAIL_BASE}/users/me/messages?maxResults=${n}&q=${encodeURIComponent("in:inbox")}`,
+      `${GMAIL_BASE}/users/me/messages?maxResults=${n}&q=${encodeURIComponent(q)}`,
       accessToken,
       this.fetchImpl,
     );
