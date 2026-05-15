@@ -245,6 +245,56 @@ describe("scoreCanonicalJob — seniority + domain", () => {
     );
   });
 
+  it("promotes the Wasif core profile combo (≈250K + AI + GTA) to strong", () => {
+    // Mirrors the ashby fixture for Helix Memory Labs — bare "ML
+    // Engineer" title that historically scored as weak despite hitting
+    // every core signal (comp toward 250K, agentic AI description,
+    // Toronto). The CLAUDE.md §1 invariant says this is always strong.
+    const job = makeJob({
+      title: "ML Engineer — Memory & Retrieval",
+      summary:
+        "Design the durable and episodic memory layers of an agentic OS, " +
+        "with first-class source attribution and retention rules.",
+      location: "Toronto, ON",
+      compensation: comp({ min: 185_000, max: 225_000, currency: "CAD" }),
+    });
+    const r = scoreCanonicalJob(job);
+    assert.ok(
+      r.tier === "strong" || r.tier === "bullseye",
+      `expected strong/bullseye tier for core-profile combo, got ${r.tier} (score ${r.score})`,
+    );
+    assert.ok(r.score >= 60);
+    assert.ok(r.tags.includes("Core profile combo"));
+  });
+
+  it("does NOT fire the core profile combo for a non-target role", () => {
+    // High comp + Remote Canada, but it's a data analyst — combo must
+    // refuse to promote.
+    const job = makeJob({
+      title: "AI Data Analyst",
+      summary: "SQL, Tableau, KPI dashboards. Some LLM exposure.",
+      location: "Remote · Canada",
+      compensation: comp({ min: 260_000, max: 290_000, currency: "CAD" }),
+    });
+    const r = scoreCanonicalJob(job);
+    assert.ok(
+      r.tier !== "strong" && r.tier !== "bullseye",
+      `expected non-strong tier for non-target role, got ${r.tier}`,
+    );
+    assert.ok(!r.tags.includes("Core profile combo"));
+  });
+
+  it("does NOT fire the core profile combo when comp is below target", () => {
+    const job = makeJob({
+      title: "ML Engineer",
+      summary: "Agentic AI, LLM platform work.",
+      location: "Toronto, ON",
+      compensation: comp({ min: 120_000, max: 150_000, currency: "CAD" }),
+    });
+    const r = scoreCanonicalJob(job);
+    assert.ok(!r.tags.includes("Core profile combo"));
+  });
+
   it("produces a non-empty summary for every job", () => {
     const r = scoreCanonicalJob(
       makeJob({

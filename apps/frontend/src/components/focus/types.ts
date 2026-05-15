@@ -23,6 +23,7 @@ export type FocusKind =
   | "gmail-message"
   | "calendar-event"
   | "drive-file"
+  | "drive-browse"
   | "job"
   | "jobs-history"
   | "bank-account"
@@ -50,6 +51,7 @@ export type FocusSelection =
   | { kind: "gmail-message"; id: string }
   | { kind: "calendar-event"; id: string }
   | { kind: "drive-file"; id: string }
+  | { kind: "drive-browse"; id: string }
   | { kind: "job"; id: string; payload?: CanonicalJob }
   | { kind: "jobs-history"; id: string }
   | { kind: "bank-account"; id: string; payload?: BankAccount }

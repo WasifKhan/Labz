@@ -116,13 +116,22 @@ code {
   margin: 0 auto;
   padding: var(--home-pad-y) var(--home-pad-x);
   height: 100vh;
-  display: grid;
-  grid-template-rows: auto auto 1fr auto;
+  display: flex;
+  flex-direction: column;
   gap: 14px;
   overflow: hidden;
   position: relative;
   z-index: 1;
 }
+/* The command center is the only `flex: 1` child — it absorbs all
+ * remaining vertical space regardless of how many optional banners
+ * (ConfigErrorBanner, GmailBootstrapPrompt) are rendered above it.
+ * Previous grid layout had the footer fall into the `1fr` slot when
+ * banners returned null, stretching the footer to half the viewport. */
+.waz-home > .waz-command-center { flex: 1 1 0; min-height: 0; }
+.waz-home > .waz-top-bar,
+.waz-home > .waz-status-footer,
+.waz-home > .config-banner { flex: 0 0 auto; }
 
 /* Skip-link cluster — visually hidden until keyboard-focused. A
  * keyboard user can hit Tab once at page load and jump straight to
@@ -320,6 +329,121 @@ code {
 .sys-pill-muted { color: var(--muted); }
 .sys-pill-key { color: var(--muted); }
 .sys-pill-val { color: var(--text); font-variant-numeric: tabular-nums; }
+
+/* ---- Sources hover popover ----
+ * The Sources pill wraps its button + popover in `.sys-pill-wrap`.
+ * The popover is hidden by default and revealed on hover or
+ * keyboard focus of the wrap. Pointer is disabled on the popover
+ * so a stray hover off the pill onto the popover doesn't close
+ * it while the user reads — the popover sits in the wrap's
+ * hover area. Positioned above the pill so the bottom-row
+ * placement doesn't push it off the viewport. */
+.sys-pill-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.sys-pill-wrap > .sys-pill {
+  cursor: default;
+  font: inherit;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.sources-popover {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  min-width: 240px;
+  max-width: 320px;
+  padding: 10px 12px;
+  background:
+    linear-gradient(180deg, rgba(20, 22, 32, 0.96), rgba(14, 16, 24, 0.96));
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(4px);
+  transition: opacity 120ms ease, transform 120ms ease, visibility 0s linear 120ms;
+  pointer-events: none;
+  z-index: 50;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.sys-pill-wrap:hover .sources-popover,
+.sys-pill-wrap:focus-within .sources-popover {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+.sources-popover-head {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.sources-popover-empty {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.sources-popover-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sources-popover-row {
+  display: grid;
+  grid-template-columns: 10px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.sources-popover-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.sources-popover-row.state-ready .sources-popover-dot {
+  background: var(--ok);
+  box-shadow: 0 0 6px rgba(110, 231, 165, 0.5);
+}
+.sources-popover-row.state-not-configured .sources-popover-dot,
+.sources-popover-row.state-error .sources-popover-dot {
+  background: var(--err);
+}
+.sources-popover-row.state-not-connected .sources-popover-dot,
+.sources-popover-row.state-scope-missing .sources-popover-dot {
+  background: var(--warn);
+}
+.sources-popover-label {
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sources-popover-state {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.sources-popover-row.state-ready .sources-popover-state { color: var(--ok); }
+.sources-popover-row.state-not-configured .sources-popover-state,
+.sources-popover-row.state-error .sources-popover-state { color: var(--err); }
+.sources-popover-row.state-not-connected .sources-popover-state,
+.sources-popover-row.state-scope-missing .sources-popover-state { color: var(--warn); }
 @keyframes sys-pill-pulse {
   0%, 100% { opacity: 0.85; }
   50% { opacity: 0.45; }
@@ -329,14 +453,21 @@ code {
   .sys-pill-err .sys-pill-dot { animation: none; }
 }
 
-/* ---- Live clock ---- */
+/* ---- Live clock ----
+ * Two stacked monospaced lines (date on top, time below). Uses a
+ * comfortable line-height + explicit row gap so the date and time
+ * never appear stacked on top of each other when the right-side
+ * row is otherwise busy. */
 .live-clock {
   display: inline-flex;
   flex-direction: column;
   align-items: flex-end;
-  line-height: 1.1;
-  padding: 0 6px;
+  justify-content: center;
+  line-height: 1.25;
+  row-gap: 2px;
+  padding: 2px 8px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .live-clock-day {
   font-family: var(--mono);
@@ -973,7 +1104,6 @@ code {
     height: auto;
     min-height: 100vh;
     overflow: visible;
-    grid-template-rows: auto auto auto auto;
   }
   .waz-command-center {
     grid-template-columns: 1fr 1fr;
@@ -1022,9 +1152,8 @@ code {
       "right";
   }
   .waz-status-footer {
-    grid-template-columns: 1fr;
+    flex-direction: column;
     gap: 8px;
-    padding: 10px 14px;
   }
   .waz-status-footer-pills { justify-content: flex-start; }
 }
@@ -3423,46 +3552,43 @@ button.status-pill.status-pill-action:focus-visible {
 }
 
 /* ---------------------------------------------------------------------
- * Status footer — full-width bottom command bar. Compact Health view on
- * the left, system telemetry pills on the right. Replaces the older
- * center-column-only health strip so the bottom corners of the screen
- * hold meaningful data instead of dead space.
+ * Status footer — two separate compact widgets docked at the bottom:
+ *   • Health card  (left)  — one-line health summary / config nag.
+ *   • System card  (right) — Backend / Sources / Mode pills.
+ * They are two distinct boxes, not one merged bar, so the bottom edge
+ * reads as compartmentalized like the top bar's siblings do.
  * ------------------------------------------------------------------ */
 .waz-status-footer {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  display: flex;
+  flex: 0 0 auto;
+  align-items: stretch;
+  gap: 14px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  min-height: 0;
+}
+.waz-status-footer-health,
+.waz-status-footer-pills {
+  display: flex;
   align-items: center;
-  gap: 16px;
+  min-height: 48px;
   padding: 6px 16px;
-  min-height: 56px;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.018), rgba(255, 255, 255, 0.04));
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 14px;
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   box-shadow: var(--shadow-glow);
 }
-.waz-status-footer::before {
-  content: "";
-  position: absolute;
-  left: 16px;
-  right: 16px;
-  top: -1px;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(110, 231, 165, 0.35) 35%, rgba(138, 180, 255, 0.35) 65%, transparent);
-  opacity: 0.5;
-  pointer-events: none;
-}
 .waz-status-footer-health {
+  flex: 1 1 auto;
   min-width: 0;
-  display: flex;
-  align-items: center;
 }
 .waz-status-footer-pills {
-  display: flex;
-  align-items: center;
+  flex: 0 0 auto;
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 10px;
@@ -3479,11 +3605,24 @@ button.status-pill.status-pill-action:focus-visible {
   box-shadow: none;
   backdrop-filter: none;
   max-height: none;
-  display: grid;
-  grid-template-columns: auto 1fr;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
   align-items: center;
   gap: 10px 18px;
   padding: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.waz-status-footer-health .rail-module::before,
+.waz-status-footer-health .rail-module::after { content: none; }
+.waz-status-footer-health .rail-module .muted,
+.waz-status-footer-health .rail-module .body-msg {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
 }
 .waz-status-footer-health .rail-module:hover { box-shadow: none; border: 0; }
 .waz-status-footer-health .rail-module-head {
@@ -5094,11 +5233,11 @@ button.status-pill.status-pill-action:focus-visible {
   background: rgba(255, 255, 255, 0.07);
   border-radius: 999px;
 }
-/* Inbox gets the largest share, Calendar in the middle, Drive the
-   least — same hierarchy as the previous three separate panels. */
-.hud-widget-google .waz-panel[aria-label="Inbox"]    { flex-grow: 4; }
-.hud-widget-google .waz-panel[aria-label="Calendar"] { flex-grow: 2.4; }
-.hud-widget-google .waz-panel[aria-label="Drive"]    { flex-grow: 2; }
+/* Inbox dominates — it's the most frequently-scanned surface. Calendar
+   and Drive sit underneath it as compact glanceable rows. */
+.hud-widget-google .waz-panel[aria-label="Inbox"]    { flex-grow: 7; min-height: 180px; }
+.hud-widget-google .waz-panel[aria-label="Calendar"] { flex-grow: 2; min-height: 64px; }
+.hud-widget-google .waz-panel[aria-label="Drive"]    { flex-grow: 1.4; min-height: 56px; }
 
 /* ---- Corner brackets ---------------------------------------------
  * Eight tiny line segments drawn via background-gradient layers on
@@ -5187,12 +5326,12 @@ button.status-pill.status-pill-action:focus-visible {
    so the left column is just three framed widgets. Mins are kept
    conservative so the three widgets fit a 1280×800 viewport
    without triggering rail-level scroll. */
-.waz-rail-left .hud-widget-google { flex: 4 1 0; min-height: 240px; max-height: 460px; }
-.waz-rail-left .rail-module[aria-label="Jobs"]    { flex: 5 1 0; min-height: 180px; max-height: none; }
-.waz-rail-left .rail-module[aria-label="Finance"] { flex: 2 1 0; min-height: 108px; max-height: 220px; }
+.waz-rail-left .hud-widget-google { flex: 7 1 0; min-height: 420px; max-height: none; }
+.waz-rail-left .rail-module[aria-label="Finance"] { flex: 1.6 1 0; min-height: 108px; max-height: 220px; }
 
-/* Right rail: Approvals — Phone — Social. */
-.waz-rail-right .rail-module[aria-label="Approvals"] { flex: 3 1 0; min-height: 140px; }
+/* Right rail: Jobs (large, top) — Approvals — Phone — Social. */
+.waz-rail-right .rail-module[aria-label="Jobs"]      { flex: 5 1 0; min-height: 220px; max-height: none; }
+.waz-rail-right .rail-module[aria-label="Approvals"] { flex: 2.4 1 0; min-height: 140px; }
 .waz-rail-right .rail-module[aria-label="Phone"]     { flex: 2 1 0; min-height: 116px; max-height: 240px; }
 .waz-rail-right .rail-module[aria-label="Social"]    { flex: 3 1 0; min-height: 140px; max-height: 280px; }
 

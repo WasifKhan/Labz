@@ -127,6 +127,7 @@ export const WASIF_PROFILE: ApplicantProfile = {
     "senior llm engineer",
     "llm engineer",
     "machine learning engineer",
+    "ml engineer",
     "ai engineer",
     "engineering manager",
     "senior staff engineer",

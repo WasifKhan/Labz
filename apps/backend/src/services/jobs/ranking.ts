@@ -250,6 +250,42 @@ export function scoreCanonicalJob(
     rejectReason = "Compensation clearly far below target.";
   }
 
+  // -------- Wasif core-profile combo --------------------------------
+  // Operator invariant (root CLAUDE.md §1): a posting that pays toward
+  // the CAD 250K target AND is an AI-related role AND is GTA-based or
+  // remote-friendly is ALWAYS at least a strong match. Codify it here
+  // so single-signal misses (e.g. an "ML Engineer" title that lands
+  // only at the acceptable tier) can't drag the verdict to weak when
+  // the other two signals are present.
+  const compAtOrAboveTarget =
+    compensation.fit === "confirmed_above_target" ||
+    compensation.fit === "likely_above_target";
+  const aiSignalPresent =
+    titleTier !== "weak" ||
+    agenticMatches.length > 0 ||
+    llmMatches.length > 0 ||
+    ragMatches.length > 0 ||
+    mlPlatformMatches.length > 0;
+  const locationOk =
+    location.fit === "remote_preferred" ||
+    location.fit === "remote_acceptable" ||
+    location.fit === "gta_hybrid_or_onsite" ||
+    location.inGta;
+  const coreProfileCombo =
+    compAtOrAboveTarget &&
+    aiSignalPresent &&
+    locationOk &&
+    !mustReject &&
+    !isNonTarget &&
+    !isJunior;
+  if (coreProfileCombo) {
+    if (score < 60) score = 60;
+    tags.push("Core profile combo");
+    reasons.push(
+      "Core profile combo: pays toward CAD 250K, AI-related, GTA/remote — promoted to strong by default.",
+    );
+  }
+
   // -------- Final clamp + tiering -----------------------------------
   if (score < 0) score = 0;
   if (score > 100) score = 100;

@@ -362,19 +362,54 @@ export function GoogleRails({ status }: GoogleRailsProps) {
           onSelect={onSelectCalendar}
         />
       </RailPanel>
-      <RailPanel
-        title="Drive"
-        subtitle="Recent"
-        count={countOf(drive)}
+      <DriveLauncher
         state={panelStateOf(drive)}
-      >
-        <DriveList
-          data={drive}
-          selectedId={idForKind("drive-file")}
-          onSelect={onSelectDrive}
-        />
-      </RailPanel>
+        count={countOf(drive)}
+        onOpen={() => toggleFocus({ kind: "drive-browse", id: "browse" })}
+        active={focus?.kind === "drive-browse" || focus?.kind === "drive-file"}
+      />
     </>
+  );
+}
+
+/**
+ * Drive launcher row — replaces the previous Drive list panel.
+ * One-line clickable that opens the full Drive browser in the
+ * Focus Panel. Keeps the rail short while still surfacing recent-
+ * file count + connection state.
+ */
+function DriveLauncher({
+  state,
+  count,
+  onOpen,
+  active,
+}: {
+  state: "loading" | "ready" | "disconnected" | "error";
+  count: number | null;
+  onOpen: () => void;
+  active: boolean;
+}) {
+  const sub =
+    state === "ready"
+      ? count != null
+        ? `${count} recent`
+        : "open"
+      : state === "loading"
+        ? "loading…"
+        : state === "disconnected"
+          ? "not connected"
+          : "error";
+  return (
+    <button
+      type="button"
+      className={`gw-drive-launcher${active ? " active" : ""}`}
+      onClick={onOpen}
+      aria-label="Open Drive"
+    >
+      <span className="gw-drive-launcher-key">Drive</span>
+      <span className="gw-drive-launcher-sub">{sub}</span>
+      <span className="gw-drive-launcher-arrow" aria-hidden="true">↗</span>
+    </button>
   );
 }
 

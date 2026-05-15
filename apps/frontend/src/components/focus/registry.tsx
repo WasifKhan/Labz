@@ -31,6 +31,11 @@ const DriveFileRenderer = lazy(() =>
     default: m.DriveFileRenderer,
   })),
 );
+const DriveBrowseRenderer = lazy(() =>
+  import("./renderers/DriveBrowseRenderer").then((m) => ({
+    default: m.DriveBrowseRenderer,
+  })),
+);
 const JobRenderer = lazy(() =>
   import("./renderers/JobRenderer").then((m) => ({ default: m.JobRenderer })),
 );
@@ -86,6 +91,8 @@ function pickRenderer(selection: FocusSelection) {
       return <CalendarEventRenderer eventId={selection.id} />;
     case "drive-file":
       return <DriveFileRenderer fileId={selection.id} />;
+    case "drive-browse":
+      return <DriveBrowseRenderer />;
     case "job":
       return <JobRenderer canonicalId={selection.id} job={selection.payload ?? null} />;
     case "jobs-history":

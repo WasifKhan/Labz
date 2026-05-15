@@ -125,19 +125,16 @@ export function App() {
             aria-label="Waz command center"
           >
             {/* Left rail (top-to-bottom): Google (Inbox / Calendar /
-                Drive), Jobs, Finance. The corners-and-edges layout
-                §13 calls for is approximated here: Google sits at
-                the top-left edge, Jobs at the left edge, Finance at
-                the bottom-left edge. */}
+                Drive) and Finance. Jobs lives in the right rail
+                alongside Approvals. */}
             <aside className="waz-rail waz-rail-left" aria-label="Left rail">
               <ErrorBoundary label="Google module">
                 <section
                   className="hud-widget hud-widget-google"
-                  aria-label="Google Workspace"
+                  aria-label="Google"
                   data-hud-tag="G/01"
                 >
                   <header className="hud-widget-head">
-                    <span className="hud-widget-eyebrow">Workspace</span>
                     <h2 className="hud-widget-title">Google</h2>
                     <span className="hud-widget-sub">Inbox · Calendar · Drive</span>
                   </header>
@@ -145,9 +142,6 @@ export function App() {
                     <GoogleRails status={gstatus} />
                   </div>
                 </section>
-              </ErrorBoundary>
-              <ErrorBoundary label="Jobs module">
-                <JobsModule />
               </ErrorBoundary>
               <ErrorBoundary label="Finance module">
                 <FinanceModule />
@@ -173,9 +167,13 @@ export function App() {
               {devMode ? <StatePicker value={wazState} onChange={setWazState} /> : null}
             </div>
 
-            {/* Right rail (top-to-bottom): Approvals (conditional,
-                top), Phone (middle), Social (bottom). */}
+            {/* Right rail (top-to-bottom): Jobs (top, sized to mirror
+                what Approvals used to occupy), Approvals just below
+                it, then Phone and Social. */}
             <aside className="waz-rail waz-rail-right" aria-label="Right rail">
+              <ErrorBoundary label="Jobs module">
+                <JobsModule />
+              </ErrorBoundary>
               <ApprovalsModule />
               <ErrorBoundary label="Phone module">
                 <PhoneModule />
@@ -291,9 +289,6 @@ function TopBar({
           </span>
           <span className="brand-text">
             <span className="brand-name">Waz</span>
-            <span className="brand-tagline" aria-hidden="true">
-              Personal command OS
-            </span>
           </span>
         </h1>
       </div>
@@ -399,22 +394,76 @@ function StatusFooter({
           <span className="sys-pill-key">Backend</span>
           <span className="sys-pill-val">{backendOk ? "OK" : "down"}</span>
         </span>
-        <span
-          className={`sys-pill ${totalSources > 0 && readySources === totalSources ? "sys-pill-ok" : "sys-pill-warn"}`}
-          title="Configured personal-context sources"
-        >
-          <span className="sys-pill-dot" aria-hidden="true" />
-          <span className="sys-pill-key">Sources</span>
-          <span className="sys-pill-val">
-            {totalSources > 0 ? `${readySources}/${totalSources}` : "—"}
-          </span>
-        </span>
+        <SourcesPill
+          sources={sources}
+          readyCount={readySources}
+          totalCount={totalSources}
+        />
         <span className="sys-pill sys-pill-muted" title="Mode">
           <span className="sys-pill-key">Mode</span>
           <span className="sys-pill-val">single-user · Wasif</span>
         </span>
       </div>
     </footer>
+  );
+}
+
+/**
+ * Sources pill with a hover popover that lists every personal-context
+ * source by current state. Keyboard-accessible via :focus-within so
+ * tabbing onto the pill opens the same tooltip a hover would.
+ */
+function SourcesPill({
+  sources,
+  readyCount,
+  totalCount,
+}: {
+  sources: PersonalContextSource[];
+  readyCount: number;
+  totalCount: number;
+}) {
+  const allReady = totalCount > 0 && readyCount === totalCount;
+  return (
+    <span className="sys-pill-wrap">
+      <button
+        type="button"
+        className={`sys-pill ${allReady ? "sys-pill-ok" : "sys-pill-warn"}`}
+        aria-describedby="sources-popover"
+        aria-label={`Sources ${totalCount > 0 ? `${readyCount} of ${totalCount} ready` : "none configured"}`}
+      >
+        <span className="sys-pill-dot" aria-hidden="true" />
+        <span className="sys-pill-key">Sources</span>
+        <span className="sys-pill-val">
+          {totalCount > 0 ? `${readyCount}/${totalCount}` : "—"}
+        </span>
+      </button>
+      <div
+        id="sources-popover"
+        className="sources-popover"
+        role="tooltip"
+      >
+        <div className="sources-popover-head">
+          {totalCount > 0
+            ? `${readyCount} of ${totalCount} connected`
+            : "No sources configured"}
+        </div>
+        {sources.length === 0 ? (
+          <p className="sources-popover-empty">
+            No personal-context sources are configured yet.
+          </p>
+        ) : (
+          <ul className="sources-popover-list">
+            {sources.map((s) => (
+              <li key={s.id} className={`sources-popover-row state-${s.state}`}>
+                <span className="sources-popover-dot" aria-hidden="true" />
+                <span className="sources-popover-label">{s.label}</span>
+                <span className="sources-popover-state">{s.state}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </span>
   );
 }
 
