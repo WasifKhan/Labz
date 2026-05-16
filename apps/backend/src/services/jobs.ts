@@ -5,7 +5,6 @@ import type {
   ApplicationPackageResponse,
   ApplicationPackageState,
   ApplicationPreparationRequest,
-  ApplicationProgressStage,
   ApplicationProgressStep,
   ApplicationRecord,
   ApplicationRecordsResponse,
@@ -66,25 +65,49 @@ import {
 } from "./jobs/browser-apply-port.js";
 import { PuppeteerBrowserApplyDriver } from "./jobs/puppeteer-driver.js";
 import { scoreCanonicalJob } from "./jobs/ranking.js";
+import { clamp, parseJobId } from "./jobs/_jobid.js";
+import {
+  buildProviderPreview,
+  validatePrepareInput,
+} from "./jobs/_validation.js";
+import {
+  buildNeedsReviewProgress,
+  buildSeededProgress,
+  failProgress,
+} from "./jobs/_progress.js";
 import { authorize } from "./permissions.js";
 
+export { parseJobId } from "./jobs/_jobid.js";
+
 /**
- * Jobs service — fixture-first, read-only providers + local-only
- * application preparation + an approval-gated submission stub.
+ * Jobs service — fixture-first listing providers + per-canonical
+ * application records persisted in SQLite + the one-click apply
+ * flow (ADR-0010) with three execution paths.
  *
- * Contract (docs/integrations/job-boards.md + ADR-0005):
- *   - Providers never write. Live mode only hits public board APIs.
- *   - Application prepare is purely local; it never reaches a third
- *     party. It produces an inspectable package + a warnings list.
- *   - Submission ALWAYS requires a fresh approval (high-risk per
- *     services/permissions.ts) AND, even on grant, this slice never
- *     performs a real provider POST — root CLAUDE.md §12 still blocks
- *     "applying to jobs". On grant the package transitions to
- *     `submission-deferred` and an audit entry is recorded.
+ * Contract (docs/integrations/job-boards.md + ADRs 0005, 0010, 0013,
+ * 0014, 0016, 0017, 0018):
+ *   - Providers never write. Read paths use public board APIs when
+ *     `JOB_BOARDS_LIVE=true` and fixtures otherwise.
+ *   - Application prepare is local-only. It produces an inspectable
+ *     package + a warnings list.
+ *   - The `prepareApplication` + `submitApplication` pair is the
+ *     legacy approval-gated path. Live wire POST is authorized by
+ *     ADR-0017 when `JOB_BOARDS_LIVE=true`; off-live mode keeps the
+ *     `submission-deferred` audit-only behaviour.
+ *   - The `applyCanonical` path is the one-click flow (ADR-0010 +
+ *     ADR-0018): the apply click is the consent record, the row is
+ *     claimed under a per-canonical-job unique constraint, and the
+ *     execution surface is either the visible preview runner
+ *     (`application-runner.ts`) or the Puppeteer browser driver
+ *     (`puppeteer-driver.ts`) when live mode is on. Either way the
+ *     row's `progressSteps[]` is the source of truth for the UI.
  *
- * Foundation slice storage:
- *   - In-memory map of application packages. Not durable across
- *     restarts. Acceptable because nothing here leaves the process.
+ * Storage:
+ *   - `applications` (legacy preview packages) live in an in-memory
+ *     map keyed by random id.
+ *   - `application_attempts` (one-click flow) live in SQLite via
+ *     `ApplicationAttemptRepository` with a per-canonical-job unique
+ *     constraint enforcing one attempt per posting.
  */
 export class JobsService {
   private readonly providers: Map<JobProviderId, JobProvider>;
@@ -477,11 +500,12 @@ export class JobsService {
 
   /**
    * Stage a prepared application. Per ADR-0010 this is **low-risk and
-   * does NOT require a fresh approval** — the operator's apply click is
-   * the consent. The real third-party POST is still §12-deferred at
-   * code level; this method records the deferral and emits a
-   * `submission-deferred` audit entry exactly as the previous
-   * approval-granted path did.
+   * does NOT require a fresh approval** — the operator's apply click
+   * is the consent. With `JOB_BOARDS_LIVE=false` (default) this method
+   * records the deferral and emits a `submission-deferred` audit entry;
+   * with `JOB_BOARDS_LIVE=true` it may invoke the real provider POST
+   * authorized by ADR-0017 (the audit entry then carries the actual
+   * provider response shape).
    *
    * `approvalId` is accepted for backward-compatibility with the
    * pre-ADR-0010 contract shape but is no longer required and no
@@ -1565,248 +1589,3 @@ export class JobsService {
   }
 }
 
-// ---- Helpers ----------------------------------------------------------
-
-function clamp(v: number, lo: number, hi: number): number {
-  return Math.min(Math.max(v, lo), hi);
-}
-
-export function parseJobId(jobId: string): {
-  provider: JobProviderId;
-  externalId: string;
-} {
-  const idx = jobId.indexOf(":");
-  if (idx < 0) {
-    throw new ValidationError(
-      'jobId must be of the form "${provider}:${externalId}".',
-    );
-  }
-  const provider = jobId.slice(0, idx);
-  const externalId = jobId.slice(idx + 1);
-  if (provider !== "greenhouse" && provider !== "lever" && provider !== "ashby") {
-    throw new ValidationError(`Unsupported provider "${provider}".`);
-  }
-  if (externalId.length === 0) {
-    throw new ValidationError("jobId is missing the external id segment.");
-  }
-  return { provider, externalId };
-}
-
-function isLikelyUrl(value: string): boolean {
-  return /^https?:\/\//i.test(value);
-}
-
-function isLikelyEmail(value: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
-}
-
-function validatePrepareInput(
-  input: ApplicationPreparationRequest,
-): { errors: string[]; warnings: string[] } {
-  const errors: string[] = [];
-  const warnings: string[] = [];
-
-  if (!input || typeof input !== "object") {
-    return { errors: ["request body must be a JSON object"], warnings };
-  }
-  if (!input.jobId || typeof input.jobId !== "string") {
-    errors.push("jobId is required and must be a string");
-  }
-  const c = input.contact;
-  if (!c || typeof c !== "object") {
-    errors.push("contact is required");
-  } else {
-    if (!c.firstName?.trim()) errors.push("contact.firstName is required");
-    if (!c.lastName?.trim()) errors.push("contact.lastName is required");
-    if (!c.email?.trim() || !isLikelyEmail(c.email)) {
-      errors.push("contact.email must be a valid email");
-    }
-    for (const [field, value] of [
-      ["linkedinUrl", c.linkedinUrl],
-      ["portfolioUrl", c.portfolioUrl],
-      ["githubUrl", c.githubUrl],
-    ] as const) {
-      if (value !== null && value !== undefined && !isLikelyUrl(value)) {
-        errors.push(`contact.${field} must be an http(s) URL when provided`);
-      }
-    }
-  }
-  if (!input.workAuthorization) {
-    errors.push("workAuthorization is required");
-  }
-  if (!input.consent || typeof input.consent !== "object") {
-    errors.push("consent is required");
-  } else if (!input.consent.reviewed) {
-    errors.push("consent.reviewed must be true to prepare an application");
-  }
-  if (!Array.isArray(input.customAnswers)) {
-    errors.push("customAnswers must be an array (empty when none apply)");
-  }
-
-  if (!input.resume) {
-    warnings.push("No resume reference attached.");
-  } else {
-    validateDocRef(input.resume, "resume", errors);
-  }
-  if (!input.coverLetter) {
-    warnings.push("No cover letter attached.");
-  } else {
-    validateDocRef(input.coverLetter, "coverLetter", errors);
-  }
-  if (!input.eeo) {
-    warnings.push("No EEO answers provided.");
-  }
-  if (!input.source) {
-    warnings.push("No source / referral field provided.");
-  }
-  return { errors, warnings };
-}
-
-function validateDocRef(
-  ref: ApplicationDocumentRef,
-  field: string,
-  errors: string[],
-): void {
-  if (!ref.id) errors.push(`${field}.id is required`);
-  if (!ref.name) errors.push(`${field}.name is required`);
-  if (!ref.mimeType) errors.push(`${field}.mimeType is required`);
-  if (ref.source !== "drive" && ref.source !== "local-fixture" && ref.source !== "uploaded") {
-    errors.push(`${field}.source must be "drive" | "local-fixture" | "uploaded"`);
-  }
-  if (ref.webViewLink !== null && ref.webViewLink !== undefined && !isLikelyUrl(ref.webViewLink)) {
-    errors.push(`${field}.webViewLink must be an http(s) URL`);
-  }
-}
-
-function buildProviderPreview(
-  provider: JobProviderId,
-  jobTitle: string,
-  input: ApplicationPreparationRequest,
-): ApplicationPackage["providerPreview"] {
-  const shape: Record<JobProviderId, string> = {
-    greenhouse: "greenhouse:application",
-    lever: "lever:application",
-    ashby: "ashby:application",
-  };
-  const lines = [
-    `Role: ${jobTitle}`,
-    `Provider shape: ${shape[provider]}`,
-    `Applicant: ${input.contact.firstName} ${input.contact.lastName} <${input.contact.email}>`,
-  ];
-  if (input.contact.phone) lines.push(`Phone: ${input.contact.phone}`);
-  if (input.contact.location) lines.push(`Location: ${input.contact.location}`);
-  if (input.preferredLocation) {
-    lines.push(`Preferred location: ${input.preferredLocation}`);
-  }
-  lines.push(`Work authorization: ${input.workAuthorization}`);
-  lines.push(
-    `Resume: ${input.resume ? `${input.resume.source}:${input.resume.name}` : "—"}`,
-  );
-  lines.push(
-    `Cover letter: ${
-      input.coverLetter ? `${input.coverLetter.source}:${input.coverLetter.name}` : "—"
-    }`,
-  );
-  if (input.source) lines.push(`Source: ${input.source}`);
-  if (input.referral) {
-    lines.push(`Referral: ${input.referral.name} <${input.referral.email}>`);
-  }
-  if (input.customAnswers.length > 0) {
-    lines.push(`Custom answers: ${input.customAnswers.length}`);
-    for (const ans of input.customAnswers.slice(0, 3)) {
-      const trunc = ans.value.length > 60 ? `${ans.value.slice(0, 57)}…` : ans.value;
-      lines.push(` · ${ans.label}: ${trunc}`);
-    }
-    if (input.customAnswers.length > 3) {
-      lines.push(` · …and ${input.customAnswers.length - 3} more`);
-    }
-  }
-  if (input.eeo) lines.push("EEO answers: provided (not shown).");
-  return { shape: shape[provider], summaryLines: lines };
-}
-
-/**
- * Build the in-flight progress trail recorded against an apply attempt.
- * Order mirrors the operator-facing copy. The "submitting" stage is
- * still `active` here; `completeProgress` / `failProgress` close it
- * out once the synchronous submit lands.
- */
-function buildSeededProgress(): ApplicationProgressStep[] {
-  const now = new Date().toISOString();
-  const STAGES: { stage: ApplicationProgressStage; label: string }[] = [
-    { stage: "preparing", label: "Opening application" },
-    { stage: "resolving_resume", label: "Attaching resume" },
-    { stage: "packaging", label: "Filling form" },
-    { stage: "submitting", label: "Sending application" },
-  ];
-  return STAGES.map((s, i) => ({
-    stage: s.stage,
-    label: s.label,
-    status: i < STAGES.length - 1 ? "done" : "active",
-    at: now,
-  }));
-}
-
-function completeProgress(
-  prior: ApplicationProgressStep[],
-  note: string,
-): ApplicationProgressStep[] {
-  const now = new Date().toISOString();
-  const next = prior.map((s) =>
-    s.status === "active" ? { ...s, status: "done" as const, at: now } : s,
-  );
-  next.push({
-    stage: "submitted",
-    label: "Application submitted",
-    status: "done",
-    at: now,
-    note,
-  });
-  return next;
-}
-
-function failProgress(
-  prior: ApplicationProgressStep[],
-  reason: string,
-): ApplicationProgressStep[] {
-  const now = new Date().toISOString();
-  const next = prior.map((s) =>
-    s.status === "active" ? { ...s, status: "failed" as const, at: now } : s,
-  );
-  next.push({
-    stage: "failed",
-    label: "Application failed",
-    status: "failed",
-    at: now,
-    note: reason,
-  });
-  return next;
-}
-
-function buildNeedsReviewProgress(
-  missing: string[],
-  prior: ApplicationProgressStep[],
-): ApplicationProgressStep[] {
-  const now = new Date().toISOString();
-  const head: ApplicationProgressStep[] =
-    prior.length > 0
-      ? prior
-      : [
-          {
-            stage: "preparing",
-            label: "Opening application",
-            status: "done",
-            at: now,
-          },
-        ];
-  return [
-    ...head,
-    {
-      stage: "needs_review",
-      label: "Needs review",
-      status: "uncertain",
-      at: now,
-      note: `Missing: ${missing.join(", ")}.`,
-    },
-  ];
-}
