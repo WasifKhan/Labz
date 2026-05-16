@@ -144,12 +144,75 @@ export interface IntegrationsResponse {
   timestamp: string;
 }
 
+// ---------- Weather (ADR-0025) ----------------------------------------
+
+export type WeatherProviderId = "open-meteo";
+
+export type WeatherIcon =
+  | "sun"
+  | "cloud-sun"
+  | "cloud"
+  | "fog"
+  | "drizzle"
+  | "rain"
+  | "snow"
+  | "storm";
+
+export interface WeatherLocation {
+  id: string;
+  label: string;
+  latitude: number;
+  longitude: number;
+  timezone: string;
+}
+
+export interface WeatherCurrentConditions {
+  temperatureC: number;
+  condition: string;
+  icon: WeatherIcon;
+  weatherCode: number;
+  isDay: boolean | null;
+  observedAt: string;
+}
+
+export interface WeatherForecastPoint {
+  time: string;
+  temperatureC: number;
+  condition: string;
+  icon: WeatherIcon;
+  weatherCode: number;
+}
+
+export interface WeatherCurrentResponse {
+  provider: WeatherProviderId;
+  location: WeatherLocation;
+  units: {
+    temperature: "celsius";
+  };
+  current: WeatherCurrentConditions;
+  forecast: WeatherForecastPoint[];
+  fetchedAt: string;
+  expiresAt: string;
+  stale: boolean;
+  cacheAgeSeconds: number;
+}
+
 // ---------- Chat (foundation-test, ADR-0003) --------------------------
 
 export interface ChatRequest {
   prompt: string;
   /** Optional override; defaults to the backend's configured model. */
   model?: string;
+  /**
+   * Optional client-stable session id (ADR-0021). When present the
+   * backend threads this message into the existing conversation
+   * record. When absent a fresh session is created and its id is
+   * echoed back in the response so the frontend can latch it in
+   * localStorage.
+   */
+  sessionId?: string;
+  /** Optional source-surface label (defaults to "chat"). */
+  surface?: string;
 }
 
 export interface ChatResponse {
@@ -165,6 +228,66 @@ export interface ChatResponse {
   };
   latencyMs: number;
   timestamp: string;
+  /**
+   * Persistent-conversation echo (ADR-0021). The session id is
+   * either the one the client sent or a freshly-minted one; per-
+   * message ids let the client cross-reference back to the
+   * durable log later.
+   */
+  sessionId: string;
+  userMessageId: string;
+  assistantMessageId: string;
+  /**
+   * Number of durable-memory records the chat service retrieved
+   * and injected into the system prompt. Surfaced for the
+   * inspection UI; never includes the record contents.
+   */
+  memoryUsed: number;
+}
+
+// ---------- Voice / TTS (ADR-0020) ------------------------------------
+
+/**
+ * POST /api/voice/speak — synthesize a short utterance via the
+ * configured neural-TTS provider (OpenAI under ADR-0020).
+ *
+ * Response is binary audio (`Content-Type: audio/mpeg` by default,
+ * or whatever `format` was requested). The audit-log id and other
+ * metadata are returned in response headers:
+ *   - `X-Audit-Id`     — audit-log entry id for the call.
+ *   - `X-Voice-Model`  — provider model id used.
+ *   - `X-Voice-Voice`  — provider voice id used.
+ *   - `X-Voice-Format` — audio container ("mp3" | "wav" | "opus" | ...).
+ *   - `X-Latency-Ms`   — server-measured end-to-end latency.
+ *
+ * On missing key or upstream failure the server replies with a
+ * standard `ErrorEnvelope` JSON body and the appropriate status
+ * (503 / 502 / 4xx). The frontend Voice Agent treats any non-2xx
+ * as "no-adapter" and falls back silently to Web Speech.
+ */
+export interface VoiceSpeakRequest {
+  /**
+   * The text to speak. Prepared / truncated by the frontend Voice
+   * Agent before sending; the backend still enforces a hard cap.
+   */
+  text: string;
+  /**
+   * Optional free-text style direction for adapters that accept one
+   * (OpenAI `gpt-4o-mini-tts` passes this through as `instructions`).
+   * The frontend Voice Agent forwards `VoiceProfile.stylePrompt`.
+   */
+  instructions?: string;
+  /** Override the backend's configured TTS voice id. */
+  voice?: string;
+  /** Override the backend's configured TTS model id. */
+  model?: string;
+  /** Override the response audio format. Defaults to "mp3". */
+  format?: "mp3" | "wav" | "opus" | "aac" | "flac" | "pcm";
+  /**
+   * Stable id of the requesting voice profile. Recorded in audit
+   * detail so future profile-tuning experiments are queryable.
+   */
+  profileId?: string;
 }
 
 // ---------- Approvals (scaffolding) -----------------------------------
@@ -2923,4 +3046,346 @@ export interface PublishResult {
 export interface SocialProviderStatusResponse {
   statuses: SocialProviderStatus[];
   timestamp: string;
+}
+
+// ---------- Memory & persistent context (ADR-0021) ---------------------
+
+/** Stable kinds for durable memory records. */
+export type MemoryRecordKind =
+  | "fact"
+  | "preference"
+  | "correction"
+  | "instruction"
+  | "theme"
+  | "project"
+  | "relationship"
+  | "note";
+
+/** Origin of a durable memory record. */
+export type MemoryRecordSource =
+  | "user"
+  | "inferred"
+  | "system"
+  | "drive"
+  | "diary"
+  | "gmail";
+
+export interface MemoryRecord {
+  id: string;
+  kind: MemoryRecordKind;
+  /** Optional canonical slug for dedupe; null for free-form notes. */
+  key: string | null;
+  content: string;
+  source: MemoryRecordSource;
+  /** Back-pointer into a conversation message when extracted from chat. */
+  sourceMessageId: string | null;
+  sourceLabel: string;
+  /** 0..100. Higher records win when retrieval truncates. */
+  salience: number;
+  expiresAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  lastUsedAt: string | null;
+}
+
+export type ConversationMessageRole = "user" | "assistant" | "system" | "event";
+
+export interface ConversationMessage {
+  id: string;
+  sessionId: string;
+  role: ConversationMessageRole;
+  content: string;
+  surface: string;
+  importance: number;
+  tags: string[];
+  extractedMemoryIds: string[];
+  createdAt: string;
+}
+
+export interface ConversationSession {
+  id: string;
+  surface: string;
+  startedAt: string;
+  lastMessageAt: string;
+  messageCount: number;
+  summary: string;
+  summaryUpdatedAt: string | null;
+}
+
+/**
+ * POST /api/chat — now carries an optional sessionId so the backend
+ * threads each message into the persistent conversation log. When
+ * sessionId is omitted, the server starts a new session and returns
+ * its id in the response (the frontend should latch it in
+ * localStorage so refreshes stay in the same conversation).
+ *
+ * The session id is intentionally chosen by the frontend (it knows
+ * when a user dismisses or rotates conversation context) — the
+ * backend just persists what arrives.
+ */
+export interface ChatSessionExtension {
+  /** Optional client-stable conversation id (UUIDv4 recommended). */
+  sessionId?: string;
+  /** Optional source surface (defaults to "chat"). */
+  surface?: string;
+}
+
+export interface ChatResponseSessionExtension {
+  /** Echoed back so the frontend can latch a freshly-minted session. */
+  sessionId: string;
+  /** Per-message ids the backend just persisted. */
+  userMessageId: string;
+  assistantMessageId: string;
+}
+
+/** Source-specific memory summary (Drive truth folder, diary, etc.). */
+export interface MemorySourceSummary {
+  id: string;
+  kind: string;
+  externalId: string;
+  externalRevision: string | null;
+  externalModifiedAt: string | null;
+  label: string;
+  summary: string;
+  byteSize: number;
+  processedAt: string;
+  error: string | null;
+}
+
+export type ContextSourceReadyState =
+  | "ready"
+  | "loading"
+  | "partial"
+  | "not-configured"
+  | "not-connected"
+  | "scope-missing"
+  | "empty"
+  | "error";
+
+export interface ContextSourceReadiness {
+  id: "gmail" | "drive" | "diary" | "calendar" | string;
+  label: string;
+  state: ContextSourceReadyState;
+  indexedRecords: number;
+  indexedSources: number;
+  lastIndexedAt: string | null;
+  reason: string;
+}
+
+/**
+ * GET /api/context/startup — the bootstrap context bundle Waz uses
+ * to feel like a continuing relationship instead of a fresh chatbot.
+ * Every field is best-effort: an integration that is not configured
+ * surfaces as an empty list / null, never an error. The frontend
+ * displays a single "Loading your context…" state while this is
+ * in flight; the response is also pulled into the chat system
+ * prompt on the next /api/chat call.
+ */
+export interface StartupContextResponse {
+  generatedAt: string;
+  /** Identity record (display name, primary email) for personalisation. */
+  identity: {
+    displayName: string | null;
+    primaryEmail: string | null;
+  };
+  /** Durable memory records ranked by salience + recency. */
+  durableMemory: MemoryRecord[];
+  /** Compact rolling summaries of the N most-recent conversation sessions. */
+  recentConversations: Array<{
+    session: ConversationSession;
+    excerpt: ConversationMessage[];
+  }>;
+  /** Currently-open threads inferred from durable-memory `project`/`theme` rows. */
+  openThreads: Array<{ key: string | null; content: string; updatedAt: string }>;
+  /** Drive truth/diary summaries that survived the last sync. */
+  driveTruth: MemorySourceSummary[];
+  /** Last-known widget summaries (jobs, banking, calendar, etc.). */
+  widgetSnapshots: Array<{ key: string; payload: unknown; capturedAt: string }>;
+  /** Per-source boot/readiness state for personal context ingestion. */
+  sourceReadiness: ContextSourceReadiness[];
+  /** Free-form per-source loading notes shown in the UI. */
+  notes: string[];
+}
+
+export interface ContextReadinessResponse {
+  generatedAt: string;
+  sources: ContextSourceReadiness[];
+}
+
+export interface PersonalContextSyncResponse {
+  generatedAt: string;
+  sources: ContextSourceReadiness[];
+  recordsTouched: number;
+}
+
+/** GET /api/memory — flat list of durable-memory records. */
+export interface MemoryListResponse {
+  records: MemoryRecord[];
+  total: number;
+  timestamp: string;
+}
+
+/** PUT /api/memory — upsert a durable memory record. */
+export interface MemoryUpsertRequest {
+  id?: string;
+  kind: MemoryRecordKind;
+  key?: string | null;
+  content: string;
+  source?: MemoryRecordSource;
+  sourceLabel?: string;
+  salience?: number;
+  expiresAt?: string | null;
+}
+
+export interface MemoryUpsertResponse {
+  record: MemoryRecord;
+  auditId: string;
+}
+
+/** DELETE /api/memory/:id — revoke a durable memory record. */
+export interface MemoryDeleteResponse {
+  id: string;
+  deleted: boolean;
+  auditId: string;
+  timestamp: string;
+}
+
+/** GET /api/conversations — list of recent sessions for inspection. */
+export interface ConversationListResponse {
+  sessions: ConversationSession[];
+  timestamp: string;
+}
+
+/** GET /api/conversations/:id — full message log for a session. */
+export interface ConversationDetailResponse {
+  session: ConversationSession;
+  messages: ConversationMessage[];
+  timestamp: string;
+}
+
+/**
+ * POST /api/memory/sync-drive — kick off a Drive truth/diary sync.
+ * Body is empty (the configured folder ids are read server-side).
+ */
+export interface DriveTruthSyncResponse {
+  /**
+   * Per-folder summary of what changed since the last successful
+   * sync: which files were reprocessed, which were skipped due to
+   * matching change-detection metadata, and which errored.
+   */
+  folders: Array<{
+    kind: "truth-objective" | "truth-subjective" | "diary" | string;
+    folderId: string;
+    state:
+      | "not-configured"
+      | "not-connected"
+      | "ok"
+      | "partial"
+      | "error";
+    reason: string;
+    processed: number;
+    skipped: number;
+    errors: number;
+  }>;
+  generatedAt: string;
+  /** Total durable-memory records refreshed by this sync. */
+  recordsTouched: number;
+}
+
+// ---------- Application sign-in / session (ADR-0022) -------------------
+//
+// Waz is single-user. Sign-in is Google OAuth, restricted to a single
+// allowlisted email (`wasif.k1112@gmail.com` in production). No
+// usernames, no passwords, no anonymous mode. See ADR-0022.
+
+export interface AuthSessionResponse {
+  /** True iff the request carried a valid, unexpired session cookie. */
+  authenticated: boolean;
+  /** Signed-in Google email (lowercase). Only present when authenticated. */
+  email: string | null;
+  /** Display name from the Google id_token, when available. */
+  name: string | null;
+  /** Session expiry in seconds since epoch. Null when unauthenticated. */
+  expiresAt: number | null;
+  /**
+   * True iff this deployment is running in production. The login page
+   * uses this to refuse to render a dev-bypass affordance even if one
+   * existed in the SPA bundle.
+   */
+  production: boolean;
+  /**
+   * True iff the server has a fully configured login OAuth client
+   * (client id + secret + allowed email + session secret). When false,
+   * the login page surfaces a "deployment not configured" message
+   * instead of pretending Google sign-in works.
+   */
+  loginConfigured: boolean;
+}
+
+export interface AuthLoginUrlResponse {
+  /** Google consent URL to redirect the browser to. */
+  url: string;
+  /** State nonce, also stored as a single-use HttpOnly cookie. */
+  state: string;
+  /** State TTL in seconds. */
+  expiresInSeconds: number;
+}
+
+export interface AuthLogoutResponse {
+  ok: true;
+}
+
+// ---------- Semantic memory retrieval (ADR-0023) -----------------------
+
+/**
+ * POST /api/memory/embed-backfill — one-shot pass that embeds every
+ * `memory_records` row that lacks an embedding row (or whose
+ * embedding row is stamped with a different model than the current
+ * configured one). Returns counts only; never the vectors.
+ */
+export interface MemoryEmbedBackfillResponse {
+  /** Records whose embedding was missing AND was generated by this pass. */
+  embedded: number;
+  /** Records skipped because the configured embedding model is disabled. */
+  skipped: number;
+  /** Records that errored mid-pass. */
+  errors: number;
+  /** Records inspected total. */
+  total: number;
+  /** Embedding model the pass used. */
+  model: string;
+  /** Vector dimension the pass produced. */
+  dim: number;
+  generatedAt: string;
+}
+
+// ---------- Scheduled memory tasks (ADR-0024) -------------------------
+
+/**
+ * POST /api/memory/rollup — kick off an episodic-to-durable rollup
+ * pass. Heuristic: phrases that recur across distinct chat
+ * sessions get promoted into `theme` durable-memory records.
+ */
+export interface MemoryRollupResponse {
+  /** Distinct candidate phrases observed in the window. */
+  candidates: number;
+  /** Candidates promoted into a durable theme record. */
+  promoted: number;
+  /** Candidates whose theme record already existed (idempotent upsert). */
+  refreshed: number;
+  /** Windows-scanned message count. */
+  messageWindow: number;
+  generatedAt: string;
+}
+
+/**
+ * POST /api/memory/sessions/:id/summarize — refresh the rolling
+ * summary for a single conversation session.
+ */
+export interface MemorySessionSummarizeResponse {
+  sessionId: string;
+  summary: string;
+  summaryUpdatedAt: string;
+  /** Whether the LLM was used (false ⇒ trivial fallback summary). */
+  usedLlm: boolean;
 }

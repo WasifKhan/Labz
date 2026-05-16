@@ -9,6 +9,7 @@ import type {
 } from "@waz/contracts";
 
 import { api, errorMessage, type Loadable } from "../../../lib/api";
+import { useApplyToJob } from "../../../lib/jobs/applyToJob";
 import { speak } from "../../../lib/voice";
 import { useCommand, type ActiveContextDescriptor } from "../../command/context";
 import { JobApplyProgress } from "../../jobs/JobApplyProgress";
@@ -49,9 +50,11 @@ export function JobRenderer({
   );
   const [detail, setDetail] = useState<Loadable<JobDetail>>({ state: "loading" });
   const [record, setRecord] = useState<ApplicationRecord | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const { registerHandlers, registerActiveContext } = useCommand();
+  const { applyToJob, busyById, errorById } = useApplyToJob();
+  const busy = state.state === "ok" ? busyById.has(state.value.id) : false;
+  const error =
+    state.state === "ok" ? (errorById.get(state.value.id) ?? null) : null;
 
   // 1. Canonical job — either passed in, or looked up via /available.
   useEffect(() => {
@@ -138,27 +141,29 @@ export function JobRenderer({
   const onApply = useCallback(async () => {
     if (state.state !== "ok") return;
     const j = state.value;
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await api.jobs.applyCanonical(j.id, {
-        idempotencyKey: `apply:${j.id}`,
-      });
-      setRecord(res.record);
-      if (res.record.status === "applied") {
+    // The job is already focused (this renderer IS the Focus Panel
+    // detail), so skip the re-focus side-effect the hook applies when
+    // called from the rail.
+    const next = await applyToJob(j, { openCenterWidget: false });
+    if (next) {
+      setRecord(next);
+      if (next.status === "applied") {
         speak("Application submitted.");
-      } else if (res.record.status === "failed") {
+      } else if (next.status === "failed") {
         speak("That failed.");
+      } else if (
+        next.status === "needs_user_action" ||
+        next.status === "needs_user_review"
+      ) {
+        speak("Needs your input.");
       }
-    } catch (e) {
-      const { message } = errorMessage(e);
-      setError(`Apply failed: ${message}`);
+    } else {
+      // applyToJob captured the failure into errorById; play the failure
+      // ack so voice + visual stay in sync.
       speak("That failed.");
-    } finally {
-      setBusy(false);
-      void refreshRecord();
     }
-  }, [state, refreshRecord]);
+    void refreshRecord();
+  }, [state, applyToJob, refreshRecord]);
 
   // Expose `apply` as a command while this job is the active focus.
   useEffect(() => {
@@ -260,7 +265,7 @@ export function JobRenderer({
         </div>
         {error ? (
           <p className="error body-msg" role="alert">
-            {error}
+            Apply failed: {error}
           </p>
         ) : null}
         {!externalUrl && isSample ? (

@@ -100,9 +100,10 @@ async function sendJson<TBody, TResponse>(
   return JSON.parse(text) as TResponse;
 }
 
-function clampLimit(n: number | undefined): number {
-  if (typeof n !== "number" || !Number.isFinite(n)) return DEFAULT_LIMIT;
-  return Math.min(Math.max(Math.floor(n), 1), MAX_LIMIT);
+function clampLimit(n: number | undefined, maxOverride?: number): number {
+  const max = maxOverride ?? MAX_LIMIT;
+  if (typeof n !== "number" || !Number.isFinite(n)) return Math.min(DEFAULT_LIMIT, max);
+  return Math.min(Math.max(Math.floor(n), 1), max);
 }
 
 // ---------- Gmail ----------------------------------------------------
@@ -1050,6 +1051,40 @@ export class DriveClient {
       fields: "files(id,name,mimeType,modifiedTime,webViewLink)",
       // Exclude Trash explicitly.
       q: "trashed = false",
+    });
+    const data = await getJson<DriveListResponse>(
+      `${DRIVE_BASE}/files?${params.toString()}`,
+      accessToken,
+      this.fetchImpl,
+    );
+    const items = (data.files ?? []).map<DriveFileSnippet>((f) => ({
+      id: f.id,
+      name: f.name ?? "(unnamed file)",
+      mimeType: f.mimeType ?? "application/octet-stream",
+      modifiedAt: f.modifiedTime ?? new Date(0).toISOString(),
+      webViewLink: f.webViewLink ?? null,
+    }));
+    return { items };
+  }
+
+  /**
+   * List files inside a specific Drive folder (ADR-0021 memory sync).
+   * Uses the standard `'parentId' in parents` filter. Folders are
+   * filtered out from the result so callers see leaf documents only.
+   */
+  async listFolderFiles(
+    accessToken: string,
+    folderId: string,
+    limit?: number,
+  ): Promise<{ items: DriveFileSnippet[] }> {
+    const n = clampLimit(limit, 100);
+    const safeId = folderId.replace(/'/g, "\\'");
+    const q = `'${safeId}' in parents and trashed = false and mimeType != 'application/vnd.google-apps.folder'`;
+    const params = new URLSearchParams({
+      pageSize: String(n),
+      orderBy: "modifiedTime desc",
+      fields: "files(id,name,mimeType,modifiedTime,webViewLink)",
+      q,
     });
     const data = await getJson<DriveListResponse>(
       `${DRIVE_BASE}/files?${params.toString()}`,

@@ -1,0 +1,77 @@
+# Waz deployment
+
+Waz is built around a split deployment (see
+[ADR-0022](../adr/0022-public-hosting-private-access.md)).
+
+- **Frontend** — Vercel. Static Vite build, custom domain. The
+  repository-root `vercel.json` and `.vercelignore` make the Vercel
+  project frontend-only even when the project is imported from the
+  repo root.
+- **Backend** — Render. Long-running Fastify + SQLite + Puppeteer
+  container with a 1 GB persistent disk mounted at
+  `/app/apps/backend/data`.
+- **Sign-in** — Google OAuth, one email allowlist
+  (`WAZ_ALLOWED_EMAIL = wasif.k1112@gmail.com`). No password / magic
+  link / demo / guest flow exists in production.
+
+## Documents in this directory
+
+- [`environment-variables.md`](./environment-variables.md) — full
+  env-var reference (production + local).
+- [`google-oauth-setup.md`](./google-oauth-setup.md) — how to set up
+  the **two** Google OAuth clients (sign-in + Gmail/Drive/Calendar).
+- [`domain-checklist.md`](./domain-checklist.md) — what to do once
+  the final domain (e.g. `waz.ai`) is decided.
+- [`deployment-guide.md`](./deployment-guide.md) — step-by-step
+  Render + Vercel setup.
+
+## At-a-glance
+
+```
+┌─────────────────────┐         HTTPS          ┌────────────────────────┐
+│ apps/frontend       │  ───────────────────▶  │ apps/backend           │
+│   Vercel            │  credentials: include  │   Render Docker        │
+│   waz.ai            │                        │   api.waz.ai           │
+│   Vite static       │                        │   Fastify + SQLite     │
+└─────────────────────┘                        │   + Puppeteer          │
+                                               └────────────────────────┘
+                                                       ▲       ▲
+                                                       │       │
+                                          ┌────────────┘       └────────────┐
+                                          │                                 │
+                                  Google OAuth (sign-in)             Google OAuth (Gmail/
+                                  scopes: openid email profile        Drive/Calendar)
+                                                                      scopes: full API set
+```
+
+## Where Waz still depends on local-only resources
+
+These are limitations of a hosted browser, not bugs. The hosted Waz
+preserves them behind explicit "not configured / not connected"
+states:
+
+- **Twilio / mobile-bridge SMS** — needs an outbound provider env
+  var. If unset, the Phone module shows "not configured".
+- **Apple Health bridge** — local-only by definition. The Health
+  module already handles the "not-configured" state per ADR-0007.
+- **Puppeteer-driven apply flow** — runs server-side in the backend
+  container (ADR-0018). No local-browser dependency.
+- **OpenAI / Plaid / Google API keys** — all server-side env vars,
+  not browser-visible.
+
+If a feature genuinely requires Wasif's local machine (e.g. opening
+a file off his laptop), it stays local; the hosted instance must
+surface the unavailability explicitly per ADR-0007 §5.5.
+
+## Safety rules that still apply
+
+This whole deployment surface is **only** about getting Wasif's
+browser to Waz from anywhere on the internet. None of the existing
+permission rules change:
+
+- Root `CLAUDE.md` §5 (permissioning + risk classes).
+- Root `CLAUDE.md` §12 (high-risk-action blocklist; `JOB_BOARDS_LIVE`
+  / `CAPTCHA_SOLVER_LIVE` still default off and are still ADR-gated).
+- Root `CLAUDE.md` §16 (Wasif-first transparency).
+- Every Gmail / Drive / Calendar mutation still goes through its
+  approval gate.

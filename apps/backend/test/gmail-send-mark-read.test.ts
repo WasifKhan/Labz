@@ -43,6 +43,11 @@ function baseConfig(tokenPath: string): AppConfig {
       openaiModel: "gpt-4o-mini",
       openaiMaxOutputTokens: 64,
       openaiTimeoutMs: 5_000,
+      openaiTtsModel: "gpt-4o-mini-tts",
+      openaiTtsVoice: "ash",
+      openaiTtsFormat: "mp3",
+      openaiTtsTimeoutMs: 5_000,
+      openaiTtsMaxInputChars: 1000,
     },
     google: {
       configured: true,

@@ -27,6 +27,8 @@ export {
 export type { VoiceProfile, VoiceDelivery } from "./profile";
 export { prepareForSpeech, stripForSpeech, truncateToProfile } from "./prepare";
 export type { VoiceAdapter, SpeakOptions } from "./adapters/types";
+export { subscribeVoiceStatus } from "./status";
+export type { VoiceStatusEvent, VoiceStatusReason } from "./status";
 
 /** Speak a short response in the active Waz voice. Silent no-op when TTS is unavailable. */
 export function speak(text: string, opts?: SpeakOptions): SpokenUtterance {

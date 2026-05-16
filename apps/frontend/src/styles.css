@@ -483,6 +483,151 @@ code {
   letter-spacing: 0.04em;
 }
 
+/* ---- Header weather --------------------------------------------------
+ * Compact ambient status that pairs with the live clock. It avoids a
+ * widget frame and keeps forecast detail to a narrow inline preview. */
+.weather-status {
+  min-width: 178px;
+  max-width: 260px;
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px;
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.weather-icon {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  display: inline-grid;
+  place-items: center;
+}
+.weather-glyph {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+.weather-glyph::before,
+.weather-glyph::after {
+  content: "";
+  position: absolute;
+  display: block;
+}
+.weather-glyph[data-icon="sun"]::before,
+.weather-glyph[data-icon="cloud-sun"]::before {
+  inset: 2px;
+  border-radius: 999px;
+  background: #f5c86f;
+  box-shadow: 0 0 12px rgba(245, 200, 111, 0.45);
+}
+.weather-glyph[data-icon="cloud"]::before,
+.weather-glyph[data-icon="fog"]::before,
+.weather-glyph[data-icon="drizzle"]::before,
+.weather-glyph[data-icon="rain"]::before,
+.weather-glyph[data-icon="snow"]::before,
+.weather-glyph[data-icon="storm"]::before,
+.weather-glyph[data-icon="cloud-sun"]::after {
+  left: 1px;
+  right: 1px;
+  bottom: 3px;
+  height: 8px;
+  border-radius: 999px;
+  background: #aeb9c9;
+  box-shadow:
+    4px -4px 0 -1px #c3ccd8,
+    9px -2px 0 -2px #8fa0b5;
+}
+.weather-glyph[data-icon="cloud-sun"]::after {
+  background: #c3ccd8;
+  box-shadow:
+    4px -4px 0 -1px #d5dde8,
+    9px -2px 0 -2px #a6b4c8;
+}
+.weather-glyph[data-icon="fog"]::after,
+.weather-glyph[data-icon="drizzle"]::after,
+.weather-glyph[data-icon="rain"]::after,
+.weather-glyph[data-icon="snow"]::after,
+.weather-glyph[data-icon="storm"]::after {
+  left: 4px;
+  right: 4px;
+  bottom: -1px;
+  height: 1px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.7;
+  box-shadow: 0 4px 0 currentColor;
+}
+.weather-icon-rain,
+.weather-icon-drizzle { color: #82b9ff; }
+.weather-icon-snow { color: #d7e9ff; }
+.weather-icon-storm { color: #d7b7ff; }
+.weather-main {
+  min-width: 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.weather-temp {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0;
+  color: var(--text);
+}
+.weather-condition {
+  max-width: 88px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.weather-forecast {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-dim);
+  font-family: var(--mono);
+  font-size: 10px;
+}
+.weather-forecast-point:not(:first-child)::before {
+  content: "/";
+  margin-right: 6px;
+  color: var(--muted);
+}
+.weather-stale {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--warn);
+}
+.weather-status-loading,
+.weather-status-error {
+  color: var(--muted);
+}
+.weather-status-error .weather-condition { color: var(--warn); max-width: 132px; }
+.weather-icon-loading::before,
+.weather-icon-error::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.7;
+}
+.weather-status-stale {
+  opacity: 0.86;
+}
+
 /* Config error / required-integration banner */
 .config-banner {
   padding: 10px 14px;
@@ -530,6 +675,28 @@ code {
 .config-banner-state.state-scope-missing { color: var(--warn); }
 .config-banner-state.state-error { color: var(--err); }
 .config-banner-reason { color: var(--text-dim); }
+.config-banner-muted {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-color: var(--border-strong);
+  background: rgba(255, 255, 255, 0.02);
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.config-banner-dismiss {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  color: var(--text-dim);
+  font-size: 16px;
+  line-height: 1;
+  padding: 2px 6px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.config-banner-dismiss:hover { color: var(--text); }
 
 /* ---- Command center: three-column layout --------------------------
  *
@@ -735,6 +902,22 @@ code {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+.waz-header-sound-action {
+  margin: 4px 0 0 72px;
+  align-self: flex-start;
+  border: 1px solid rgba(138, 180, 255, 0.48);
+  border-radius: 10px;
+  background: rgba(138, 180, 255, 0.12);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1;
+  padding: 8px 10px;
+  cursor: pointer;
+}
+.waz-header-sound-action:hover {
+  background: rgba(138, 180, 255, 0.18);
 }
 .waz-header-dot {
   display: inline-block;
@@ -1144,6 +1327,7 @@ code {
   }
   .brand-tagline { display: none; }
   .live-clock { display: none; }
+  .weather-status { display: none; }
   .waz-command-center {
     grid-template-columns: 1fr;
     grid-template-areas:
@@ -1156,6 +1340,12 @@ code {
     gap: 8px;
   }
   .waz-status-footer-pills { justify-content: flex-start; }
+}
+
+@media (max-width: 1180px) {
+  .weather-forecast,
+  .weather-stale { display: none; }
+  .weather-status { min-width: 132px; }
 }
 
 .waz-panel {
@@ -3704,11 +3894,159 @@ button.status-pill.status-pill-action:focus-visible {
 /* Drive row — thumbnail / type chip + name + relative date, all in
  * one row. The Drive panel is intentionally the smallest of the three;
  * a single-row affordance keeps it glanceable. */
+/* Drive launcher — single-row clickable that opens the Drive browser
+ * in the Focus Panel. Replaces the previous inline Drive list inside
+ * the Google widget; the rail-level Drive surface is now a launcher
+ * only, so Calendar can claim the freed vertical space. */
+.gw-drive-launcher {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+.gw-drive-launcher:hover {
+  background: rgba(138, 180, 255, 0.07);
+  border-color: rgba(138, 180, 255, 0.28);
+}
+.gw-drive-launcher.active {
+  background: rgba(138, 180, 255, 0.10);
+  border-color: rgba(138, 180, 255, 0.40);
+}
+.gw-drive-launcher-key {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.20em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.gw-drive-launcher-sub {
+  flex: 1 1 auto;
+  font-size: 11.5px;
+  color: var(--muted);
+  text-align: right;
+}
+.gw-drive-launcher-arrow {
+  font-size: 12px;
+  color: var(--accent);
+  flex: 0 0 auto;
+}
+
 .gw-drive-row {
   display: flex;
   align-items: center;
   gap: 10px;
   min-width: 0;
+}
+
+/* Drive browse focus surface — full Drive list rendered into the
+ * Focus Panel when the user clicks the rail's Drive launcher. */
+.drive-browse {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  gap: 12px;
+}
+.drive-browse-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.drive-browse-head h2 {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: 0.02em;
+}
+.drive-browse-head .muted { margin: 4px 0 0; font-size: 12.5px; }
+.drive-browse-open {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.10em;
+  text-transform: uppercase;
+  color: var(--accent);
+  padding: 6px 10px;
+  border: 1px solid rgba(138, 180, 255, 0.30);
+  border-radius: 999px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.drive-browse-open:hover { background: rgba(138, 180, 255, 0.08); }
+.drive-browse-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 8px;
+  overflow-y: auto;
+  min-height: 0;
+}
+.drive-browse-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+.drive-browse-row:hover {
+  background: rgba(138, 180, 255, 0.06);
+  border-color: rgba(138, 180, 255, 0.28);
+}
+.drive-browse-icon {
+  flex: 0 0 40px;
+  height: 40px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+}
+.drive-browse-icon-pdf { color: var(--err); background: rgba(255, 108, 124, 0.10); border-color: rgba(255, 108, 124, 0.30); }
+.drive-browse-icon-doc { color: var(--ok); background: rgba(110, 231, 165, 0.10); border-color: rgba(110, 231, 165, 0.30); }
+.drive-browse-icon-xls { color: var(--ok); background: rgba(110, 231, 165, 0.14); border-color: rgba(110, 231, 165, 0.30); }
+.drive-browse-icon-ppt { color: var(--warn); background: rgba(245, 183, 93, 0.10); border-color: rgba(245, 183, 93, 0.30); }
+.drive-browse-icon-img { color: var(--accent); background: rgba(138, 180, 255, 0.10); border-color: rgba(138, 180, 255, 0.30); }
+.drive-browse-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: 2px;
+}
+.drive-browse-name {
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.drive-browse-sub {
+  font-size: 11px;
+  color: var(--muted);
 }
 .gw-drive-thumb {
   width: 36px;
@@ -5234,10 +5572,10 @@ button.status-pill.status-pill-action:focus-visible {
   border-radius: 999px;
 }
 /* Inbox dominates — it's the most frequently-scanned surface. Calendar
-   and Drive sit underneath it as compact glanceable rows. */
-.hud-widget-google .waz-panel[aria-label="Inbox"]    { flex-grow: 7; min-height: 180px; }
-.hud-widget-google .waz-panel[aria-label="Calendar"] { flex-grow: 2; min-height: 64px; }
-.hud-widget-google .waz-panel[aria-label="Drive"]    { flex-grow: 1.4; min-height: 56px; }
+   gets the next biggest share. Drive is a single-row launcher (sized
+   by its own button); it does not need a flex-grow weight. */
+.hud-widget-google .waz-panel[aria-label="Inbox"]    { flex-grow: 5; min-height: 180px; }
+.hud-widget-google .waz-panel[aria-label="Calendar"] { flex-grow: 4; min-height: 120px; }
 
 /* ---- Corner brackets ---------------------------------------------
  * Eight tiny line segments drawn via background-gradient layers on
@@ -5350,4 +5688,101 @@ button.status-pill.status-pill-action:focus-visible {
     overflow: visible;
   }
   .hud-widget-google .waz-panel-body { max-height: none; }
+}
+
+/* ADR-0022 — public-but-private hosting. Sign-in surface. The
+   styling is intentionally minimal and lives off the main home
+   stylesheet so the auth screens render before any module CSS
+   loads. */
+.auth-loading {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  color: var(--waz-text, #e6e6e6);
+  background: var(--waz-bg, #0b0d10);
+  font-family: var(--waz-font, system-ui, -apple-system, "Segoe UI", sans-serif);
+  font-size: 0.95rem;
+  opacity: 0.7;
+}
+.auth-screen {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: var(--waz-bg, #0b0d10);
+  color: var(--waz-text, #e6e6e6);
+  font-family: var(--waz-font, system-ui, -apple-system, "Segoe UI", sans-serif);
+  padding: 2rem;
+  box-sizing: border-box;
+}
+.auth-card {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 18px;
+  padding: 2.25rem 2rem;
+  max-width: 380px;
+  width: 100%;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+  text-align: left;
+}
+.auth-brand {
+  font-size: 0.75rem;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
+  margin-bottom: 1.2rem;
+}
+.auth-title {
+  font-size: 1.45rem;
+  font-weight: 600;
+  margin: 0 0 0.35rem;
+  color: inherit;
+}
+.auth-sub {
+  font-size: 0.95rem;
+  margin: 0 0 1.2rem;
+  color: rgba(255, 255, 255, 0.75);
+  line-height: 1.45;
+}
+.auth-error {
+  font-size: 0.9rem;
+  margin: 0 0 1.1rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 10px;
+  background: rgba(220, 70, 70, 0.12);
+  border: 1px solid rgba(220, 70, 70, 0.35);
+  color: #ffbcbc;
+}
+.auth-note {
+  font-size: 0.85rem;
+  margin: 1.1rem 0 0;
+  color: rgba(255, 255, 255, 0.55);
+  line-height: 1.45;
+}
+.auth-note code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.78rem;
+  background: rgba(255, 255, 255, 0.06);
+  padding: 0.05rem 0.35rem;
+  border-radius: 6px;
+}
+.auth-button {
+  width: 100%;
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.95);
+  color: #111;
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.95rem;
+  padding: 0.78rem 1rem;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: transform 0.08s ease, opacity 0.15s ease;
+}
+.auth-button:hover { transform: translateY(-1px); }
+.auth-button:active { transform: translateY(0); }
+.auth-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
 }

@@ -13,6 +13,20 @@ Two things live here:
 - [`commands/`](./commands/) — slash-command workflows that wrap
   common multi-step development loops (plan → implement → review →
   document).
+- [`settings.json`](./settings.json) and [`hooks/`](./hooks/) —
+  repo-local Claude Code prompt hooks. The current hook injects a
+  soft Waz pipeline reminder on each prompt; it never blocks the
+  prompt.
+
+Codex-specific operating context lives at [`../AGENTS.md`](../AGENTS.md).
+Keep Waz-specific Codex rules repo-local there rather than in global
+Codex memory.
+
+Codex-native support also lives in:
+
+- [`../.codex/`](../.codex/) — Codex hook and specialist-agent definitions.
+- [`../.agents/skills/`](../.agents/skills/) — repo-local source-command
+  skill wrappers for Waz's development loop.
 
 ## Two distinct agent rosters
 
@@ -31,6 +45,9 @@ agent.
 2. The nearest scoped `CLAUDE.md` for the area you're touching.
 3. The relevant spec(s) in [`../docs/`](../docs/).
 4. The relevant `.claude/agents/*.md` for the persona you're invoking.
+
+For Codex sessions, start at [`../AGENTS.md`](../AGENTS.md), then follow
+the same Waz reading order above.
 
 ## Routing principle
 

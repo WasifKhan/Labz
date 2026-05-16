@@ -15,17 +15,34 @@ the runtime.
    TypeScript 5 + Fastify 4. Persistence is a Postgres 16 placeholder
    with no committed schema. Changing any of these requires a new
    ADR; route to `product-architect`.
-2. **LLM consumers are explicitly listed.** Currently authorised:
-   - `/api/chat` (ADR-0003) — foundation-test chat.
+2. **LLM / OpenAI consumers are explicitly listed.** Currently
+   authorised:
+   - `/api/chat` (ADR-0003) — foundation-test chat. Uses
+     `OpenAiProvider` via the `LlmProvider` interface.
    - `/api/google/gmail/draft-suggest` (ADR-0011, **extended by
      ADR-0015** with modify-mode + standing-preference injection;
      no new consumer added) — Gmail reply draft generation via the
      `LlmProvider` interface.
+   - `/api/voice/speak` (ADR-0020) — neural-TTS voice synthesis via
+     `OpenAiSpeechProvider`. Distinct provider class on a distinct
+     OpenAI surface (`audio.speech.create`), not the
+     `LlmProvider` seam.
+   - `MemoryStoreService` + `EmbeddingBackfillService` (ADR-0023)
+     — semantic memory retrieval via `OpenAiEmbeddingProvider`
+     on `embeddings.create`. Fourth distinct provider class. No
+     route embeds user input directly; every call routes through
+     `MemoryStoreService.ensureEmbedding()` /
+     `EmbeddingBackfillService.run()`.
 
    No other code path may import the OpenAI SDK or instantiate
-   `OpenAiProvider`; both authorised paths consume the
-   `LlmProvider` interface, which is the swap point. Adding a
-   third consumer requires a new ADR.
+   `OpenAiProvider` / `OpenAiSpeechProvider` /
+   `OpenAiEmbeddingProvider`. The two chat-completion paths
+   consume the `LlmProvider` interface (swap point for chat); the
+   TTS path is the only consumer of `OpenAiSpeechProvider` (swap
+   point when a `SpeechProvider` interface is introduced); the
+   embeddings path is the only consumer of
+   `OpenAiEmbeddingProvider`. Adding a fifth consumer requires a
+   new ADR.
 3. **Every action runs through `services/permissions.ts:authorize`.**
    Action ids that aren't in the catalog throw — that is the
    intended behavior. Adding an action means adding a descriptor

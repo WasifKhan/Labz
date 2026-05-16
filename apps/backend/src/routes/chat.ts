@@ -13,10 +13,14 @@ export async function registerChatRoutes(app: FastifyInstance): Promise<void> {
       }
       const prompt = body.prompt;
       const model = body.model;
-      const result = await app.services.chat.send(
-        typeof prompt === "string" ? prompt : "",
-        typeof model === "string" ? model : undefined,
-      );
+      const sessionId = typeof body.sessionId === "string" ? body.sessionId : undefined;
+      const surface = typeof body.surface === "string" ? body.surface : undefined;
+      const result = await app.services.chat.send({
+        prompt: typeof prompt === "string" ? prompt : "",
+        modelOverride: typeof model === "string" ? model : undefined,
+        sessionId,
+        surface,
+      });
 
       req.log.info(
         {
@@ -26,6 +30,8 @@ export async function registerChatRoutes(app: FastifyInstance): Promise<void> {
           responseChars: result.content.length,
           latencyMs: result.latencyMs,
           usage: result.usage ?? null,
+          sessionId: result.sessionId,
+          memoryUsed: result.memoryUsed,
         },
         "chat.send",
       );

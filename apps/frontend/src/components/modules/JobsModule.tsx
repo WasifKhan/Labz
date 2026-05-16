@@ -8,6 +8,7 @@ import type {
 } from "@waz/contracts";
 
 import { api, errorMessage, type Loadable } from "../../lib/api";
+import { useApplyToJob } from "../../lib/jobs/applyToJob";
 import { isFocused, useFocus } from "../focus/context";
 import { useCommand } from "../command/context";
 import { JobApplyProgress } from "../jobs/JobApplyProgress";
@@ -56,11 +57,13 @@ export function JobsModule() {
     state: "loading",
   });
   const [records, setRecords] = useState<ApplicationRecord[]>([]);
-  const [busy, setBusy] = useState<Set<string>>(new Set());
   const [dismissingIds, setDismissingIds] = useState<Set<string>>(new Set());
-  const [errorByRow, setErrorByRow] = useState<Map<string, string>>(new Map());
+  const [dismissErrorByRow, setDismissErrorByRow] = useState<
+    Map<string, string>
+  >(new Map());
   const { focus, setFocus, toggleFocus } = useFocus();
   const { registerEntries } = useCommand();
+  const { applyToJob, busyById, errorById: applyErrorById } = useApplyToJob();
 
   const reloadAvailable = useCallback(async () => {
     try {
@@ -113,45 +116,29 @@ export function JobsModule() {
 
   const onApply = useCallback(
     async (job: CanonicalJob) => {
-      // The rail click that delivers `job` always comes from the inline
-      // Apply button, which has already stopped propagation. We claim
-      // the row locally so the button shows "Applying…" immediately;
-      // the durable record arrives via reloadRecords below.
-      setBusy((prev) => new Set(prev).add(job.id));
-      setErrorByRow((prev) => {
-        const next = new Map(prev);
-        next.delete(job.id);
-        return next;
-      });
-      try {
-        const res = await api.jobs.applyCanonical(job.id, {
-          idempotencyKey: `apply:${job.id}`,
-        });
-        // The server returns the full record; merge it in so the row
-        // updates without waiting for the next poll.
-        setRecords((prev) => mergeRecord(prev, res.record));
+      // The shared hook drives the apply call. Importantly it ALSO
+      // routes focus to the job's Focus Panel detail view, so the
+      // center widget becomes the live application workspace
+      // (`ApplicationExecutionView`) — the rail card no longer
+      // re-renders the apply step trail inline; it just reflects the
+      // terminal status (Applied / Action needed / Failed) once the
+      // durable record arrives.
+      const record = await applyToJob(job, { openCenterWidget: true });
+      if (record) {
+        setRecords((prev) => mergeRecord(prev, record));
         // Refresh the available feed in the background so an
         // already-applied row drops out of the list.
         void reloadAvailable();
         void reloadRecords();
-      } catch (e) {
-        const { message } = errorMessage(e);
-        setErrorByRow((prev) => new Map(prev).set(job.id, message));
-      } finally {
-        setBusy((prev) => {
-          const next = new Set(prev);
-          next.delete(job.id);
-          return next;
-        });
       }
     },
-    [reloadAvailable, reloadRecords],
+    [applyToJob, reloadAvailable, reloadRecords],
   );
 
   const onDismiss = useCallback(
     async (job: CanonicalJob, opts: DismissOptions) => {
       setDismissingIds((prev) => new Set(prev).add(job.id));
-      setErrorByRow((prev) => {
+      setDismissErrorByRow((prev) => {
         const next = new Map(prev);
         next.delete(job.id);
         return next;
@@ -191,7 +178,7 @@ export function JobsModule() {
             // dismissal itself has already succeeded — the operator's
             // primary intent ("hide this one") was honored.
             const { message } = errorMessage(e);
-            setErrorByRow((prev) =>
+            setDismissErrorByRow((prev) =>
               new Map(prev).set(
                 job.id,
                 `Dismissed, but couldn't add standing rule: ${message}`,
@@ -201,7 +188,7 @@ export function JobsModule() {
         }
       } catch (e) {
         const { message } = errorMessage(e);
-        setErrorByRow((prev) => new Map(prev).set(job.id, message));
+        setDismissErrorByRow((prev) => new Map(prev).set(job.id, message));
         // Restore the rail row by reloading; never carry a phantom
         // "dismissed locally" state that the backend disagrees with.
         void reloadAvailable();
@@ -274,14 +261,30 @@ export function JobsModule() {
           toggleFocus={toggleFocus}
           onApply={onApply}
           onDismiss={onDismiss}
-          busy={busy}
+          busy={busyById}
           dismissingIds={dismissingIds}
-          errorByRow={errorByRow}
+          errorByRow={mergeErrors(applyErrorById, dismissErrorByRow)}
           openHistory={openHistory}
         />
       </div>
     </section>
   );
+}
+
+/**
+ * Combine the apply hook's per-job error map with the dismiss flow's
+ * error map into a single record the rail card renders. Dismiss errors
+ * take priority on the rare collision (operator clicked Apply, then
+ * tried to dismiss the same row — the dismiss failure is the more
+ * actionable signal).
+ */
+function mergeErrors(
+  apply: ReadonlyMap<string, string>,
+  dismiss: ReadonlyMap<string, string>,
+): Map<string, string> {
+  const merged = new Map(apply);
+  for (const [id, msg] of dismiss) merged.set(id, msg);
+  return merged;
 }
 
 function mergeRecord(
@@ -302,9 +305,9 @@ interface BodyProps {
   toggleFocus: ReturnType<typeof useFocus>["toggleFocus"];
   onApply: (job: CanonicalJob) => void;
   onDismiss: (job: CanonicalJob, opts: DismissOptions) => void;
-  busy: Set<string>;
+  busy: ReadonlySet<string>;
   dismissingIds: Set<string>;
-  errorByRow: Map<string, string>;
+  errorByRow: ReadonlyMap<string, string>;
   openHistory: () => void;
 }
 

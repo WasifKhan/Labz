@@ -54,6 +54,16 @@ const CATALOG: Record<string, ActionDescriptor> = {
       "no external actions, no account access.",
     requiresFreshApproval: false,
   },
+  "waz.voice.speak": {
+    actionClass: "waz.voice.speak",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Synthesize a short utterance via the configured neural-TTS " +
+      "provider (OpenAI TTS, ADR-0020). Reads a text string, returns " +
+      "audio bytes; modifies no external state.",
+    requiresFreshApproval: false,
+  },
   "waz.approvals.list": {
     actionClass: "waz.approvals.list",
     riskClass: "low",
@@ -82,6 +92,14 @@ const CATALOG: Record<string, ActionDescriptor> = {
     riskClass: "low",
     reversibility: "reversible",
     description: "List integration descriptors and their authorization state.",
+    requiresFreshApproval: false,
+  },
+  "weather.current.read": {
+    actionClass: "weather.current.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Read current public weather and short hourly forecast for a configured location.",
     requiresFreshApproval: false,
   },
   // Google read-only foundation surfaces (ADR-0004).
@@ -597,6 +615,176 @@ const CATALOG: Record<string, ActionDescriptor> = {
   // Durable user-preferences store (ADR-0015). Single-user, local-only
   // state that never reaches an external system. The act of issuing
   // the write is Wasif's authorisation. Audit-logged on every call.
+  // Persistent memory store (ADR-0021). Single-user, local-only.
+  // All four classes are low-risk: nothing here reaches a third
+  // party, and read/write/delete are reversible by the user (the
+  // delete just removes a row from the local SQLite). Inspecting
+  // and revoking memory must be a first-class capability — see
+  // root CLAUDE.md §4 and docs/memory/memory-architecture.md.
+  "waz.memory.read": {
+    actionClass: "waz.memory.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Read durable memory records (facts, preferences, corrections, " +
+      "themes, projects, relationships, notes) from the local SQLite " +
+      "memory store.",
+    requiresFreshApproval: false,
+  },
+  "waz.memory.write": {
+    actionClass: "waz.memory.write",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Upsert a durable memory record. Salience and source are " +
+      "captured; the audit entry records record-kind + source + " +
+      "content-length, never the content itself when source is " +
+      "marked sensitive.",
+    requiresFreshApproval: false,
+  },
+  "waz.memory.delete": {
+    actionClass: "waz.memory.delete",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Delete a durable memory record. Idempotent; audit entry " +
+      "records whether a row was actually removed.",
+    requiresFreshApproval: false,
+  },
+  "waz.memory.extract": {
+    actionClass: "waz.memory.extract",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Opportunistic LLM-driven extraction of durable memory " +
+      "candidates from a conversation turn. The extractor never " +
+      "auto-promotes a candidate to durable storage without first " +
+      "running it through the memory-write action class.",
+    requiresFreshApproval: false,
+  },
+  "waz.memory.drive-sync": {
+    actionClass: "waz.memory.drive-sync",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Sync Drive truth-folder and diary content into the durable " +
+      "memory store. Uses the existing Drive read scope; never " +
+      "writes back to Drive. Change detection avoids re-summarising " +
+      "files whose modifiedTime / etag has not advanced since the " +
+      "last successful sync.",
+    requiresFreshApproval: false,
+  },
+  "waz.memory.gmail-sync": {
+    actionClass: "waz.memory.gmail-sync",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Sync recent Gmail message bodies into the local durable memory " +
+      "store. Uses the existing Gmail read/modify scope; never writes " +
+      "back to Gmail. Audit entries record counts and message ids only, " +
+      "never email body content.",
+    requiresFreshApproval: false,
+  },
+  "waz.conversation.write": {
+    actionClass: "waz.conversation.write",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Append a chat message (user, assistant, system, or event) to " +
+      "the persistent conversation log. Retention is one year by " +
+      "default (configurable per ADR-0021).",
+    requiresFreshApproval: false,
+  },
+  "waz.conversation.read": {
+    actionClass: "waz.conversation.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Read recent conversation messages and session summaries.",
+    requiresFreshApproval: false,
+  },
+  "waz.context.startup": {
+    actionClass: "waz.context.startup",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Assemble the startup-context bundle (recent conversation " +
+      "summary, durable memory, widget snapshots, Drive truth/diary " +
+      "digests). Read-only across every source it consults.",
+    requiresFreshApproval: false,
+  },
+  // ADR-0023 — semantic-retrieval embeddings.
+  "waz.memory.embed.write": {
+    actionClass: "waz.memory.embed.write",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Persist or overwrite the embedding vector for a durable " +
+      "memory record. Audit entry records record id, model, and " +
+      "dim — never the vector contents.",
+    requiresFreshApproval: false,
+  },
+  "waz.memory.embed.read": {
+    actionClass: "waz.memory.embed.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Read embedding vectors during semantic retrieval. Internal " +
+      "consumer is MemoryStoreService.retrieve(); never exposed " +
+      "through a public route.",
+    requiresFreshApproval: false,
+  },
+  "waz.memory.embed.backfill": {
+    actionClass: "waz.memory.embed.backfill",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "One-shot backfill pass that embeds every memory record " +
+      "without an embedding row (or whose row uses a different " +
+      "model than the current configured one).",
+    requiresFreshApproval: false,
+  },
+  // ADR-0024 — scheduled memory tasks.
+  "waz.memory.rollup": {
+    actionClass: "waz.memory.rollup",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Episodic-to-durable rollup pass. Promotes recurring chat " +
+      "phrases into durable `theme` memory records via a stable " +
+      "key, so the upsert is idempotent across passes.",
+    requiresFreshApproval: false,
+  },
+  "waz.memory.session.summarize": {
+    actionClass: "waz.memory.session.summarize",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Refresh the rolling summary for a single conversation " +
+      "session. Best-effort LLM call; fails open with a trivial " +
+      "metadata-only summary when the LLM is unavailable.",
+    requiresFreshApproval: false,
+  },
+  "waz.memory.scheduler.tick": {
+    actionClass: "waz.memory.scheduler.tick",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Marker class for scheduled-task audit entries. Surfaces in " +
+      "the audit timeline so a missed or runaway scheduled pass " +
+      "is greppable. The wrapped task is logged separately by its " +
+      "own action class.",
+    requiresFreshApproval: false,
+  },
+  "waz.widget.snapshot.write": {
+    actionClass: "waz.widget.snapshot.write",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Persist a compact widget-state snapshot the startup context " +
+      "bundle can quote without re-fetching every panel.",
+    requiresFreshApproval: false,
+  },
   "preferences.read": {
     actionClass: "preferences.read",
     riskClass: "low",

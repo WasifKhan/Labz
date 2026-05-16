@@ -68,6 +68,12 @@ export class ServiceUnavailableError extends AppError {
   }
 }
 
+export class RateLimitedError extends AppError {
+  constructor(message: string, details?: Record<string, unknown>) {
+    super("rate_limited", 429, message, details);
+  }
+}
+
 export class UpstreamError extends AppError {
   constructor(message: string, details?: Record<string, unknown>) {
     super("upstream_error", 502, message, details);

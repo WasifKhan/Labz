@@ -7,6 +7,7 @@ import type {
 } from "@waz/contracts";
 
 import { api, errorMessage, type Loadable } from "./lib/api";
+import { useStartupContext } from "./lib/useStartupContext";
 import { useWakeupGreeting } from "./lib/useWakeupGreeting";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { type WazState } from "./components/WazPresence";
@@ -21,6 +22,7 @@ import { ApprovalsModule } from "./components/modules/ApprovalsModule";
 import { PhoneModule } from "./components/modules/PhoneModule";
 import { HealthModule } from "./components/modules/HealthModule";
 import { SocialModule } from "./components/modules/SocialModule";
+import { WeatherStatus } from "./components/WeatherStatus";
 
 /**
  * Waz home — single-screen personal command surface.
@@ -42,7 +44,7 @@ import { SocialModule } from "./components/modules/SocialModule";
  * Required-integration failures (per ADR-0007) surface as a single
  * named banner under the top bar, not as silently-degraded panels.
  */
-export function App() {
+function WazHome() {
   const [wazState, setWazState] = useState<WazState>("idle");
   const [health, setHealth] = useState<Loadable<HealthResponse>>({ state: "loading" });
   const [status, setStatus] = useState<Loadable<StatusResponse>>({ state: "loading" });
@@ -91,6 +93,12 @@ export function App() {
   const backendDown = health.state === "error";
   const personal = status.state === "ok" ? status.value.layers.personal : null;
 
+  // Persistent-memory startup context (ADR-0021). Fired once on
+  // mount; populates the brief "Loading your context…" hint that
+  // appears under the wakeup line and is replaced by the regular
+  // chat reply slot as soon as the user engages.
+  const startup = useStartupContext();
+
   // Generate the wakeup greeting once on mount. The hook fires its
   // own lightweight app-state fetches (unread mail, next calendar
   // event, available jobs, pending approvals) and races them against
@@ -119,6 +127,7 @@ export function App() {
             personalSources={personal?.sources ?? []}
           />
           <GmailBootstrapPrompt gstatus={gstatus} />
+          <StartupContextStrip state={startup} />
 
           <section
             className="waz-command-center"
@@ -320,6 +329,7 @@ function TopBar({
           <span className="sys-pill-label">{systemLabel}</span>
         </span>
         <LiveClock />
+        <WeatherStatus />
         <IdentityEntry displayName={displayName} />
       </div>
     </header>
@@ -581,6 +591,82 @@ function GmailBootstrapPrompt({
 }
 
 // ---------------------------------------------------------------------------
+// Startup-context strip (ADR-0021)
+// ---------------------------------------------------------------------------
+
+/**
+ * Compact strip under the config banners that shows what memory
+ * Waz loaded on boot. While the bundle is loading it reads
+ * "Loading your context…"; once ready it shows a tight one-liner
+ * (e.g. "Loaded 12 memories · 3 recent conversations · 2 truth/diary
+ * summaries"). Click to expand into the focus panel later — for now
+ * the strip is informational only and self-dismisses when Wasif
+ * types or opens any rail item.
+ */
+function StartupContextStrip({
+  state,
+}: {
+  state: Loadable<import("@waz/contracts").StartupContextResponse>;
+}) {
+  const [dismissed, setDismissed] = useState(false);
+  if (dismissed) return null;
+  if (state.state === "loading") {
+    return (
+      <div className="config-banner config-banner-muted" role="status" aria-live="polite">
+        <span className="muted">Loading your context…</span>
+      </div>
+    );
+  }
+  if (state.state === "error") {
+    // Don't shout at the user — startup context is best-effort.
+    return null;
+  }
+  const v = state.value;
+  const parts: string[] = [];
+  if (v.durableMemory.length > 0) {
+    parts.push(`${v.durableMemory.length} memor${v.durableMemory.length === 1 ? "y" : "ies"}`);
+  }
+  if (v.recentConversations.length > 0) {
+    parts.push(
+      `${v.recentConversations.length} recent conversation${v.recentConversations.length === 1 ? "" : "s"}`,
+    );
+  }
+  if (v.driveTruth.length > 0) {
+    parts.push(
+      `${v.driveTruth.length} Drive truth/diary summar${v.driveTruth.length === 1 ? "y" : "ies"}`,
+    );
+  }
+  if (v.openThreads.length > 0) {
+    parts.push(`${v.openThreads.length} open thread${v.openThreads.length === 1 ? "" : "s"}`);
+  }
+  const sourceIssues = (v.sourceReadiness ?? []).filter((s) =>
+    ["loading", "partial", "not-connected", "scope-missing", "error"].includes(s.state),
+  );
+  if (sourceIssues.length > 0) {
+    const loading = sourceIssues.some((s) => s.state === "loading");
+    parts.push(
+      loading
+        ? "personal context loading"
+        : `${sourceIssues.length} source${sourceIssues.length === 1 ? "" : "s"} need attention`,
+    );
+  }
+  if (parts.length === 0) return null;
+  return (
+    <div className="config-banner config-banner-muted" role="status" aria-live="polite">
+      <span className="muted">Loaded {parts.join(" · ")}.</span>
+      <button
+        type="button"
+        className="config-banner-dismiss"
+        aria-label="Dismiss startup context"
+        onClick={() => setDismissed(true)}
+      >
+        ×
+      </button>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Dev state picker (only shown with ?dev=1)
 // ---------------------------------------------------------------------------
 
@@ -628,4 +714,72 @@ function StatePicker({
 function toErr(e: unknown): Loadable<never> {
   const { message, code } = errorMessage(e);
   return { state: "error", message, code };
+}
+
+// ---- ADR-0022: auth gate ----
+//
+// Public-but-private hosting: the Waz home page is mounted only
+// when the request carries a valid session cookie. `/login` and
+// `/access-denied` are the two public paths. Unauthenticated
+// requests anywhere else fall back to the login screen.
+
+import { useAuth } from "./lib/auth";
+import { LoginScreen } from "./components/auth/LoginScreen";
+import { AccessDeniedScreen } from "./components/auth/AccessDeniedScreen";
+
+export function App(): JSX.Element {
+  const auth = useAuth();
+
+  const path = typeof window === "undefined" ? "/" : window.location.pathname;
+  const params =
+    typeof window === "undefined"
+      ? new URLSearchParams()
+      : new URLSearchParams(window.location.search);
+  const reason = params.get("reason");
+
+  if (auth.status === "loading") {
+    return <div className="auth-loading">Loading Waz…</div>;
+  }
+
+  if (auth.status === "error") {
+    return (
+      <main className="auth-screen" aria-label="Waz backend unreachable">
+        <div className="auth-card">
+          <div className="auth-brand" aria-hidden="true">Waz</div>
+          <h1 className="auth-title">Backend unreachable</h1>
+          <p className="auth-sub">{auth.message}</p>
+          <button
+            type="button"
+            className="auth-button"
+            onClick={() => void auth.refresh()}
+          >
+            Retry
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  if (auth.status === "unauthenticated") {
+    if (path === "/access-denied") {
+      return (
+        <AccessDeniedScreen
+          reason={reason}
+          onTryAgain={() => {
+            window.history.replaceState(null, "", "/login");
+            void auth.refresh();
+          }}
+        />
+      );
+    }
+    return (
+      <LoginScreen
+        loginConfigured={auth.loginConfigured}
+        reason={reason}
+        onSignIn={auth.signIn}
+      />
+    );
+  }
+
+  return <WazHome />;
 }

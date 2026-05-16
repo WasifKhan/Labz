@@ -332,6 +332,8 @@ export function makeSelection(kind: FocusKind, id: string): FocusSelection {
       return { kind, id };
     case "drive-file":
       return { kind, id };
+    case "drive-browse":
+      return { kind, id };
     case "job":
       return { kind, id };
     case "bank-account":

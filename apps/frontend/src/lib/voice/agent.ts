@@ -20,6 +20,7 @@
 //   max utterance length.
 
 import { NullVoiceAdapter } from "./adapters/null";
+import { ServerTtsAdapter } from "./adapters/serverTts";
 import type { SpeakOptions, VoiceAdapter } from "./adapters/types";
 import { WebSpeechAdapter } from "./adapters/webSpeech";
 import { prepareForSpeech } from "./prepare";
@@ -28,6 +29,8 @@ import {
   styleDirectionFor,
   type VoiceProfile,
 } from "./profile";
+import { appPermissionState } from "../localPermissions";
+import { emitVoiceStatus } from "./status";
 
 /** Outcome of a speak attempt — useful for tests and audit. */
 export type SpokenUtterance =
@@ -47,6 +50,14 @@ export class VoiceAgent {
   speak(text: string, opts: SpeakOptions = {}): SpokenUtterance {
     const prepared = prepareForSpeech(text, this.profile);
     if (!prepared) return { spoken: false, reason: "empty" };
+    const voicePermission = appPermissionState("voice.audio");
+    emitVoiceStatus({
+      reason:
+        voicePermission === "granted"
+          ? "app-permission-granted"
+          : "app-permission-pending",
+      adapterId: this.adapter.id,
+    });
     if (!this.adapter.isAvailable()) return { spoken: false, reason: "no-adapter" };
     // Defense in depth: adapters are contractually no-throw, but voice
     // is never allowed to break the response pipeline. A faulty adapter
@@ -92,6 +103,14 @@ export class VoiceAgent {
 }
 
 function selectAdapter(): VoiceAdapter {
+  // ADR-0020: prefer the server-side neural-TTS adapter (OpenAI TTS
+  // via /api/voice/speak). It carries the profile's style prompt
+  // verbatim and produces the chill / young-adult delivery Web
+  // Speech can't. If the server adapter reports unavailable (no
+  // window, no fetch, operator forced web-speech), fall back to
+  // Web Speech; finally the null adapter for SSR / non-browser.
+  const server = new ServerTtsAdapter();
+  if (server.isAvailable()) return server;
   const web = new WebSpeechAdapter();
   if (web.isAvailable()) return web;
   return new NullVoiceAdapter();

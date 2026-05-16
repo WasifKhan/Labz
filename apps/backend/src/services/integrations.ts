@@ -99,6 +99,23 @@ export class IntegrationsRegistry {
             : "OPENAI_API_KEY not set. /api/chat returns 503 until set.",
       },
       {
+        id: "weather",
+        displayName: "Weather (Toronto, read-only)",
+        status:
+          (this.config.weather?.provider ?? "open-meteo") === "none"
+            ? "not-configured"
+            : "authorized",
+        authorizingAdr:
+          (this.config.weather?.provider ?? "open-meteo") === "none"
+            ? null
+            : "ADR-0025",
+        notes:
+          (this.config.weather?.provider ?? "open-meteo") === "none"
+            ? "Disabled. Set WAZ_WEATHER_PROVIDER=open-meteo to enable."
+            : "Read-only public current conditions and hourly forecast via Open-Meteo. " +
+              "No API key, account, or personal location stream is used.",
+      },
+      {
         id: "phone",
         displayName: "Phone (read context + outbound SMS)",
         status:

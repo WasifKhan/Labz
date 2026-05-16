@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { DriveFileSnippet, DriveSnippetsResponse } from "@waz/contracts";
+import type { DriveSnippetsResponse } from "@waz/contracts";
 
 import { api, errorMessage, type Loadable } from "../../../lib/api";
 import { useFocus } from "../context";
@@ -82,26 +82,12 @@ function DriveBrowseBody({
     );
   }
   const v = data.value;
-  if (v.state === "not-configured") {
+  if (v.state === "disconnected") {
     return (
       <p className="muted">
-        Google is not configured. Set <code>GOOGLE_CLIENT_ID</code> and{" "}
-        <code>GOOGLE_CLIENT_SECRET</code> in <code>.env</code> to enable Drive.
+        Google is not connected. {v.reason}
       </p>
     );
-  }
-  if (v.state === "disconnected") {
-    return <p className="muted">Google is not connected. Connect Gmail first.</p>;
-  }
-  if (v.state === "error") {
-    return (
-      <p className="error" role="alert">
-        {v.reason}
-      </p>
-    );
-  }
-  if (v.state === "scope-missing") {
-    return <p className="muted">Drive scope is missing. Re-run consent.</p>;
   }
   if (v.items.length === 0) {
     return <p className="muted">No recent files.</p>;
@@ -120,7 +106,7 @@ function DriveBrowseBody({
             </span>
             <span className="drive-browse-meta">
               <span className="drive-browse-name">{f.name}</span>
-              <span className="drive-browse-sub">{relativeTime(f.modifiedTime)}</span>
+              <span className="drive-browse-sub">{relativeTime(f.modifiedAt)}</span>
             </span>
           </button>
         </li>

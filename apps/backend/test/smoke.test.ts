@@ -28,6 +28,11 @@ function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       openaiModel: "gpt-4o-mini",
       openaiMaxOutputTokens: 64,
       openaiTimeoutMs: 5_000,
+      openaiTtsModel: "gpt-4o-mini-tts",
+      openaiTtsVoice: "ash",
+      openaiTtsFormat: "mp3",
+      openaiTtsTimeoutMs: 5_000,
+      openaiTtsMaxInputChars: 1000,
     },
     google: {
       configured: false,
@@ -125,8 +130,8 @@ describe("GET /api/status", () => {
     }
     assert.deepEqual(
       body.authorizedIntegrations,
-      ["job-boards"],
-      "job-boards is read-only/fixture-first authorized per ADR-0005; no others in test config",
+      ["job-boards", "weather"],
+      "job-boards and public weather are read-only authorized surfaces in test config",
     );
     assert.equal(
       body.requiredIntegrationsReady,
@@ -203,6 +208,7 @@ describe("GET /api/integrations", () => {
       "openai",
       "phone",
       "social",
+      "weather",
     ]);
     const openai = body.integrations.find((i) => i.id === "openai");
     assert.equal(openai?.status, "not-configured", "OpenAI must read as not-configured without a key");

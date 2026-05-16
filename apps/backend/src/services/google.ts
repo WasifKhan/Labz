@@ -263,6 +263,106 @@ export class GoogleService {
   }
 
   /**
+   * Memory-sync helper (ADR-0021): list files inside a specific
+   * Drive folder. Read-only; the request is degraded — returns
+   * `state: "not-connected"` when Drive is not connected — rather
+   * than throwing, so the sync service can render a per-folder
+   * status without taking down the whole pass.
+   */
+  async listFolderFilesForMemory(
+    folderId: string,
+    limit: number,
+  ): Promise<
+    | { state: "ok"; items: Array<{ id: string; name: string; mimeType: string; modifiedAt: string }> }
+    | { state: "not-configured" | "not-connected" | "scope-missing"; reason: string }
+  > {
+    if (!this.oauth) {
+      return { state: "not-configured", reason: "Google OAuth not configured." };
+    }
+    const tokens = await this.oauth.getAccessToken().catch(() => null);
+    if (!tokens) {
+      return { state: "not-connected", reason: "Google is not connected." };
+    }
+    const scopes = tokens.scope.split(/\s+/).filter(Boolean);
+    if (!hasDriveReadAccess(scopes)) {
+      return {
+        state: "scope-missing",
+        reason: "The stored token does not include the Drive scope.",
+      };
+    }
+    const { items } = await this.drive.listFolderFiles(
+      tokens.accessToken,
+      folderId,
+      limit,
+    );
+    this.audit.append({
+      actor: "backend.services.google.drive",
+      actionClass: "google.drive.snippet.read",
+      riskClass: "low",
+      reversibility: "reversible",
+      target: `google:drive:folder:${folderId}`,
+      outcome: "success",
+      detail: {
+        scope: GOOGLE_SCOPE_DRIVE,
+        op: "list-folder",
+        count: items.length,
+      },
+    });
+    return {
+      state: "ok",
+      items: items.map((f) => ({
+        id: f.id,
+        name: f.name,
+        mimeType: f.mimeType,
+        modifiedAt: f.modifiedAt,
+      })),
+    };
+  }
+
+  /**
+   * Memory-sync helper (ADR-0021): fetch a size-capped text preview
+   * for a Drive file. Reuses the same fetch path the file-preview
+   * route exposes, but returns plain values without an envelope so
+   * the sync service can call it in a loop.
+   */
+  async fetchDriveTextForMemory(
+    fileId: string,
+    mimeType: string,
+    capBytes: number,
+  ): Promise<{ text: string; truncated: boolean; byteSize: number } | null> {
+    if (!this.oauth) return null;
+    const tokens = await this.oauth.getAccessToken().catch(() => null);
+    if (!tokens) return null;
+    const scopes = tokens.scope.split(/\s+/).filter(Boolean);
+    if (!hasDriveReadAccess(scopes)) return null;
+    const fetched = await this.drive.fetchTextPreview(tokens.accessToken, fileId, {
+      mimeType,
+      capBytes,
+    });
+    if (!fetched) return null;
+    this.audit.append({
+      actor: "backend.services.google.drive",
+      actionClass: "google.drive.file.preview",
+      riskClass: "low",
+      reversibility: "reversible",
+      target: `google:drive:file:${fileId}`,
+      outcome: "success",
+      detail: {
+        scope: GOOGLE_SCOPE_DRIVE,
+        op: "memory-sync-preview",
+        mimeType,
+        byteSize: fetched.byteSize,
+        truncated: fetched.truncated,
+      },
+    });
+    return {
+      text: fetched.text,
+      truncated: fetched.truncated,
+      byteSize: fetched.byteSize,
+    };
+  }
+
+  /**
    * Accessors used by sibling services that share the same Google
    * connection state. Currently consumed by GmailDraftSuggestService
    * (ADR-0011) which reads the source message via the same surface
@@ -555,6 +655,110 @@ export class GoogleService {
         return { items, partialFailures };
       },
     });
+  }
+
+  /**
+   * Memory-bootstrap helper: fetch recent Gmail messages with body
+   * content so the local memory store can answer personal questions
+   * without making Gmail a chat-time dependency. The returned body is
+   * never audit-logged here; only counts and message ids are recorded.
+   */
+  async listGmailMessagesForMemory(
+    limit = 10,
+  ): Promise<
+    | {
+        state: "ok";
+        items: Array<{
+          id: string;
+          threadId: string;
+          fromName: string;
+          fromAddress: string;
+          subject: string;
+          receivedAt: string;
+          snippet: string;
+          bodyText: string;
+        }>;
+        partialFailures: number;
+      }
+    | { state: "not-configured" | "not-connected" | "scope-missing"; reason: string }
+  > {
+    if (!this.oauth) {
+      return { state: "not-configured", reason: "Google OAuth not configured." };
+    }
+    let tokens: StoredTokens | null;
+    try {
+      tokens = await this.oauth.getAccessToken();
+    } catch (err) {
+      const handled = await this.handleAuthFailure("google.gmail.message.read", err);
+      if (handled.disconnected) {
+        return { state: "not-connected", reason: handled.reason };
+      }
+      throw err;
+    }
+    if (!tokens) {
+      return { state: "not-connected", reason: "Google is not connected." };
+    }
+    const scopes = tokens.scope.split(/\s+/).filter(Boolean);
+    if (!hasGmailReadAccess(scopes)) {
+      return {
+        state: "scope-missing",
+        reason: "The stored token does not include the Gmail scope.",
+      };
+    }
+    const { items: snippets, partialFailures } = await this.gmail.listRecentInbox(
+      tokens.accessToken,
+      limit,
+    );
+    const items: Array<{
+      id: string;
+      threadId: string;
+      fromName: string;
+      fromAddress: string;
+      subject: string;
+      receivedAt: string;
+      snippet: string;
+      bodyText: string;
+    }> = [];
+    let detailFailures = partialFailures;
+    for (const s of snippets) {
+      try {
+        const detail = await this.gmail.getMessageDetail(tokens.accessToken, s.id);
+        if (!detail) {
+          detailFailures++;
+          continue;
+        }
+        items.push({
+          id: detail.id,
+          threadId: detail.threadId,
+          fromName: detail.from.name,
+          fromAddress: detail.from.address,
+          subject: detail.subject,
+          receivedAt: detail.receivedAt,
+          snippet: detail.snippet,
+          bodyText: detail.bodyText,
+        });
+      } catch {
+        detailFailures++;
+      }
+    }
+    this.audit.append({
+      actor: "backend.services.google.gmail",
+      actionClass: "google.gmail.message.read",
+      riskClass: "low",
+      reversibility: "reversible",
+      target: "google:gmail:recent-memory",
+      outcome: detailFailures > 0 ? "partial" : "success",
+      detail: {
+        scope: GOOGLE_SCOPE_GMAIL_MODIFY,
+        op: "memory-sync",
+        requested: limit,
+        discovered: snippets.length,
+        fetched: items.length,
+        partialFailures: detailFailures,
+        messageIds: items.map((m) => m.id),
+      },
+    });
+    return { state: "ok", items, partialFailures: detailFailures };
   }
 
   async calendarUpcoming(limit?: number): Promise<CalendarSnippetsResponse> {

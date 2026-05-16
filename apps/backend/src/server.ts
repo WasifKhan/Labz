@@ -7,6 +7,8 @@ import { type AppConfig, loadConfig, redactConfig } from "./config.js";
 import { openDatabase } from "./db/index.js";
 import { AppError, toErrorEnvelope } from "./errors.js";
 import { OpenAiProvider } from "./providers/openai.js";
+import { OpenAiSpeechProvider } from "./providers/openai-speech.js";
+import { OpenAiEmbeddingProvider } from "./providers/openai-embeddings.js";
 import { registerHealthRoutes } from "./routes/health.js";
 import { registerHealthMetricsRoutes } from "./routes/health-metrics.js";
 import { registerStatusRoutes } from "./routes/status.js";
@@ -20,6 +22,8 @@ import { registerBankingRoutes } from "./routes/banking.js";
 import { registerPhoneRoutes } from "./routes/phone.js";
 import { registerSocialRoutes } from "./routes/social.js";
 import { registerPreferencesRoutes } from "./routes/preferences.js";
+import { registerVoiceRoutes } from "./routes/voice.js";
+import { registerWeatherRoutes } from "./routes/weather.js";
 import { InMemoryApprovalsService, type ApprovalsService } from "./services/approvals.js";
 import { InMemoryAuditLog, type AuditLog } from "./services/audit.js";
 import { BankingService } from "./services/banking.js";
@@ -41,22 +45,58 @@ import {
   type PreferencesService,
 } from "./services/preferences.js";
 import { SocialService } from "./services/social.js";
+import { OpenAiVoiceService, type VoiceService } from "./services/voice.js";
+import { WeatherService } from "./services/weather.js";
+import { ConversationService } from "./services/memory/conversation.js";
+import { MemoryStoreService } from "./services/memory/store.js";
+import { MemoryExtractionService } from "./services/memory/extraction.js";
+import { WidgetSnapshotService } from "./services/memory/widget-snapshots.js";
+import { DriveTruthSyncService } from "./services/memory/drive-sync.js";
+import { GmailMemorySyncService } from "./services/memory/gmail-sync.js";
+import { StartupContextService } from "./services/memory/startup.js";
+import { PersonalContextBootstrapService } from "./services/memory/context-bootstrap.js";
+import { EmbeddingBackfillService } from "./services/memory/embed-backfill.js";
+import { MemoryRollupService } from "./services/memory/rollup.js";
+import { SessionSummarizerService } from "./services/memory/summarizer.js";
+import { MemoryScheduler } from "./services/memory/scheduler.js";
+import { registerMemoryRoutes } from "./routes/memory.js";
+import { registerConversationRoutes } from "./routes/conversations.js";
+import { registerContextRoutes } from "./routes/context.js";
+import { registerAuthRoutes } from "./routes/auth.js";
+import { AuthService } from "./services/auth/index.js";
+import {
+  assertProductionAuthInvariants,
+  registerSecurityHooks,
+} from "./middleware/security.js";
 
 export interface BackendServices {
   audit: AuditLog;
   approvals: ApprovalsService;
+  auth: AuthService;
   banking: BankingService;
   chat: ChatService;
+  conversation: ConversationService;
+  driveTruthSync: DriveTruthSyncService;
+  embedBackfill: EmbeddingBackfillService;
+  gmailMemorySync: GmailMemorySyncService;
   google: GoogleService;
   gmailDraftSuggest: GmailDraftSuggestService;
   health: HealthService;
   integrations: IntegrationsRegistry;
   jobs: JobsService;
+  memoryRollup: MemoryRollupService;
+  memoryStore: MemoryStoreService;
   orchestration: OrchestrationService;
   personalContext: PersonalContextService;
   phone: PhoneService;
   preferences: PreferencesService;
+  sessionSummarizer: SessionSummarizerService;
   social: SocialService;
+  startupContext: StartupContextService;
+  contextBootstrap: PersonalContextBootstrapService;
+  voice: VoiceService;
+  weather: WeatherService;
+  widgetSnapshots: WidgetSnapshotService;
 }
 
 export interface BuildServerOptions {
@@ -66,6 +106,11 @@ export interface BuildServerOptions {
 
 export async function buildServer(opts: BuildServerOptions = {}): Promise<FastifyInstance> {
   const config = opts.config ?? loadConfig();
+
+  // ADR-0022 — refuse to start a production deployment with an unsafe
+  // auth configuration. Raises early so the error lands in the
+  // container logs instead of a silently-open backend.
+  assertProductionAuthInvariants(config);
 
   const app = Fastify({
     // Generate / propagate request ids for log + audit correlation.
@@ -104,8 +149,20 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
   app.log.info({ config: redactConfig(config) }, "backend.boot");
 
   await app.register(sensible);
+
+  // CORS — merge the legacy BACKEND_CORS_ORIGINS list with the
+  // auth-block's `WAZ_APP_ORIGIN` / `WAZ_ALLOWED_ORIGINS`. Wildcard
+  // is never used in production: an empty allowlist effectively
+  // disables cross-origin browser access. Same-origin requests
+  // (when the frontend is served from the same host as the API) are
+  // unaffected.
+  const corsOrigins = mergeCorsOrigins(
+    config.corsOrigins,
+    config.auth?.appOrigin ?? null,
+    config.auth?.allowedOrigins ?? [],
+  );
   await app.register(cors, {
-    origin: config.corsOrigins,
+    origin: corsOrigins.length > 0 ? corsOrigins : false,
     credentials: true,
   });
 
@@ -119,11 +176,141 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
     config.approvals.defaultTtlSeconds,
     audit,
   );
+  // ADR-0022 — application sign-in service.
+  const auth = new AuthService(config, audit);
+  await registerSecurityHooks(app, { config, auth });
   const provider = new OpenAiProvider(config.llm.openaiApiKey);
+  // ADR-0020: third authorized OpenAI consumer — the voice agent's
+  // TTS surface. Distinct provider class so the LlmProvider seam
+  // remains chat-only, and so future SpeechProvider swaps are local
+  // to this slot.
+  const speechProvider = new OpenAiSpeechProvider(config.llm.openaiApiKey);
+  // ADR-0023 — fourth authorised OpenAI consumer (semantic memory
+  // retrieval). The provider is only consumed by MemoryStoreService
+  // and EmbeddingBackfillService; no route embeds user input directly.
+  const embeddingProvider = new OpenAiEmbeddingProvider(config.llm.openaiApiKey);
   const google = new GoogleService(config, audit, approvals);
   const preferences = new SqlitePreferencesService(db, audit);
   const personalContext = new PersonalContextService(config, google, preferences);
-  const chat = new FoundationChatService(config, provider, audit, personalContext);
+  // ADR-0021 — persistent multi-layer memory.
+  const conversation = new ConversationService(
+    db,
+    audit,
+    config.memory?.conversationRetentionDays ?? 365,
+  );
+  const memoryStore = new MemoryStoreService(db, audit, {
+    embedder: embeddingProvider,
+    embeddingConfig: config.memory?.embeddings ?? null,
+  });
+  const widgetSnapshots = new WidgetSnapshotService(db, audit);
+  const memoryExtraction = new MemoryExtractionService(
+    memoryStore,
+    provider,
+    audit,
+    config.llm.openaiModel,
+    config.llm.openaiTimeoutMs,
+  );
+  const driveTruthSync = new DriveTruthSyncService(
+    config,
+    google,
+    memoryStore,
+    audit,
+    provider,
+    {
+      info: (obj, msg) => app.log.info(obj, msg),
+      warn: (obj, msg) => app.log.warn(obj, msg),
+      error: (obj, msg) => app.log.error(obj, msg),
+    },
+  );
+  const gmailMemorySync = new GmailMemorySyncService(
+    google,
+    memoryStore,
+    audit,
+    {
+      maxMessages: 10,
+      maxRecordChars: config.memory?.maxRecordChars ?? 1_200,
+    },
+    {
+      info: (obj, msg) => app.log.info(obj, msg),
+      warn: (obj, msg) => app.log.warn(obj, msg),
+      error: (obj, msg) => app.log.error(obj, msg),
+    },
+  );
+  const contextBootstrap = new PersonalContextBootstrapService(
+    config,
+    gmailMemorySync,
+    driveTruthSync,
+    memoryStore,
+    audit,
+    {
+      info: (obj, msg) => app.log.info(obj, msg),
+      warn: (obj, msg) => app.log.warn(obj, msg),
+      error: (obj, msg) => app.log.error(obj, msg),
+    },
+  );
+  const startupContext = new StartupContextService(
+    personalContext,
+    conversation,
+    memoryStore,
+    widgetSnapshots,
+    audit,
+    contextBootstrap,
+  );
+  // ADR-0023 + ADR-0024 — embedding backfill, rollup, summarizer,
+  // and the scheduler that owns the three intervals.
+  const embedBackfill = new EmbeddingBackfillService(memoryStore, audit);
+  const memoryRollup = new MemoryRollupService(db, memoryStore, audit, {
+    windowDays: config.memory?.rollup?.windowDays ?? 14,
+    minDistinctSessions: config.memory?.rollup?.minDistinctSessions ?? 3,
+    maxMessagesScanned: config.memory?.rollup?.maxMessagesScanned ?? 500,
+    promotedSalience: config.memory?.rollup?.promotedSalience ?? 55,
+    maxPromotedSalience: config.memory?.rollup?.maxPromotedSalience ?? 80,
+  });
+  const sessionSummarizer = new SessionSummarizerService(
+    conversation,
+    provider,
+    audit,
+    {
+      refreshEveryMessages: config.memory?.summary?.refreshEveryMessages ?? 4,
+      maxMessagesScanned: config.memory?.summary?.maxMessagesScanned ?? 24,
+      maxSummaryChars: config.memory?.maxSessionSummaryChars ?? 1_200,
+    },
+    config.llm.openaiModel,
+    config.llm.openaiTimeoutMs,
+  );
+  const memoryScheduler = new MemoryScheduler(
+    driveTruthSync,
+    memoryRollup,
+    sessionSummarizer,
+    audit,
+    {
+      driveSyncIntervalMinutes: config.memory?.scheduler?.driveSyncIntervalMinutes ?? 0,
+      driveSyncAtBoot: config.memory?.scheduler?.driveSyncAtBoot ?? false,
+      rollupIntervalMinutes: config.memory?.scheduler?.rollupIntervalMinutes ?? 0,
+      sessionSummaryIntervalMinutes:
+        config.memory?.scheduler?.sessionSummaryIntervalMinutes ?? 0,
+      startupDelayMs: config.memory?.scheduler?.startupDelayMs ?? 5_000,
+    },
+    {
+      info: (obj, msg) => app.log.info(obj, msg),
+      warn: (obj, msg) => app.log.warn(obj, msg),
+      error: (obj, msg) => app.log.error(obj, msg),
+    },
+  );
+  app.addHook("onClose", async () => {
+    memoryScheduler.stop();
+  });
+  const chat = new FoundationChatService({
+    config,
+    provider,
+    audit,
+    personalContext,
+    conversation,
+    memoryStore,
+    memoryExtraction,
+    sessionSummarizer,
+    contextBootstrap,
+  });
   // ADR-0011: second authorised LlmProvider consumer. The seam used here
   // is the same `LlmProvider` interface — no new SDK import.
   const gmailDraftSuggest = new GmailDraftSuggestService({
@@ -141,6 +328,14 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
   });
   const banking = new BankingService(config, audit);
   const phone = new PhoneService(config, audit);
+  const voice = new OpenAiVoiceService(config, speechProvider, audit);
+  const weather = new WeatherService(config, audit, {
+    logger: {
+      info: (obj, msg) => app.log.info(obj, msg),
+      warn: (obj, msg) => app.log.warn(obj, msg),
+      error: (obj, msg) => app.log.error(obj, msg),
+    },
+  });
   const health = new HealthService(config, audit);
   const social = new SocialService(config, audit);
   const integrations = new IntegrationsRegistry(config, google, jobs, banking);
@@ -155,21 +350,51 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
   app.decorate("services", {
     audit,
     approvals,
+    auth,
     banking,
     chat,
+    conversation,
+    driveTruthSync,
+    embedBackfill,
+    gmailMemorySync,
     google,
     gmailDraftSuggest,
     health,
     integrations,
     jobs,
+    memoryRollup,
+    memoryStore,
     orchestration,
     personalContext,
     phone,
     preferences,
+    sessionSummarizer,
     social,
+    startupContext,
+    contextBootstrap,
+    voice,
+    weather,
+    widgetSnapshots,
+  });
+
+  // ADR-0024 — start the memory scheduler after services are
+  // decorated so any tick has every service it could need. The
+  // scheduler's own `start()` is idempotent and waits for the
+  // configured startup delay before the first tick.
+  app.addHook("onReady", async () => {
+    void contextBootstrap.start("server-ready").catch((err) => {
+      app.log.error({ err }, "memory.context-bootstrap.failed");
+    });
+    memoryScheduler.start();
   });
 
   // ---- Routes ----
+  // Auth routes register first so that PUBLIC_PATHS resolves them
+  // before any gated handler can intercept (Fastify ordering is by
+  // registration, but the security gate is an onRequest hook that
+  // runs before any handler regardless — this order is for
+  // readability only).
+  await registerAuthRoutes(app);
   await registerHealthRoutes(app);
   await registerStatusRoutes(app);
   await registerChatRoutes(app);
@@ -183,6 +408,11 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
   await registerHealthMetricsRoutes(app);
   await registerSocialRoutes(app);
   await registerPreferencesRoutes(app);
+  await registerVoiceRoutes(app);
+  await registerWeatherRoutes(app);
+  await registerMemoryRoutes(app);
+  await registerConversationRoutes(app);
+  await registerContextRoutes(app);
 
   // ---- Error handler ----
   app.setErrorHandler((err: FastifyError, req, reply) => {
@@ -235,6 +465,30 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
   });
 
   return app;
+}
+
+/**
+ * Merge the legacy `BACKEND_CORS_ORIGINS` list with the auth-block's
+ * `WAZ_APP_ORIGIN` / `WAZ_ALLOWED_ORIGINS`. Removes duplicates,
+ * strips trailing slashes. Never returns "*".
+ */
+function mergeCorsOrigins(
+  base: string[],
+  appOrigin: string | null,
+  allowed: string[],
+): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const push = (raw: string) => {
+    const v = raw.trim().replace(/\/$/, "");
+    if (!v || v === "*" || seen.has(v)) return;
+    seen.add(v);
+    out.push(v);
+  };
+  for (const v of base) push(v);
+  if (appOrigin) push(appOrigin);
+  for (const v of allowed) push(v);
+  return out;
 }
 
 async function main() {

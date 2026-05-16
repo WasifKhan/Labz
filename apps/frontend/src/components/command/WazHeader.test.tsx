@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import type { WakeupGreeting } from "../../lib/greeting";
+import { emitVoiceStatus } from "../../lib/voice/status";
 import { FocusProvider } from "../focus/context";
 import { CommandProvider } from "./context";
 import { WazHeader, __resetWakeupForTests } from "./WazHeader";
@@ -226,5 +227,16 @@ describe("WazHeader — wakeup greeting", () => {
     g.shouldSpeak = false;
     renderHeader(g);
     expect(speakCalls.length).toBe(0);
+  });
+
+  it("surfaces a single sound action when the browser requires a gesture", () => {
+    renderHeader(makeGreeting("Tap test."));
+    act(() => {
+      emitVoiceStatus({ reason: "autoplay-required", adapterId: "server-tts" });
+    });
+    const action = container.querySelector<HTMLButtonElement>(
+      "button.waz-header-sound-action",
+    );
+    expect(action?.textContent).toBe("Enable sound");
   });
 });

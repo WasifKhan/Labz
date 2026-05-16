@@ -10,7 +10,8 @@ import type { ChatResponse } from "@waz/contracts";
 
 import { api, errorMessage } from "../../lib/api";
 import { type WakeupGreeting } from "../../lib/greeting";
-import { speak, voiceAvailable } from "../../lib/voice";
+import { readSessionId, writeSessionId } from "../../lib/sessionId";
+import { speak, subscribeVoiceStatus, voiceAvailable } from "../../lib/voice";
 import { WazPresence, type WazState } from "../WazPresence";
 import { useFocus } from "../focus/context";
 import { useCommand } from "./context";
@@ -72,15 +73,36 @@ export function WazHeader({
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState<Reply>({ kind: "none" });
   const [listening, setListening] = useState(false);
+  const [soundActionNeeded, setSoundActionNeeded] = useState(false);
   const settleTimer = useRef<number | null>(null);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const greetingShownRef = useRef(false);
+  const lastSpokenTextRef = useRef<string | null>(null);
 
   const { focus, setFocus, clearFocus } = useFocus();
   const { getHandlers, getEntries, getActiveContext } = useCommand();
 
   const sttSupported = useMemo(() => Boolean(getRecognitionCtor()), []);
   const ttsSupported = useMemo(() => voiceAvailable(), []);
+
+  useEffect(
+    () =>
+      subscribeVoiceStatus((event) => {
+        if (event.reason === "autoplay-required") {
+          setSoundActionNeeded(true);
+          return;
+        }
+        if (
+          event.reason === "voice-ready" ||
+          event.reason === "browser-permission-blocked" ||
+          event.reason === "audio-engine-not-initialized" ||
+          event.reason === "voice-provider-failure"
+        ) {
+          setSoundActionNeeded(false);
+        }
+      }),
+    [],
+  );
 
   // Display + speak the wakeup greeting exactly once when it first
   // becomes non-null. The module-level `wakeupSpoken` latch survives
@@ -100,6 +122,7 @@ export function WazHeader({
       document.visibilityState !== "hidden"
     ) {
       wakeupSpoken = true;
+      lastSpokenTextRef.current = greeting.message;
       speak(greeting.message);
     }
   }, [greeting, ttsSupported]);
@@ -190,7 +213,10 @@ export function WazHeader({
           await active.onModify(intent.hint);
         }
         setReply({ kind: "ok", text: `Saved: ${intent.preference.note}` });
-        if (ttsSupported) speak("Saved.");
+        if (ttsSupported) {
+          lastSpokenTextRef.current = "Saved.";
+          speak("Saved.");
+        }
         setInput("");
         scheduleIdle();
         clearReplyLater();
@@ -238,13 +264,24 @@ export function WazHeader({
     setReply({ kind: "none" });
     onStateChange("thinking");
     try {
-      const value: ChatResponse = await api.chat({ prompt: text });
+      // Persistent conversation thread (ADR-0021). The session id
+      // lives in localStorage so a refresh stays in the same
+      // thread; the backend echoes the canonical id back which we
+      // re-latch in case a fresh session was minted.
+      const value: ChatResponse = await api.chat({
+        prompt: text,
+        sessionId: readSessionId() ?? undefined,
+      });
+      if (value.sessionId) writeSessionId(value.sessionId);
       onStateChange("speaking");
       setReply({ kind: "ok", text: value.content });
       // The Voice Agent prepares the spoken form (strips markdown,
       // truncates to the profile's max utterance length). The text
       // shown on screen is the unmodified response.
-      if (ttsSupported) speak(value.content);
+      if (ttsSupported) {
+        lastSpokenTextRef.current = value.content;
+        speak(value.content);
+      }
       setInput("");
       scheduleIdle();
       clearReplyLater();
@@ -306,6 +343,12 @@ export function WazHeader({
     }
   }
 
+  function onEnableSound() {
+    const text = lastSpokenTextRef.current;
+    setSoundActionNeeded(false);
+    if (text) speak(text, { interrupt: true });
+  }
+
   return (
     <header className="waz-header" aria-label="Waz command bar">
       <div className="waz-header-row">
@@ -352,12 +395,38 @@ export function WazHeader({
           </button>
         </form>
       </div>
-      <WazHeaderReply reply={reply} state={state} />
+      <WazHeaderReply
+        reply={reply}
+        state={state}
+        soundActionNeeded={soundActionNeeded}
+        onEnableSound={onEnableSound}
+      />
     </header>
   );
 }
 
-function WazHeaderReply({ reply, state }: { reply: Reply; state: WazState }) {
+function WazHeaderReply({
+  reply,
+  state,
+  soundActionNeeded,
+  onEnableSound,
+}: {
+  reply: Reply;
+  state: WazState;
+  soundActionNeeded: boolean;
+  onEnableSound: () => void;
+}) {
+  if (soundActionNeeded) {
+    return (
+      <button
+        type="button"
+        className="waz-header-sound-action"
+        onClick={onEnableSound}
+      >
+        Enable sound
+      </button>
+    );
+  }
   if (reply.kind === "error") {
     return (
       <p className="waz-header-reply waz-header-reply-error" role="alert">

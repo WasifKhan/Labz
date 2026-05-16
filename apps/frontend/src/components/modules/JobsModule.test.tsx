@@ -426,7 +426,7 @@ describe("JobsModule rail card — dismiss (X) and history header (ADR-0013)", (
     expect((container.textContent ?? "")).toContain("Keep Me");
   });
 
-  it("apply / dismiss buttons do not bubble into the card's open handler", async () => {
+  it("apply / dismiss buttons do not bubble into the card's open handler, and apply routes focus to the job's Focus Panel detail", async () => {
     apiMock.jobs.applyCanonical.mockResolvedValueOnce({
       record: {
         id: "aa-1",
@@ -494,7 +494,19 @@ describe("JobsModule rail card — dismiss (X) and history header (ADR-0013)", (
       await Promise.resolve();
       await Promise.resolve();
     });
+    // Apply must NOT call the rail's bubbling open handler (`toggleFocus`),
+    // because that handler "closes" focus on a re-click and that's the
+    // wrong UX for an Apply.
     expect(toggleFocusSpy).not.toHaveBeenCalled();
+    // It MUST, however, focus the job's detail view in the center widget
+    // — the apply flow is the workspace, not a rail-only progress strip.
+    expect(setFocusSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "job", id: "cj-x" }),
+    );
+    // The shared apply call still ran.
+    expect(apiMock.jobs.applyCanonical).toHaveBeenCalledWith("cj-x", {
+      idempotencyKey: "apply:cj-x",
+    });
   });
 
   it("clicking the Jobs header opens the persistent history view", async () => {

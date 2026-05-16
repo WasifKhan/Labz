@@ -1,8 +1,7 @@
 # Integrations
 
-This directory will house one spec per external integration Wasif
-chooses to connect. **No integrations are currently authorized or
-implemented.**
+This directory houses one spec per external integration or public data
+source Wasif chooses to connect or authorize.
 
 See scoped rules in [`./CLAUDE.md`](./CLAUDE.md), and use the
 [integration template](./integration-template.md) for new specs.
@@ -30,3 +29,8 @@ connections.
 For each, a spec must be written before any code is written, and an
 ADR must record the authorization decision before the integration
 becomes active.
+
+## Authorized specs
+
+- [Weather](./weather.md) — public, no-account Toronto weather for the
+  home header, authorized by ADR-0025.

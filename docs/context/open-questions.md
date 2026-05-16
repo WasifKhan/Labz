@@ -20,9 +20,12 @@ place (struck through or moved to a "resolved" section).
   Node or move to a different language.
 - **Persistence layer(s)** per memory layer (relational, document,
   graph, vector, mix). Partially staged by ADR-0002 (Postgres
-  placeholder, no schema). A schema ADR is required before any
-  memory layer is implemented. (Blocks: Personal Context and Memory
-  agent.)
+  placeholder, no schema). The foundation slice now lives on
+  SQLite under
+  [`../adr/0021-persistent-memory-and-wasif-transparency.md`](../adr/0021-persistent-memory-and-wasif-transparency.md)
+  with the conversation log, durable memory, source-summaries, and
+  widget-snapshots tables (schema_version = 8). Embedding /
+  semantic recall and cross-device sync remain open follow-ups.
 - **Background-execution runtime** and scheduler. (Blocks:
   Orchestration agent, integrations that need polling, briefings.)
 - **Secrets backend.** Local `.env` plus a 0600 token file at
@@ -34,8 +37,12 @@ place (struck through or moved to a "resolved" section).
   Permissioning agent; any non-local deploy.)
 - **Deployment target** (local-first, cloud, hybrid). ADR-0002
   fixes "local-first single-host Docker Compose" for the
-  foundation; remote-deploy targets are still open. (Blocks:
-  anything in `infrastructure/` beyond local.)
+  foundation; the public-but-private hosted layout — Vercel
+  (frontend) + Render persistent container (backend) — is fixed by
+  [ADR-0022](../adr/0022-public-hosting-private-access.md). Local
+  Docker Compose remains the dev mode. Other remote-deploy targets
+  remain open. (Blocks: anything in `infrastructure/` beyond local
+  or this layout.)
 - **Container / packaging mechanism.** Foundation uses Docker
   Compose plus local-path TS packages under `packages/`. A more
   formal monorepo tool is still an open decision.

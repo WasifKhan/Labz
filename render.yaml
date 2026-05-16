@@ -1,0 +1,103 @@
+# Waz backend — Render (https://render.com) deployment manifest.
+#
+# Why Render: the backend is a long-running Fastify process with
+# better-sqlite3 (persistent FS), a 0600 token-store file, and an
+# optional Puppeteer + Chromium runtime (ADR-0018). None of those fit
+# Vercel's serverless / read-only-FS runtime. The frontend ships
+# separately to Vercel (see apps/frontend/vercel.json).
+#
+# After the first deploy:
+#   1. Set the secret env vars in the Render dashboard (everything
+#      flagged `sync: false` below).
+#   2. Attach the persistent disk (auto-provisioned by this manifest)
+#      at /app/apps/backend/data — already wired below.
+#   3. Update `WAZ_APP_ORIGIN` / `AUTH_LOGIN_CALLBACK_URL` once the
+#      final domain (e.g. https://waz.ai) is decided.
+#   4. Add the production callback URL
+#      (`https://<api-domain>/api/auth/google/callback`) to the
+#      Google OAuth client.
+
+services:
+  - type: web
+    name: waz-backend
+    runtime: docker
+    rootDir: .
+    dockerfilePath: ./apps/backend/Dockerfile
+    dockerContext: .
+    plan: starter
+    healthCheckPath: /health
+    autoDeploy: true
+    branch: main
+    disk:
+      # `data/` holds the SQLite DB, the google-tokens.json file,
+      # and any other durable state. Must persist across deploys.
+      name: waz-backend-data
+      mountPath: /app/apps/backend/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: BACKEND_HOST
+        value: 0.0.0.0
+      - key: BACKEND_PORT
+        value: 4000
+      - key: WAZ_VERSION
+        sync: false
+
+      # --- App-level sign-in (ADR-0022) ---
+      # Refused at boot if missing in production.
+      - key: WAZ_ALLOWED_EMAIL
+        value: wasif.k1112@gmail.com
+      - key: AUTH_GOOGLE_CLIENT_ID
+        sync: false
+      - key: AUTH_GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: AUTH_SESSION_SECRET
+        # `generateValue: true` makes Render produce a 32-char secret
+        # at first deploy and persist it; never appears in source.
+        generateValue: true
+      - key: AUTH_COOKIE_SECURE
+        value: "true"
+      - key: AUTH_COOKIE_SAMESITE
+        value: "lax"
+      # Set both of these once the final domain is decided. Examples:
+      #   WAZ_APP_ORIGIN=https://waz.ai
+      #   AUTH_LOGIN_CALLBACK_URL=https://api.waz.ai/api/auth/google/callback
+      - key: WAZ_APP_ORIGIN
+        sync: false
+      - key: AUTH_LOGIN_CALLBACK_URL
+        sync: false
+      - key: AUTH_POST_LOGIN_REDIRECT
+        sync: false
+      - key: AUTH_POST_LOGIN_FAILURE_REDIRECT
+        sync: false
+      - key: AUTH_LOGIN_PAGE_URL
+        sync: false
+      # If the frontend and backend share a parent domain (e.g.
+      # `waz.ai` and `api.waz.ai`), set this to `.waz.ai` so the
+      # session cookie is sent from the SPA. Leave unset for cross-
+      # site (different parent domains) — cookies will then be
+      # host-only on the backend and must use SameSite=None +
+      # Secure, which the SPA's `credentials: "include"` requires.
+      - key: AUTH_COOKIE_DOMAIN
+        sync: false
+      - key: WAZ_ALLOWED_ORIGINS
+        sync: false
+
+      # --- Existing Google API OAuth (Gmail / Drive / Calendar) ---
+      # Distinct from the sign-in client above. Same Google project
+      # is OK; same client id is NOT recommended (different scopes).
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REDIRECT_URI
+        sync: false
+
+      # --- OpenAI (ADR-0003 / 0011 / 0020) ---
+      - key: OPENAI_API_KEY
+        sync: false
+
+      # --- DB ---
+      - key: WAZ_SQLITE_PATH
+        value: /app/apps/backend/data/waz.sqlite

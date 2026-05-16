@@ -1,0 +1,25 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "version": 2,
+  "framework": "vite",
+  "buildCommand": "cd ../.. && npm --prefix packages/contracts install --no-audit --no-fund && npm --prefix packages/contracts run build && cd apps/frontend && npm install --no-audit --no-fund && npm run build",
+  "outputDirectory": "dist",
+  "installCommand": "echo skip-install",
+  "devCommand": "npm run dev",
+  "rewrites": [
+    { "source": "/login", "destination": "/index.html" },
+    { "source": "/access-denied", "destination": "/index.html" }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "Permissions-Policy", "value": "geolocation=(), microphone=(), camera=(), payment=(), usb=()" },
+        { "key": "Strict-Transport-Security", "value": "max-age=63072000; includeSubDomains; preload" }
+      ]
+    }
+  ]
+}

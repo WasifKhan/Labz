@@ -446,6 +446,21 @@ lifted by an accepted ADR — Claude must NOT treat them as forbidden:
   Drive mutation, banking) keep their existing CAPTCHA posture and
   are not authorized to invoke the solver under Band A.
 
+- **Scheduled in-process memory tasks — Drive truth/diary sync,
+  episodic-to-durable rollup, rolling session summary.** Authorized
+  by [ADR-0024](./docs/adr/0024-scheduled-memory-tasks.md). This is
+  the *only* auto-running background worker authorised so far; every
+  other "auto-running background worker that takes external actions"
+  remains blocked. The scheduled Drive sync uses the existing
+  Drive **read** scope, never writes back to Drive, and never touches
+  any host outside Google's API; the rollup and summarizer are
+  local-only. Each task is opt-in via `WAZ_MEMORY_*_INTERVAL_MINUTES`
+  (default `0` = disabled), is lifecycle-bound to the Fastify
+  server's `onClose`, and emits `waz.memory.scheduler.tick` audit
+  entries on every pass. Adding a fourth scheduled task — or
+  scheduling any task that mutates external state — requires a new
+  ADR.
+
 ---
 
 ## 13. Home-screen layout constitution
@@ -612,3 +627,150 @@ Response discipline:
 - Cite files by path and (where useful) line.
 - Report what was actually done — files touched, validation actually
   run, reviewers actually invoked — not what was intended.
+
+---
+
+## 16. Wasif-first transparency principle (ADR-0021)
+
+Waz has one user (ADR-0007). The product implication is
+load-bearing for memory and personal-context surfaces:
+
+> **Nothing in Wasif's own personal context is treated as private
+> *from Wasif*.** Waz may expose, summarize, quote, reason over,
+> and apply Wasif's own information when it improves the answer.
+
+Concretely:
+
+- The persistent memory subsystem (conversation log, durable
+  memory records, Drive truth/diary summaries, widget snapshots,
+  banking/calendar/email context) is built specifically so Waz
+  can leverage everything it knows about Wasif on Wasif's behalf.
+- Retrieval does **not** filter records out of the chat prompt
+  on a "looks sensitive" heuristic. There is no user-facing
+  privacy barrier between Wasif and his own data.
+- UI copy must not hedge or apologise for surfacing Wasif's own
+  diary, truth folders, finances, history, etc. when doing so is
+  useful. No "this might be sensitive" warnings on Wasif's own
+  dashboard.
+- Inspection and revocation are still first-class. Wasif can
+  list every memory record and delete any of them
+  (`/api/memory`, `/api/conversations`, ADR-0021 §3).
+- Audit logging still applies. Every read and write of a memory
+  record produces an audit entry so accidental over-retrieval
+  can be debugged.
+
+This principle does **not** weaken §5 or §12 in any way. The
+existing rules — never send/post/delete/share without consent,
+never embed secrets, never widen scope silently — apply
+unchanged to **outbound** flows. The Sensitive memory layer in
+`docs/memory/memory-architecture.md` still gates third-party
+egress; it does not gate Wasif's own dashboard.
+
+A change that introduces a "this is sensitive, hide it from
+Wasif" filter on his own personal-context surface is a
+constitutional regression. Reviewers must reject it.
+
+---
+
+## 17. Persistent memory (ADR-0021)
+
+The persistent multi-layer memory subsystem is part of Waz's
+durable contract:
+
+- The conversation log retains user / assistant / event messages
+  for one year by default (env-configurable). It is the system
+  of record for chat content; the audit log records metadata
+  only.
+- Durable memory records (facts, preferences, corrections,
+  themes, projects, relationships, notes) are source-attributed,
+  salience-ranked, and revocable.
+- Drive truth-objective, truth-subjective, and diary folders are
+  first-class personalisation sources. Sync is incremental via
+  `(fileId, modifiedTime)` change-detection.
+- Startup builds a compact context bundle from local SQLite only.
+  No external API calls live in the boot path.
+
+When changing chat, memory, or any source that feeds the startup
+bundle, update `docs/memory/memory-architecture.md` and (when
+behaviour changes) file or amend the ADR. Do **not** drop the
+persistent log to "simplify" a refactor — losing memory is a
+breaking product change.
+
+---
+
+## 18. Public hosting, private access (ADR-0022)
+
+Waz may be hosted publicly on a domain (eventually `waz.ai`) so
+Wasif can use it from any machine, but Waz is **not** becoming a
+multi-user product. The hosted instance has exactly one user and
+exactly one sign-in surface.
+
+Hard, non-negotiable rules. A change that weakens any of these is a
+constitutional regression — reviewers must reject it.
+
+1. **Production sign-in is Google OAuth, allowlisted to a single
+   email.** `WAZ_ALLOWED_EMAIL=wasif.k1112@gmail.com`. Compared
+   case-insensitively after trimming. Every other Google identity
+   is rejected with 403.
+
+2. **No other login surface exists in production.** No password
+   flow, no anonymous mode, no demo mode, no magic-link flow, no
+   guest mode, no impersonation, no admin/superuser bypass, no
+   service-account key login. Adding any of these requires a new
+   ADR that explicitly supersedes ADR-0022.
+
+3. **Server-side enforcement is mandatory.** Every private route
+   passes through the auth gate in
+   `apps/backend/src/middleware/security.ts`. Client-side UI gating
+   is in addition to — never instead of — the server gate. A route
+   that bypasses the gate without explicit listing in `PUBLIC_PATHS`
+   is a bug.
+
+4. **Production refuses to boot with an unsafe auth config.**
+   `assertProductionAuthInvariants` checks the env at startup and
+   raises if any of the required variables are missing / weak /
+   contradictory (short session secret, dev bypass set,
+   `AUTH_COOKIE_SECURE=false`, no allowed origin). Don't silence
+   this check.
+
+5. **Dev bypass cannot run in production.**
+   `WAZ_ENABLE_DEV_AUTH_BYPASS=true` is refused at boot when
+   `NODE_ENV=production`. Local development with `AUTH_*` unset
+   falls open with a logged warning — that is fine for `localhost`
+   but never acceptable in a hosted environment.
+
+6. **The sign-in OAuth client is distinct from the Gmail / Drive /
+   Calendar client.** ADR-0009 grants Waz access to Wasif's Google
+   data; ADR-0022's client only confirms identity. Same Google
+   project is fine; same client id / secret is not. Reusing one
+   client for both purposes is rejected.
+
+7. **Session cookies are HttpOnly, signed, and bounded.** HMAC-SHA256
+   with a >= 32-char secret; default 7-day TTL; `Secure` in
+   production; `SameSite=Lax` unless a fully cross-site layout
+   forces `SameSite=None` (which itself requires Secure). The
+   browser must never receive or set a session secret.
+
+8. **Every sign-in attempt is audit-logged.** `waz.auth.login.*`,
+   `waz.auth.logout`, `waz.auth.request.rejected`,
+   `waz.auth.rate_limited`. Logged metadata only — never the
+   `id_token`, access token, state nonce, or cookie value.
+
+9. **CORS in production is never `*`.** The backend requires at
+   least one of `WAZ_APP_ORIGIN` / `WAZ_ALLOWED_ORIGINS` to be set
+   in production. Cookies travel only across origins on the
+   allowlist.
+
+10. **The existing permission and risk model is unchanged.** §5,
+    §12, §16 still apply unmodified. ADR-0022 is *only* about
+    whether the browser is allowed to reach Waz at all — it does
+    not authorise any new outbound action, integration, or scope.
+
+The deployment model assumes a split deployment: frontend on
+Vercel, backend on a persistent host (Render is the chosen
+reference). Forcing the backend onto serverless is rejected — see
+ADR-0022's "Alternatives considered".
+
+Operating docs:
+[`docs/deployment/`](./docs/deployment/) — deployment guide, env
+vars, Google OAuth setup, domain checklist.

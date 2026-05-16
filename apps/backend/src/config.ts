@@ -26,6 +26,12 @@ function readOptional(name: string): string | null {
   return v === undefined || v === "" ? null : v;
 }
 
+function clampInt(value: number, min: number, max: number): number {
+  const trunc = Math.trunc(value);
+  if (Number.isNaN(trunc)) return min;
+  return Math.min(Math.max(trunc, min), max);
+}
+
 /**
  * Merge an optional primary slug + an optional comma-separated list
  * of secondary slugs into one de-duplicated array. Preserves input
@@ -76,6 +82,24 @@ export interface AppConfig {
     openaiMaxOutputTokens: number;
     /** Request timeout in ms for the foundation-test chat. */
     openaiTimeoutMs: number;
+    /**
+     * Default OpenAI TTS model (ADR-0020). `gpt-4o-mini-tts` is the
+     * only model in the catalog that accepts the `instructions`
+     * field, which we use to forward the VoiceProfile stylePrompt.
+     */
+    openaiTtsModel: string;
+    /**
+     * Default OpenAI TTS voice id (ADR-0020). `ash` is the closest
+     * public-catalog match to Waz's "chill, laid-back, young-adult
+     * NA male" direction. Public catalog only — no cloned voices.
+     */
+    openaiTtsVoice: string;
+    /** Default audio format. Web `Audio` plays mp3 reliably. */
+    openaiTtsFormat: "mp3" | "wav" | "opus" | "aac" | "flac" | "pcm";
+    /** Request timeout in ms for /v1/audio/speech. */
+    openaiTtsTimeoutMs: number;
+    /** Hard server-side cap on per-call text length. */
+    openaiTtsMaxInputChars: number;
   };
   google: {
     /** True iff client id + secret + redirect URI are present. */
@@ -146,6 +170,18 @@ export interface AppConfig {
      * wire-POST path without a startup error.
      */
     browserApplyEnabled: boolean;
+  };
+  /**
+   * Public weather source for ambient home-page status (ADR-0025).
+   * Open-Meteo requires no account credentials for this use. The
+   * default location is Toronto, Ontario; adding more locations is a
+   * config/service extension, not a frontend hard-code.
+   */
+  weather: {
+    provider: "open-meteo" | "none";
+    timeoutMs: number;
+    cacheTtlMs: number;
+    staleAfterMs: number;
   };
   /**
    * Banking integration (CIBC via a Plaid/Flinks-style provider).
@@ -290,6 +326,89 @@ export interface AppConfig {
     resumeNameHint: string;
   };
   /**
+   * Persistent-memory configuration (ADR-0021). All values have
+   * conservative defaults so the foundation slice keeps working
+   * even when no env vars are set. Drive truth-folder ids are
+   * optional — the sync simply skips folders that are not
+   * configured.
+   */
+  memory: {
+    /** Conversation-log retention window in days. Default 365. */
+    conversationRetentionDays: number;
+    /** Max durable-memory records returned to the chat prompt. */
+    maxPromptRecords: number;
+    /** Max messages of recent history quoted in the chat prompt. */
+    maxPromptHistoryMessages: number;
+    /** Hard cap on raw memory content in a single record (chars). */
+    maxRecordChars: number;
+    /** Default salience for LLM-extracted records (0..100). */
+    defaultExtractionSalience: number;
+    /** Cap on rolling-summary chars per session. */
+    maxSessionSummaryChars: number;
+    /** Whether the chat service should run opportunistic LLM extraction. */
+    extractionEnabled: boolean;
+    /** Folder ids for Drive-backed truth/diary memory. Null = not configured. */
+    driveTruthObjectiveFolderId: string | null;
+    driveTruthSubjectiveFolderId: string | null;
+    driveDiaryFolderId: string | null;
+    /** Per-file byte cap when summarizing a Drive document. */
+    driveFileByteCap: number;
+    /** Max files fetched per folder per sync. */
+    driveMaxFilesPerFolder: number;
+    /**
+     * Semantic-retrieval embeddings (ADR-0023). Off by default in
+     * the foundation slice; opt-in via `WAZ_MEMORY_EMBEDDINGS=true`.
+     * When off, retrieval falls back to the ADR-0021 lexical /
+     * salience / recency blend.
+     */
+    embeddings: {
+      enabled: boolean;
+      model: string;
+      dim: number;
+      batchSize: number;
+      timeoutMs: number;
+      /** Weight applied to cosine similarity in the blended score. */
+      cosineWeight: number;
+    };
+    /**
+     * Scheduled memory tasks (ADR-0024). Each interval is in
+     * minutes; `0` disables that task. The Drive sync also has a
+     * `runAtBoot` toggle so the first pass can fire after startup
+     * regardless of interval.
+     */
+    scheduler: {
+      driveSyncIntervalMinutes: number;
+      driveSyncAtBoot: boolean;
+      rollupIntervalMinutes: number;
+      sessionSummaryIntervalMinutes: number;
+      /** Delay before the first scheduled tick (ms). */
+      startupDelayMs: number;
+    };
+    /**
+     * Episodic-to-durable rollup tuning (ADR-0024). The default
+     * heuristic promotes a phrase to a durable `theme` record when
+     * it appears in `minDistinctSessions` distinct chat sessions
+     * inside `windowDays`.
+     */
+    rollup: {
+      windowDays: number;
+      minDistinctSessions: number;
+      maxMessagesScanned: number;
+      promotedSalience: number;
+      maxPromotedSalience: number;
+    };
+    /**
+     * Per-session rolling summary (ADR-0024). The chat service
+     * refreshes the summary every `refreshEveryMessages` total
+     * messages; the scheduler can additionally walk active
+     * sessions on an interval.
+     */
+    summary: {
+      refreshEveryMessages: number;
+      maxMessagesScanned: number;
+    };
+  };
+  /**
    * CAPTCHA solver (ADR-0019 Band A — `jobs.application.*` only).
    * Off by default. When `live === true` AND a provider + API key are
    * present, the ADR-0018 browser-driver routes detected CAPTCHA
@@ -308,6 +427,90 @@ export interface AppConfig {
      * this map short-circuits even when the solver is otherwise live.
      */
     allowlist: ReadonlyMap<string, ReadonlySet<string>>;
+  };
+  /**
+   * Application sign-in (ADR-0022). Distinct from the Google API
+   * OAuth flow under `google` above — that one grants Waz access to
+   * Wasif's Gmail / Drive / Calendar. THIS one decides whether the
+   * browser hitting Waz is allowed to see Waz at all.
+   *
+   * Production hard rules:
+   *   - `nodeEnv === "production"` and `configured === false` → boot
+   *     refuses (apps/backend/src/server.ts).
+   *   - `devBypass === true` is refused at boot in production.
+   *   - `allowedEmail` is the ONLY email permitted to authenticate;
+   *     every other Google identity is rejected with 403 even if it
+   *     successfully completes Google consent.
+   */
+  auth: {
+    /**
+     * True iff loginClientId + loginClientSecret + sessionSecret +
+     * allowedEmail are all set. When false in production the server
+     * refuses to start; in development the auth gate is disabled and
+     * a warning is logged.
+     */
+    configured: boolean;
+    /** Google OAuth client id used for *login* (not API access). */
+    loginClientId: string | null;
+    /** Google OAuth client secret used for *login*. Never logged. */
+    loginClientSecret: string | null;
+    /** Login callback URL registered with the Google OAuth client. */
+    loginCallbackUrl: string;
+    /** Where the browser is sent after a successful login. */
+    postLoginRedirect: string;
+    /** Where the browser is sent after a failed / rejected login. */
+    postLoginFailureRedirect: string;
+    /** Where unauthenticated browsers are sent (the SPA's /login). */
+    loginPageUrl: string;
+    /**
+     * The single email permitted to access this deployment. Compared
+     * case-insensitively after trimming. `null` means "no one is
+     * allowed" — a production deploy with `allowedEmail === null`
+     * refuses to start.
+     */
+    allowedEmail: string | null;
+    /**
+     * HMAC secret for signing session cookies. Must be >= 32 chars in
+     * production; shorter values refuse to boot. Never logged.
+     */
+    sessionSecret: string | null;
+    /** Session cookie name. */
+    cookieName: string;
+    /**
+     * Cookie Domain attribute. Null means host-only (the default and
+     * recommended for split frontend/backend on a shared parent
+     * domain like `.waz.ai`).
+     */
+    cookieDomain: string | null;
+    /** Cookie Secure flag. Forced to true in production. */
+    cookieSecure: boolean;
+    /**
+     * Cookie SameSite policy. "lax" works for top-level Google OAuth
+     * redirects; "none" is only valid when `cookieSecure === true`.
+     */
+    cookieSameSite: "lax" | "strict" | "none";
+    /** Session TTL in seconds. Defaults to 7d. */
+    sessionTtlSeconds: number;
+    /**
+     * Origins allowed to issue cross-site requests with credentials.
+     * When the frontend is hosted on a different origin from the
+     * backend (the production split layout), set
+     * `WAZ_APP_ORIGIN=https://<final-domain>` and the backend will
+     * include that origin in the CORS allowlist.
+     */
+    appOrigin: string | null;
+    /**
+     * Trusted origins for production. Used both for CORS and to
+     * reject login-callback redirects that don't match.
+     */
+    allowedOrigins: string[];
+    /**
+     * Hard development-only bypass. The middleware skips session
+     * validation and decorates the request with a synthetic
+     * `{ email: allowedEmail ?? "wasif.k1112@gmail.com" }` principal.
+     * REFUSED at boot when `nodeEnv === "production"`. Default: false.
+     */
+    devBypass: boolean;
   };
 }
 
@@ -334,6 +537,17 @@ export function loadConfig(): AppConfig {
       openaiModel: readString("OPENAI_MODEL", "gpt-4o-mini"),
       openaiMaxOutputTokens: readNumber("OPENAI_MAX_OUTPUT_TOKENS", 512),
       openaiTimeoutMs: readNumber("OPENAI_TIMEOUT_MS", 30_000),
+      openaiTtsModel: readString("OPENAI_TTS_MODEL", "gpt-4o-mini-tts"),
+      openaiTtsVoice: readString("OPENAI_TTS_VOICE", "ash"),
+      openaiTtsFormat: (() => {
+        const raw = readString("OPENAI_TTS_FORMAT", "mp3").trim().toLowerCase();
+        const allowed = ["mp3", "wav", "opus", "aac", "flac", "pcm"] as const;
+        return (allowed as readonly string[]).includes(raw)
+          ? (raw as (typeof allowed)[number])
+          : "mp3";
+      })(),
+      openaiTtsTimeoutMs: readNumber("OPENAI_TTS_TIMEOUT_MS", 30_000),
+      openaiTtsMaxInputChars: readNumber("OPENAI_TTS_MAX_INPUT_CHARS", 1_000),
     },
     google: (() => {
       const clientId = readOptional("GOOGLE_CLIENT_ID");
@@ -397,6 +611,25 @@ export function loadConfig(): AppConfig {
         ashbyOrgs,
         timeoutMs: readNumber("JOB_BOARDS_TIMEOUT_MS", 5_000),
         browserApplyEnabled: browserRaw !== "off",
+      };
+    })(),
+    weather: (() => {
+      const rawProvider = (readOptional("WAZ_WEATHER_PROVIDER") ?? "open-meteo").toLowerCase();
+      const provider: AppConfig["weather"]["provider"] =
+        rawProvider === "none" ? "none" : "open-meteo";
+      return {
+        provider,
+        timeoutMs: clampInt(readNumber("WAZ_WEATHER_TIMEOUT_MS", 4_000), 500, 30_000),
+        cacheTtlMs: clampInt(
+          readNumber("WAZ_WEATHER_CACHE_TTL_MS", 5 * 60_000),
+          30_000,
+          60 * 60_000,
+        ),
+        staleAfterMs: clampInt(
+          readNumber("WAZ_WEATHER_STALE_AFTER_MS", 30 * 60_000),
+          60_000,
+          6 * 60 * 60_000,
+        ),
       };
     })(),
     banking: (() => {
@@ -552,6 +785,113 @@ export function loadConfig(): AppConfig {
       githubUrl: readOptional("WAZ_APPLICANT_GITHUB_URL"),
       resumeNameHint: readString("WAZ_APPLICANT_RESUME_HINT", "resume"),
     },
+    memory: (() => {
+      const extractionRaw = (readOptional("WAZ_MEMORY_EXTRACTION") ?? "true").toLowerCase();
+      return {
+        conversationRetentionDays: clampInt(
+          readNumber("WAZ_MEMORY_CONVERSATION_RETENTION_DAYS", 365),
+          7,
+          3650,
+        ),
+        maxPromptRecords: clampInt(readNumber("WAZ_MEMORY_MAX_PROMPT_RECORDS", 12), 0, 64),
+        maxPromptHistoryMessages: clampInt(
+          readNumber("WAZ_MEMORY_MAX_PROMPT_HISTORY", 8),
+          0,
+          64,
+        ),
+        maxRecordChars: clampInt(readNumber("WAZ_MEMORY_MAX_RECORD_CHARS", 480), 80, 4_000),
+        defaultExtractionSalience: clampInt(
+          readNumber("WAZ_MEMORY_DEFAULT_SALIENCE", 60),
+          0,
+          100,
+        ),
+        maxSessionSummaryChars: clampInt(
+          readNumber("WAZ_MEMORY_MAX_SESSION_SUMMARY_CHARS", 1_200),
+          200,
+          8_000,
+        ),
+        extractionEnabled: extractionRaw !== "false" && extractionRaw !== "off",
+        driveTruthObjectiveFolderId: readOptional("WAZ_DRIVE_TRUTH_OBJECTIVE_FOLDER_ID"),
+        driveTruthSubjectiveFolderId: readOptional("WAZ_DRIVE_TRUTH_SUBJECTIVE_FOLDER_ID"),
+        driveDiaryFolderId: readOptional("WAZ_DRIVE_DIARY_FOLDER_ID"),
+        driveFileByteCap: clampInt(readNumber("WAZ_DRIVE_FILE_BYTE_CAP", 64_000), 1_024, 1_000_000),
+        driveMaxFilesPerFolder: clampInt(
+          readNumber("WAZ_DRIVE_MAX_FILES_PER_FOLDER", 50),
+          1,
+          200,
+        ),
+        embeddings: (() => {
+          const enabledRaw = (readOptional("WAZ_MEMORY_EMBEDDINGS") ?? "true").toLowerCase();
+          return {
+            enabled: enabledRaw !== "false" && enabledRaw !== "off",
+            model: readString("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small"),
+            dim: clampInt(readNumber("OPENAI_EMBEDDING_DIM", 1536), 8, 8_192),
+            batchSize: clampInt(readNumber("WAZ_MEMORY_EMBED_BATCH_SIZE", 16), 1, 128),
+            timeoutMs: clampInt(readNumber("OPENAI_EMBEDDING_TIMEOUT_MS", 15_000), 1_000, 120_000),
+            cosineWeight: clampInt(
+              readNumber("WAZ_MEMORY_RETRIEVE_COSINE_WEIGHT", 50),
+              0,
+              200,
+            ),
+          };
+        })(),
+        scheduler: {
+          driveSyncIntervalMinutes: clampInt(
+            readNumber("WAZ_MEMORY_DRIVE_SYNC_INTERVAL_MINUTES", 0),
+            0,
+            10_080,
+          ),
+          driveSyncAtBoot:
+            (readOptional("WAZ_MEMORY_DRIVE_SYNC_AT_BOOT") ?? "false").toLowerCase() === "true",
+          rollupIntervalMinutes: clampInt(
+            readNumber("WAZ_MEMORY_ROLLUP_INTERVAL_MINUTES", 0),
+            0,
+            10_080,
+          ),
+          sessionSummaryIntervalMinutes: clampInt(
+            readNumber("WAZ_MEMORY_SUMMARY_INTERVAL_MINUTES", 0),
+            0,
+            10_080,
+          ),
+          startupDelayMs: clampInt(
+            readNumber("WAZ_MEMORY_SCHEDULER_STARTUP_DELAY_MS", 5_000),
+            0,
+            600_000,
+          ),
+        },
+        rollup: {
+          windowDays: clampInt(readNumber("WAZ_MEMORY_ROLLUP_WINDOW_DAYS", 14), 1, 365),
+          minDistinctSessions: clampInt(
+            readNumber("WAZ_MEMORY_ROLLUP_MIN_SESSIONS", 3),
+            2,
+            50,
+          ),
+          maxMessagesScanned: clampInt(
+            readNumber("WAZ_MEMORY_ROLLUP_MAX_MESSAGES", 500),
+            10,
+            10_000,
+          ),
+          promotedSalience: clampInt(readNumber("WAZ_MEMORY_ROLLUP_SALIENCE", 55), 0, 100),
+          maxPromotedSalience: clampInt(
+            readNumber("WAZ_MEMORY_ROLLUP_MAX_SALIENCE", 80),
+            0,
+            100,
+          ),
+        },
+        summary: {
+          refreshEveryMessages: clampInt(
+            readNumber("WAZ_MEMORY_SUMMARY_REFRESH_EVERY", 4),
+            1,
+            100,
+          ),
+          maxMessagesScanned: clampInt(
+            readNumber("WAZ_MEMORY_SUMMARY_MAX_MESSAGES", 24),
+            2,
+            200,
+          ),
+        },
+      };
+    })(),
     captcha: (() => {
       const rawProvider = (readOptional("CAPTCHA_SOLVER_PROVIDER") ?? "").toLowerCase();
       const provider: AppConfig["captcha"]["provider"] =
@@ -584,6 +924,92 @@ export function loadConfig(): AppConfig {
         allowlist: allowlist as ReadonlyMap<string, ReadonlySet<string>>,
       };
     })(),
+    auth: (() => {
+      const isProd = nodeEnv === "production";
+      const loginClientId =
+        readOptional("AUTH_GOOGLE_CLIENT_ID") ?? readOptional("WAZ_AUTH_GOOGLE_CLIENT_ID");
+      const loginClientSecret =
+        readOptional("AUTH_GOOGLE_CLIENT_SECRET") ?? readOptional("WAZ_AUTH_GOOGLE_CLIENT_SECRET");
+      const sessionSecret = readOptional("AUTH_SESSION_SECRET") ?? readOptional("WAZ_SESSION_SECRET");
+      const allowedEmailRaw = readOptional("WAZ_ALLOWED_EMAIL");
+      const allowedEmail = allowedEmailRaw ? allowedEmailRaw.trim().toLowerCase() : null;
+      const appOrigin = readOptional("WAZ_APP_ORIGIN");
+      const allowedOriginsCsv = readOptional("WAZ_ALLOWED_ORIGINS") ?? "";
+      const allowedOrigins: string[] = [];
+      const seenOrigin = new Set<string>();
+      const pushOrigin = (raw: string) => {
+        const v = raw.trim().replace(/\/$/, "");
+        if (!v || seenOrigin.has(v)) return;
+        seenOrigin.add(v);
+        allowedOrigins.push(v);
+      };
+      if (appOrigin) pushOrigin(appOrigin);
+      for (const raw of allowedOriginsCsv.split(",")) pushOrigin(raw);
+
+      const loginCallbackUrl = readString(
+        "AUTH_LOGIN_CALLBACK_URL",
+        appOrigin
+          ? `${appOrigin.replace(/\/$/, "")}/api/auth/google/callback`
+          : "http://localhost:4000/api/auth/google/callback",
+      );
+      const loginPageUrl = readString(
+        "AUTH_LOGIN_PAGE_URL",
+        appOrigin ? `${appOrigin.replace(/\/$/, "")}/login` : "http://localhost:5173/login",
+      );
+      const postLoginRedirect = readString(
+        "AUTH_POST_LOGIN_REDIRECT",
+        appOrigin ? `${appOrigin.replace(/\/$/, "")}/` : "http://localhost:5173/",
+      );
+      const postLoginFailureRedirect = readString(
+        "AUTH_POST_LOGIN_FAILURE_REDIRECT",
+        appOrigin
+          ? `${appOrigin.replace(/\/$/, "")}/access-denied`
+          : "http://localhost:5173/access-denied",
+      );
+
+      const cookieDomain = readOptional("AUTH_COOKIE_DOMAIN");
+      const cookieSecureRaw = readOptional("AUTH_COOKIE_SECURE");
+      const cookieSecure = cookieSecureRaw
+        ? cookieSecureRaw.toLowerCase() === "true"
+        : isProd;
+      const sameSiteRaw = (readOptional("AUTH_COOKIE_SAMESITE") ?? "lax").toLowerCase();
+      const cookieSameSite: AppConfig["auth"]["cookieSameSite"] =
+        sameSiteRaw === "strict" || sameSiteRaw === "none" ? sameSiteRaw : "lax";
+
+      const sessionTtlSeconds = clampInt(
+        readNumber("AUTH_SESSION_TTL_SECONDS", 7 * 24 * 60 * 60),
+        5 * 60,
+        30 * 24 * 60 * 60,
+      );
+
+      const devBypassRaw = (readOptional("WAZ_ENABLE_DEV_AUTH_BYPASS") ?? "").toLowerCase();
+      const devBypass = devBypassRaw === "true";
+
+      const sessionSecretOk = Boolean(sessionSecret && sessionSecret.length >= 32);
+      const configured = Boolean(
+        loginClientId && loginClientSecret && sessionSecretOk && allowedEmail,
+      );
+
+      return {
+        configured,
+        loginClientId,
+        loginClientSecret,
+        loginCallbackUrl,
+        postLoginRedirect,
+        postLoginFailureRedirect,
+        loginPageUrl,
+        allowedEmail,
+        sessionSecret,
+        cookieName: readString("AUTH_COOKIE_NAME", "waz_session"),
+        cookieDomain,
+        cookieSecure,
+        cookieSameSite,
+        sessionTtlSeconds,
+        appOrigin,
+        allowedOrigins,
+        devBypass,
+      };
+    })(),
   };
 }
 
@@ -603,6 +1029,11 @@ export function redactConfig(c: AppConfig): Record<string, unknown> {
       openaiModel: c.llm.openaiModel,
       openaiMaxOutputTokens: c.llm.openaiMaxOutputTokens,
       openaiTimeoutMs: c.llm.openaiTimeoutMs,
+      openaiTtsModel: c.llm.openaiTtsModel,
+      openaiTtsVoice: c.llm.openaiTtsVoice,
+      openaiTtsFormat: c.llm.openaiTtsFormat,
+      openaiTtsTimeoutMs: c.llm.openaiTtsTimeoutMs,
+      openaiTtsMaxInputChars: c.llm.openaiTtsMaxInputChars,
     },
     google: {
       configured: c.google.configured,
@@ -625,6 +1056,14 @@ export function redactConfig(c: AppConfig): Record<string, unknown> {
       ashbyOrgCount: c.jobs.ashbyOrgs.length,
       timeoutMs: c.jobs.timeoutMs,
     },
+    weather: c.weather
+      ? {
+          provider: c.weather.provider,
+          timeoutMs: c.weather.timeoutMs,
+          cacheTtlMs: c.weather.cacheTtlMs,
+          staleAfterMs: c.weather.staleAfterMs,
+        }
+      : { provider: "open-meteo" },
     banking: {
       provider: c.banking.provider,
       institutionName: c.banking.institutionName,
@@ -678,6 +1117,34 @@ export function redactConfig(c: AppConfig): Record<string, unknown> {
       portfolioUrlPresent: Boolean(c.applicant.portfolioUrl),
       githubUrlPresent: Boolean(c.applicant.githubUrl),
     },
+    memory: c.memory
+      ? {
+          conversationRetentionDays: c.memory.conversationRetentionDays,
+          maxPromptRecords: c.memory.maxPromptRecords,
+          maxPromptHistoryMessages: c.memory.maxPromptHistoryMessages,
+          extractionEnabled: c.memory.extractionEnabled,
+          driveTruthObjectivePresent: Boolean(c.memory.driveTruthObjectiveFolderId),
+          driveTruthSubjectivePresent: Boolean(c.memory.driveTruthSubjectiveFolderId),
+          driveDiaryPresent: Boolean(c.memory.driveDiaryFolderId),
+          embeddings: c.memory.embeddings
+            ? {
+                enabled: c.memory.embeddings.enabled,
+                model: c.memory.embeddings.model,
+                dim: c.memory.embeddings.dim,
+                batchSize: c.memory.embeddings.batchSize,
+              }
+            : null,
+          scheduler: c.memory.scheduler
+            ? {
+                driveSyncIntervalMinutes: c.memory.scheduler.driveSyncIntervalMinutes,
+                driveSyncAtBoot: c.memory.scheduler.driveSyncAtBoot,
+                rollupIntervalMinutes: c.memory.scheduler.rollupIntervalMinutes,
+                sessionSummaryIntervalMinutes:
+                  c.memory.scheduler.sessionSummaryIntervalMinutes,
+              }
+            : null,
+        }
+      : null,
     captcha: c.captcha
       ? {
           live: c.captcha.live,
@@ -692,5 +1159,26 @@ export function redactConfig(c: AppConfig): Record<string, unknown> {
           ),
         }
       : { live: false, provider: "none", apiKeyPresent: false },
+    auth: c.auth
+      ? {
+          configured: c.auth.configured,
+          loginClientIdPresent: Boolean(c.auth.loginClientId),
+          loginClientSecretPresent: Boolean(c.auth.loginClientSecret),
+          loginCallbackUrl: c.auth.loginCallbackUrl,
+          loginPageUrl: c.auth.loginPageUrl,
+          postLoginRedirect: c.auth.postLoginRedirect,
+          postLoginFailureRedirect: c.auth.postLoginFailureRedirect,
+          allowedEmailPresent: Boolean(c.auth.allowedEmail),
+          sessionSecretPresent: Boolean(c.auth.sessionSecret),
+          cookieName: c.auth.cookieName,
+          cookieDomain: c.auth.cookieDomain,
+          cookieSecure: c.auth.cookieSecure,
+          cookieSameSite: c.auth.cookieSameSite,
+          sessionTtlSeconds: c.auth.sessionTtlSeconds,
+          appOrigin: c.auth.appOrigin,
+          allowedOriginCount: c.auth.allowedOrigins.length,
+          devBypass: c.auth.devBypass,
+        }
+      : { configured: false },
   };
 }

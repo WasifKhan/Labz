@@ -1,0 +1,15 @@
+# ADR-0022: Vercel deploys only the static frontend and shared
+# contracts. The backend requires a persistent host because it uses
+# better-sqlite3, a 0600 Google token-store file, and Puppeteer /
+# Chromium for browser-based job application flows.
+/*
+
+!/apps
+/apps/*
+!/apps/frontend
+
+!/packages
+/packages/*
+!/packages/contracts
+
+!vercel.json

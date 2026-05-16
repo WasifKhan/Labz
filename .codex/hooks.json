@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'/Users/wasif/Waz/.codex/hooks/enforce-pipeline.sh'",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -23,6 +23,13 @@ describe("WAZ_VOICE_PROFILE (wasif-aligned-default)", () => {
     expect(WAZ_VOICE_PROFILE.language).toMatch(/^en/i);
   });
 
+  it("pins a North American locale, not British or Australian", () => {
+    expect(WAZ_VOICE_PROFILE.language).toMatch(/^en[-_](ca|us)/i);
+    expect(WAZ_VOICE_PROFILE.language).not.toMatch(/^en[-_](gb|au|ie|nz|za|in)/i);
+    const desc = WAZ_VOICE_PROFILE.description.toLowerCase();
+    expect(desc).toMatch(/(north american|canadian)/);
+  });
+
   it("is registered as a named preset", () => {
     expect(VOICE_PROFILE_PRESETS["wasif-aligned-default"]).toBe(
       WASIF_ALIGNED_DEFAULT_PROFILE,
@@ -30,27 +37,28 @@ describe("WAZ_VOICE_PROFILE (wasif-aligned-default)", () => {
     expect(WAZ_VOICE_PROFILE).toBe(WASIF_ALIGNED_DEFAULT_PROFILE);
   });
 
-  it("targets a mid-range masculine pitch (~105–140 Hz)", () => {
+  it("targets a relaxed mid-low masculine pitch (~95–125 Hz)", () => {
     const d = WAZ_VOICE_PROFILE.delivery;
-    expect(d.pitchHzTarget).toBeGreaterThanOrEqual(100);
-    expect(d.pitchHzTarget).toBeLessThanOrEqual(145);
-    // No aggressive semitone shift either direction — mid-range, not deep.
+    expect(d.pitchHzTarget).toBeGreaterThanOrEqual(95);
+    expect(d.pitchHzTarget).toBeLessThanOrEqual(130);
+    // No aggressive semitone shift either direction — mid-low, not deep.
     expect(d.pitchShift).toBeGreaterThanOrEqual(-2);
     expect(d.pitchShift).toBeLessThanOrEqual(2);
   });
 
-  it("uses a moderate-to-slightly-upbeat speaking rate", () => {
+  it("uses an unhurried, slightly-under-neutral speaking rate (~140–160 wpm)", () => {
     const d = WAZ_VOICE_PROFILE.delivery;
-    expect(d.speakingRate).toBeGreaterThanOrEqual(1.0);
-    expect(d.speakingRate).toBeLessThanOrEqual(1.1);
+    expect(d.speakingRate).toBeGreaterThanOrEqual(0.88);
+    expect(d.speakingRate).toBeLessThanOrEqual(1.0);
   });
 
-  it("is warm, steady, and mildly varied — not flat, not theatrical", () => {
+  it("is warm, low-key, and mildly varied — not flat, not theatrical", () => {
     const d = WAZ_VOICE_PROFILE.delivery;
     expect(d.energy).toBe("moderate");
     expect(d.warmth).toBe("warm");
     expect(d.prosodyVariation).toBe("mild");
-    expect(d.pauseStyle).toBe("natural");
+    // Laid-back read needs room to breathe between clauses.
+    expect(["natural", "deliberate"]).toContain(d.pauseStyle);
     // Stability biased toward consistency, with room to breathe.
     expect(d.stability).toBeGreaterThanOrEqual(0.5);
     expect(d.stability).toBeLessThanOrEqual(0.85);
@@ -58,13 +66,18 @@ describe("WAZ_VOICE_PROFILE (wasif-aligned-default)", () => {
 
   it("captures the character notes Waz must convey", () => {
     const text = WAZ_VOICE_PROFILE.characterNotes.join(" ").toLowerCase();
-    expect(text).toMatch(/(calm|composed|confident)/);
+    expect(text).toMatch(/(calm|chill|laid[- ]?back|unhurried|easy)/);
+    expect(text).toMatch(/(young|early|mid)[- ]?(twenties|adult)/);
     expect(text).toMatch(/(warm|warmth)/);
-    expect(text).toMatch(/(mid-range|masculine)/);
-    // Explicit anti-pattern guards.
+    expect(text).toMatch(/(mid-low|mid-range|masculine)/);
+    // Explicit regional + anti-pattern guards.
+    expect(text).toMatch(/(north american|toronto|canadian)/);
+    expect(text).toMatch(/no\s+british/);
     expect(text).toMatch(/no.*(theatrical|trailer|radio|villain|cartoon)/);
     expect(text).toMatch(/no.*(celebrity|character|actor|imitation)/);
     expect(text).toMatch(/avoid.*(breathy|nasal|metallic|cinematic)/);
+    // Drop the polished broadcaster tone.
+    expect(text).toMatch(/no\s+professional|polished/);
   });
 
   it("supplies provider-agnostic Web Speech voice hints, none branded", () => {
@@ -78,9 +91,32 @@ describe("WAZ_VOICE_PROFILE (wasif-aligned-default)", () => {
       "morgan",
       "freeman",
       "obama",
+      "drake",
     ]) {
       expect(lower).not.toContain(banned);
     }
+  });
+
+  it("excludes UK / AU English voice hints that previously read as British", () => {
+    const lower = WAZ_VOICE_PROFILE.webSpeechVoiceHints.map((s) => s.toLowerCase());
+    // These voices ship as en-GB / en-AU on macOS / iOS / Edge and
+    // were the source of the British-sounding regression.
+    for (const ukOrAu of ["daniel", "oliver", "arthur", "tony", "ryan", "james"]) {
+      expect(lower).not.toContain(ukOrAu);
+    }
+  });
+
+  it("front-loads conversational young-adult North American male voice hints", () => {
+    const hints = WAZ_VOICE_PROFILE.webSpeechVoiceHints;
+    // The first hints must target Microsoft's "Natural" / "Online"
+    // young-adult-sounding male voices (Andrew / Brandon / Liam / Eric)
+    // ahead of older newsreader-style platform voices (Aaron / Alex).
+    const head = hints.slice(0, 8).map((s) => s.toLowerCase());
+    expect(head.some((h) => /andrew/.test(h))).toBe(true);
+    expect(head.some((h) => /(brandon|liam|eric)/.test(h))).toBe(true);
+    // Older / more formal voices may be present, but only as deeper
+    // fallbacks — not in the first slot.
+    expect(hints[0]?.toLowerCase()).not.toMatch(/(aaron|alex|guy|david|mark)/);
   });
 
   it("caps utterances so voice never narrates", () => {
@@ -90,11 +126,17 @@ describe("WAZ_VOICE_PROFILE (wasif-aligned-default)", () => {
 
   it("carries a free-text style prompt for neural-TTS adapters", () => {
     const p = WAZ_VOICE_PROFILE.stylePrompt.toLowerCase();
-    expect(p).toContain("warm");
-    expect(p).toContain("calm");
+    expect(p).toMatch(/(chill|laid[- ]?back|unhurried|easy)/);
+    expect(p).toMatch(/(young|young[- ]?adult)/);
     expect(p).toContain("masculine");
-    expect(p).toContain("mid-range");
-    expect(p).toMatch(/(avoid|never).*(theatrical|robotic|breathy|deep|enthusiastic)/);
+    expect(p).toMatch(/(mid-low|mid-range)/);
+    // Regional pin.
+    expect(p).toMatch(/(north american|toronto|canadian)/);
+    // Anti-broadcaster / anti-British / anti-celebrity guard.
+    expect(p).toMatch(/(avoid|never|drop)/);
+    expect(p).toMatch(/british/);
+    expect(p).toMatch(/(celebrity|imitation)/);
+    expect(p).toMatch(/(polished|professional|broadcaster|news[- ]?anchor)/);
   });
 
   it("renders a style direction that surfaces the character and the prompt", () => {
@@ -208,7 +250,7 @@ describe("applyVoiceEnvOverrides", () => {
     const out = applyVoiceEnvOverrides(WAZ_VOICE_PROFILE, {
       VITE_WAZ_VOICE_PROFILE: "wasif-aligned-default",
     });
-    expect(out.id).toBe("waz.wasif-aligned-default.v1");
+    expect(out.id).toBe("waz.wasif-aligned-default.v3");
   });
 });
 

@@ -23,7 +23,7 @@ resist it.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
-│ TopBar (collapsed: brand mark + optional attention pill)             │
+│ TopBar (brand mark + attention pill + clock/weather/identity)        │
 ├──────────────────────────────────────────────────────────────────────┤
 │ ConfigErrorBanner (only when required integrations broken)          │
 ├────────────────┬────────────────────────────────┬────────────────────┤
@@ -261,15 +261,26 @@ match.
 
 Voice is owned by the **Voice Agent** in
 `apps/frontend/src/lib/voice/`. It is the single source of truth for
-how Waz sounds — provider-agnostic profile + adapter pattern, with
-the browser's `SpeechSynthesis` as the only active adapter today and
-a placeholder for a future server-side neural TTS.
+how Waz sounds — provider-agnostic profile + adapter pattern.
+**ADR-0020** pins OpenAI TTS (`POST /api/voice/speak`) as the active
+adapter via `ServerTtsAdapter`; Web Speech remains shipped as the
+silent fallback when the backend is unreachable, `OPENAI_API_KEY` is
+unset, or the operator forces `VITE_VOICE_ADAPTER=web-speech`.
 
 The agent's responsibilities:
 
-- Hold the active `VoiceProfile` (the Waz vocal character — deep
-  masculine, calm-confident, subtle warmth, no theatrical energy,
-  no celebrity imitation — defined in `voice/profile.ts`).
+- Hold the active `VoiceProfile` (the Waz vocal character — chill,
+  laid-back, **young-adult North American (Toronto-area cadence)
+  masculine** voice, unhurried and conversational like a friend
+  talking rather than a polished assistant or news-anchor, no
+  British / Australian accent, no theatrical energy, no celebrity
+  imitation — defined in `voice/profile.ts`). The profile's
+  `stylePrompt` is forwarded verbatim to OpenAI TTS as the
+  `instructions` field on `gpt-4o-mini-tts`, which is how the laid-
+  back young-adult delivery actually lands. Web Speech (the
+  fallback) has no equivalent surface — it ignores the prompt and
+  reads news-anchor by design; that's a documented degradation, not
+  a regression.
 - Prepare text for speech without semantic change (`voice/prepare.ts`):
   strip markdown, unwrap links, replace bare URLs, truncate within
   the profile's max utterance length.
@@ -289,18 +300,47 @@ state changes — never narration:
 | `JobRenderer` apply failed                   | "That failed."         |
 | `WazHeader` chat reply (when TTS supported)  | the response, prepared |
 
-The Web Speech adapter picks the deepest masculine voice it can
-find on the platform (`Daniel`, `Alex`, `Fred`, `Aaron`, `Bruce`,
-`Reed`, `Liam`, `Tom`, `Guy`, …); the profile's abstract delivery
-params (`pitch`, `rate`, `volume`) map to the Web Speech utterance.
-A future server-side adapter consumes the same profile via
-`VoiceAgent#styleDirection()`, which renders the character and
-delivery notes into a free-text style prompt.
+`ServerTtsAdapter` (ADR-0020, the default) `POST`s the prepared
+utterance and `styleDirectionFor(profile)` to `/api/voice/speak`,
+which forwards to OpenAI's `gpt-4o-mini-tts` with voice `ash` (closest
+public-catalog match to Waz's young-adult / chill / NA male direction
+— no cloned voices, no celebrity imitation). The backend returns
+binary audio (`audio/mpeg` by default); the adapter plays it via a
+single managed `HTMLAudioElement`. The `OPENAI_API_KEY` is read only
+in the backend; the browser never sees it. Every call is risk-classed
+`waz.voice.speak` (low / reversible) and audited; the audit detail
+stores metadata only — never the input text and never the audio.
+
+If the server adapter is unreachable (no backend / 503 / network
+down), the Voice Agent falls back to `WebSpeechAdapter`, which
+narrows available voices to the profile's preferred locales
+(en-CA → en-US → other non-UK / non-AU English), then walks
+`webSpeechVoiceHints` in order — currently front-loaded with the
+conversational young-adult-sounding Microsoft Natural / Online voices
+(Andrew, Brandon, Liam, Eric), then mid-formality (Christopher,
+Davis, Jason), then macOS classics. UK / AU voices (`Daniel`,
+`Oliver`, `Arthur`, `Tony`, `Ryan`, `James`) are excluded by both the
+hint list and the locale filter, which fixed the regression where
+Waz read as a British man. The profile's abstract delivery params
+(`pitch`, `rate`, `volume`) map to the Web Speech utterance.
 
 The public API (`speak`, `voiceAvailable`, `cancelSpeech`,
 `getVoiceAgent`) is intentionally narrow — adapter swaps are
 internal. TTS is best-effort: every error is swallowed; missing
 support is a silent no-op. The UI never blocks on voice.
+
+Local development permission policy lives in
+[`apps/frontend/src/lib/localPermissions.ts`](../../apps/frontend/src/lib/localPermissions.ts).
+When the browser origin is `localhost`, `*.localhost`, or loopback
+(`127.0.0.0/8`, `::1`), Waz initializes app-level voice permissions
+as granted so refreshing the Vite app does not re-enter a muted or
+permission-pending state. This is an app-level development policy
+only: browser / OS restrictions still win, and production / deployed
+origins keep the normal permission-aware posture. Voice startup logs
+separate app permission state, provider failures, audio-engine
+initialization, browser blocking, and autoplay/user-gesture failures.
+If autoplay blocks playback, the header shows a compact "Enable
+sound" action that retries the last utterance from a user gesture.
 
 ## 4. The Focus Panel
 
@@ -382,7 +422,7 @@ left or right rail. Today's modules:
 |------------|---------------------------------------------------------------|--------|---------------------------------|
 | Identity   | `components/App.tsx` (`IdentityEntry`)                        | Left   | `profile`                       |
 | Google     | `components/GoogleWorkspace.tsx` (`GoogleRails`)              | Left   | `gmail-message` / `calendar-event` / `drive-file` |
-| Jobs       | `components/modules/JobsModule.tsx`                           | Right  | `job` (rail click opens detail; inline Apply button drives the one-click flow without leaving the rail) |
+| Jobs       | `components/modules/JobsModule.tsx`                           | Right  | `job` (rail click opens detail; inline Apply button **also** focuses the job and runs the apply workflow inside the Focus Panel) |
 | Finance    | `components/modules/FinanceModule.tsx`                        | Right  | `bank-account`                  |
 | Approvals  | `components/modules/ApprovalsModule.tsx`                      | Right  | `approval` *(via the inbox)*    |
 
@@ -452,11 +492,19 @@ step would only add friction.
 
 Each Jobs rail card is a `div[role=button]` (not a `<button>`) so the
 inline Apply and Dismiss buttons can nest inside without violating
-HTML. The card click toggles the Focus Panel; the inline Apply button
-calls `event.stopPropagation()` and drives
-`POST /api/jobs/canonical/:id/apply`; the inline **×** button
-(`jobs-rail-dismiss`) stops propagation and opens an inline
-`DismissPopover` (ADR-0014). The popover collects an optional 280-char
+HTML. The card click toggles the Focus Panel. The inline Apply button
+calls `event.stopPropagation()` and routes through the shared
+`useApplyToJob` hook
+([`apps/frontend/src/lib/jobs/applyToJob.ts`](../../apps/frontend/src/lib/jobs/applyToJob.ts)),
+which (a) sets focus to the job so the Focus Panel mounts
+`JobRenderer` and the center widget becomes the live application
+workspace, and (b) drives `POST /api/jobs/canonical/:id/apply`. The
+shared hook is the **only** frontend path into the apply endpoint —
+`JobRenderer`'s in-panel Apply button calls it too (with
+`openCenterWidget: false`, since the job is already focused) so both
+surfaces share one workflow, one idempotency key, and one error
+channel. The inline **×** button (`jobs-rail-dismiss`) stops
+propagation and opens an inline `DismissPopover` (ADR-0014). The popover collects an optional 280-char
 reason and an "Also future jobs from <Company>" checkbox; on confirm
 it drives `POST /api/jobs/canonical/:id/dismiss` and, if the checkbox
 is on, `POST /api/jobs/standing-rules` for that employer. Esc and

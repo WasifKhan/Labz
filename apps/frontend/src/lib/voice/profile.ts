@@ -91,84 +91,137 @@ export interface VoiceProfile {
 /**
  * `wasif-aligned-default` — the canonical Waz voice.
  *
- * Targets a mid-range masculine speaking voice (~105–140 Hz),
- * warm/clear timbre, calm-but-not-flat prosody, moderate pace
- * (slightly above 1.0x). Avoids deep cinematic bass, breathy /
- * theatrical delivery, and bright "AI assistant" energy.
+ * Targets a chill, laid-back, young-adult North American (Toronto-
+ * area cadence) masculine speaking voice (~95–125 Hz fundamental).
+ * Reads unhurried, conversational, and easy — like a friend texting
+ * back, not a customer-support bot or a news-anchor.
+ *
+ * Honest delivery ceiling:
+ *   - On Web Speech (the only active adapter today), every shipped
+ *     voice is engineered to read "news-anchor" — there is no
+ *     "young adult / laid-back" preset to pick. The hint order +
+ *     pitch / rate / pause tuning below squeeze the most relaxed
+ *     read out of what the browser offers, but the truly chill
+ *     young-adult delivery the rest of this file describes requires
+ *     a neural-TTS adapter (see `ServerTtsAdapter`, ADR-pending).
+ *   - The character / style fields below are written for that
+ *     future neural-TTS adapter to consume verbatim via
+ *     `VoiceAgent#styleDirection()` — no rewrite needed when the
+ *     adapter lands.
+ *
+ * Explicit non-goals:
+ *   - Not British. UK English voices ("Daniel", "Oliver", "Arthur",
+ *     "Tony", "Ryan") stay out of the hint list and out of the
+ *     locale pool.
+ *   - Not an imitation of any real person. Public-figure references
+ *     guide *region* and *cadence* only — never identity. Do not
+ *     name a public figure as the voice target anywhere in code,
+ *     docs, UI strings, or comments.
  *
  * Tune iteratively via env vars; see `resolveVoiceProfileFromEnv`.
  */
 export const WASIF_ALIGNED_DEFAULT_PROFILE: VoiceProfile = {
-  id: "waz.wasif-aligned-default.v1",
+  id: "waz.wasif-aligned-default.v3",
   description:
-    "Waz — warm, calm, mid-range masculine voice with a relaxed personal-AI presence.",
+    "Waz — chill, laid-back, young-adult North American (Toronto-area cadence) masculine voice. Unhurried, conversational, easy.",
   characterNotes: [
-    "Mid-range masculine voice (~105–140 Hz fundamental).",
-    "Warm, clear, neutral-resonant timbre.",
-    "Calm, confident, and mature — never theatrical.",
-    "Light friendliness without bubbly enthusiasm.",
-    "Trustworthy and grounded.",
-    "No radio-host, movie-trailer, villain, or cartoonish energy.",
-    "No celebrity, character, or actor imitation.",
+    "Young-adult masculine voice — reads early/mid-twenties, not a 40-year-old broadcaster.",
+    "Mid-low pitch range (~95–125 Hz fundamental). Relaxed register, not deep cinematic bass.",
+    "Toronto-area North American cadence — slightly drawn-out vowels on emphasized words, never a put-on accent.",
+    "Laid-back, unhurried, casually confident — never urgent, never salesy.",
+    "Conversational and easy, like a friend talking — not a host, news-anchor, or customer-support agent.",
+    "Subtle warmth without bubbly enthusiasm. Cool naturally, not performed.",
+    "No British, Australian, or other non-North-American accent.",
+    "No professional, polished assistant tone. No radio-host, movie-trailer, villain, or cartoonish energy.",
+    "No celebrity, character, or actor imitation — broad regional cadence only.",
     "Avoid breathy, nasal, metallic, or overly deep cinematic delivery.",
+    "Avoid forced slang or exaggerated regional phrasing. Lean understated.",
   ],
   styleGuide: [
-    "Sound like Wasif's personal AI companion, not a customer-support bot.",
-    "Pace is moderate and conversational — roughly 150–180 wpm.",
-    "Mildly varied prosody; emphasize key words naturally, never salesy.",
-    "Short natural pauses between clauses; slightly longer before transitions.",
-    "Steady, confident energy — neither monotone nor overly animated.",
-    "Articulate clearly without sounding formal or stiff.",
-    "One thought per utterance when possible. Land statements; avoid upspeak.",
+    "Sound like a friend Wasif knows, not an assistant on a clock.",
+    "Pace is unhurried and conversational — roughly 140–160 wpm, slightly under neutral.",
+    "Subtle, understated prosody. Land the key word and move on; never pitch-up at the end.",
+    "Easy, slightly long pauses between clauses — give thoughts room to breathe.",
+    "Low-key steady energy — calm, not sleepy; chill, not flat.",
+    "Articulate clearly without sounding formal, polished, or stiff.",
+    "One thought per utterance when possible. Short over long. Casual over correct.",
+    "Greet relaxed and familiar (e.g., \"Yo Wasif — good to see you back.\" / \"Hey, you're back.\"). No assistant-speak.",
   ],
   stylePrompt:
-    "Speak in a warm, clear, calm, masculine mid-range voice. Use " +
-    "moderate pacing, natural pauses, mild emphasis, steady confidence, " +
-    "and relaxed conversational energy. Avoid sounding breathy, sharp, " +
-    "robotic, overly deep, overly enthusiastic, or theatrical.",
+    "Speak with a chill, laid-back, young-adult North American " +
+    "(Toronto-area cadence) masculine mid-low-range voice. " +
+    "Unhurried, conversational, and easy — like a friend talking, " +
+    "not an assistant or a news-anchor. Use medium-low pitch, " +
+    "slightly slower-than-neutral pacing, generous natural pauses, " +
+    "and understated emphasis. Drop the polished / professional / " +
+    "broadcaster tone. Avoid British or Australian pronunciation, " +
+    "stiff assistant phrasing, robotic cadence, exaggerated " +
+    "masculinity, theatrical or radio-host energy, and any " +
+    "celebrity imitation. Cool naturally, never performed.",
   delivery: {
-    // Target sits in the middle of the mid-range male band.
-    pitchHzTarget: 118,
-    // No semitone shift away from the picked voice's natural pitch —
-    // pulling deeper made Waz read as "radio bass"; pushing higher
-    // read as "AI assistant".
+    // Mid-low band — relaxed register, not cinematic bass.
+    pitchHzTarget: 108,
+    // No semitone shift; we tune the band via Hz target so picked
+    // voices keep their natural timbre.
     pitchShift: 0,
-    // A hair above neutral keeps Waz engaged without feeling rushed.
-    speakingRate: 1.04,
+    // Slightly under neutral. Unhurried reads as "chill"; rushing
+    // a Web Speech voice reads as "frantic assistant".
+    speakingRate: 0.96,
     volume: 1.0,
-    // Steady-confident rather than animated.
+    // Steady-low-key rather than animated.
     energy: "moderate",
-    // Genuinely warm, but not gushing.
+    // Warmth without performance.
     warmth: "warm",
-    // Mild intonation movement — landing important words, never selling.
+    // Mild intonation movement — land important words quietly.
     prosodyVariation: "mild",
-    // Bias toward consistency for neural TTS, with room to breathe.
-    stability: 0.7,
-    // Conservative SSML breaks between clauses for adapters that map this.
-    pauseStyle: "natural",
+    // A touch less than the default — let it breathe / vary a little
+    // when a neural adapter is available.
+    stability: 0.6,
+    // Longer breath between clauses for the laid-back read.
+    pauseStyle: "deliberate",
   },
+  // Web Speech adapter walks this list in order; first hit wins.
+  // For the laid-back young-adult read we want Microsoft's
+  // "Natural" / "Online" neural voices ahead of the older
+  // newsreader-style platform voices. Andrew / Brandon / Eric /
+  // Liam are the most conversational young-adult-sounding males
+  // in the Microsoft Edge en-US / en-CA voice set; macOS classics
+  // ("Aaron" / "Alex") sit below them because they read older /
+  // more formal. UK / AU names stay out — locale filter would
+  // drop them anyway, but excluding them keeps intent visible.
   webSpeechVoiceHints: [
-    // macOS / iOS — natural male voices that read mid-range warm:
-    "Daniel",
+    // Microsoft Edge — young-adult-sounding Natural / Online voices.
+    "Andrew Online",
+    "Andrew",
+    "Brandon Online",
+    "Brandon",
+    "Liam Online",
+    "Liam",
+    "Eric Online",
+    "Eric",
+    // Other en-US Natural male voices, mid-formality.
+    "Christopher",
+    "Davis",
+    "Jason",
+    // macOS en-US classics — older / more formal, but still NA male.
     "Aaron",
+    "Evan",
+    "Nicky",
     "Reed",
     "Tom",
-    "Oliver",
-    "Arthur",
-    "Liam",
-    // Win/Edge equivalents:
+    // Generic Chrome fallback.
+    "Google US English",
+    // Last-resort fallbacks.
     "Guy",
-    "Tony",
-    "James",
     "David",
     "Mark",
-    "Ryan",
-    // Generic fallbacks (kept last — avoid the overly-deep "Bruce" /
-    // "Fred" voices that ship on older macOS systems).
     "Alex",
   ],
   maxUtteranceChars: 240,
-  language: "en",
+  // North American English. The Web Speech adapter prefers en-CA →
+  // en-US → any non-avoided en-* locale, so en-GB voices are
+  // deprioritised even when their name overlaps a hint.
+  language: "en-CA",
 };
 
 /**

@@ -109,13 +109,19 @@ describe("VoiceAgent metadata", () => {
 
   it("renders a style direction that future TTS providers can consume", () => {
     const agent = new VoiceAgent(WAZ_VOICE_PROFILE, new NullVoiceAdapter());
-    const direction = agent.styleDirection();
-    expect(direction.toLowerCase()).toContain("deep");
-    expect(direction.toLowerCase()).toContain("calm");
+    const direction = agent.styleDirection().toLowerCase();
+    // Surface the chill / laid-back / young-adult direction the
+    // neural-TTS adapter will inherit.
+    expect(direction).toMatch(/(chill|laid[- ]?back|unhurried|easy)/);
+    expect(direction).toMatch(/(young|young[- ]?adult)/);
+    // Regional pin.
+    expect(direction).toMatch(/(north american|toronto|canadian)/);
     // No provider-specific tokens in the direction text.
-    expect(direction.toLowerCase()).not.toMatch(
+    expect(direction).not.toMatch(
       /openai|elevenlabs|cartesia|google|amazon|polly|azure/,
     );
+    // No celebrity / public-figure name in the direction text.
+    expect(direction).not.toMatch(/drake|kendrick|obama|morgan|freeman/);
   });
 
   it("cancels via the adapter", () => {
