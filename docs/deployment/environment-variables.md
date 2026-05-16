@@ -55,6 +55,28 @@ allowlist for backwards compatibility.
 The frontend does not need any of the sign-in env vars. Everything
 auth-related is server-side.
 
+## Google API context OAuth
+
+`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`,
+`GOOGLE_REFRESH_TOKEN`, and `GOOGLE_TOKEN_PATH` govern the Google API
+connection used for Gmail, Calendar, Drive, Docs, and Contacts. This
+OAuth client is distinct from the sign-in client, but it is pinned to
+the same `WAZ_ALLOWED_EMAIL`. A token for any other Google account is
+cleared locally and `/api/google/status` reports the mismatch instead
+of letting Waz boot with the wrong context.
+
+For startup personal context, configure the Drive folder ids:
+
+| Variable | Purpose |
+|---|---|
+| `WAZ_DRIVE_TRUTH_OBJECTIVE_FOLDER_ID` | Stable factual context folder. |
+| `WAZ_DRIVE_TRUTH_SUBJECTIVE_FOLDER_ID` | Values, opinions, and self-perception folder. |
+| `WAZ_DRIVE_DIARY_FOLDER_ID` | Diary / recent-reflection folder. |
+
+After scope changes, account mismatch, token revocation, or moving to a
+new machine, delete `GOOGLE_TOKEN_PATH` if present and re-run
+`/api/google/auth/url` while signed into `WAZ_ALLOWED_EMAIL`.
+
 ## Local development
 
 Local dev is unchanged — `docker compose up` works as before. When

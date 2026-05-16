@@ -977,8 +977,8 @@ code {
   border-bottom-right-radius: 4px;
 }
 .focus-panel[data-mode="idle"] {
-  align-items: center;
-  justify-content: center;
+  align-items: stretch;
+  justify-content: stretch;
 }
 .focus-panel-kind {
   font-size: 11px;
@@ -996,8 +996,8 @@ code {
 }
 .focus-panel[data-mode="idle"] .focus-panel-body {
   display: flex;
-  align-items: center;
-  justify-content: center;
+  align-items: stretch;
+  justify-content: stretch;
   padding: 0;
 }
 .focus-idle {
@@ -1007,6 +1007,76 @@ code {
   width: 100%;
   height: 100%;
   opacity: 0.85;
+}
+.focus-chat-log {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 22px 26px;
+}
+.focus-chat-log-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 0;
+}
+.focus-chat-message {
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: min(76%, 680px);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.035);
+}
+.focus-chat-message:first-child {
+  margin-top: auto;
+}
+.focus-chat-message-user {
+  align-self: flex-end;
+  margin-left: auto;
+  max-width: min(64%, 520px);
+  border-color: rgba(138, 180, 255, 0.28);
+  border-bottom-right-radius: 5px;
+  background: rgba(138, 180, 255, 0.11);
+}
+.focus-chat-message-assistant {
+  align-self: flex-start;
+  margin-right: auto;
+  border-color: rgba(255, 255, 255, 0.11);
+  border-bottom-left-radius: 5px;
+}
+.focus-chat-message-error {
+  border-color: rgba(255, 108, 124, 0.45);
+}
+.focus-chat-speaker {
+  margin-bottom: 5px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.focus-chat-message-user .focus-chat-speaker {
+  text-align: right;
+}
+.focus-chat-message p {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.48;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .focus-loading {
   padding: 24px;
@@ -5785,4 +5855,19 @@ button.status-pill.status-pill-action:focus-visible {
   opacity: 0.55;
   cursor: not-allowed;
   transform: none;
+}
+
+.voice-startup-card {
+  max-width: 420px;
+}
+
+.voice-startup-status {
+  margin: -0.35rem 0 1rem;
+  color: rgba(255, 255, 255, 0.58);
+  font-size: 0.82rem;
+}
+
+.voice-startup-status span {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: rgba(255, 255, 255, 0.82);
 }

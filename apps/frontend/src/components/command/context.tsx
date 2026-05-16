@@ -4,6 +4,7 @@ import {
   useContext,
   useMemo,
   useRef,
+  useState,
   type ReactNode,
 } from "react";
 
@@ -52,6 +53,14 @@ export interface SearchEntry {
   id: string;
   /** Free-text label used by the parser's fuzzy match. */
   label: string;
+}
+
+export interface CurrentSessionMessage {
+  id: string;
+  role: "user" | "assistant";
+  speaker: "Wasif" | "Waz";
+  content: string;
+  status: "pending" | "sent" | "error";
 }
 
 /**
@@ -137,6 +146,12 @@ export interface CommandContextValue {
    * Waz header at command time.
    */
   getActiveContext: () => ActiveContextDescriptor | null;
+  sessionMessages: CurrentSessionMessage[];
+  appendSessionMessage: (message: CurrentSessionMessage) => void;
+  updateSessionMessage: (
+    id: string,
+    patch: Partial<Omit<CurrentSessionMessage, "id" | "role" | "speaker">>,
+  ) => void;
 }
 
 const CommandCtx = createContext<CommandContextValue | null>(null);
@@ -147,6 +162,7 @@ export function CommandProvider({ children }: { children: ReactNode }) {
   const activeContextRef = useRef<(() => ActiveContextDescriptor | null) | null>(
     null,
   );
+  const [sessionMessages, setSessionMessages] = useState<CurrentSessionMessage[]>([]);
 
   const registerHandlers = useCallback((h: CommandHandlerMap) => {
     const keys = Object.keys(h) as CommandAction[];
@@ -186,6 +202,24 @@ export function CommandProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const appendSessionMessage = useCallback((message: CurrentSessionMessage) => {
+    setSessionMessages((prev) => [...prev, message]);
+  }, []);
+
+  const updateSessionMessage = useCallback(
+    (
+      id: string,
+      patch: Partial<Omit<CurrentSessionMessage, "id" | "role" | "speaker">>,
+    ) => {
+      setSessionMessages((prev) =>
+        prev.map((message) =>
+          message.id === id ? { ...message, ...patch } : message,
+        ),
+      );
+    },
+    [],
+  );
+
   const value = useMemo<CommandContextValue>(
     () => ({
       registerHandlers,
@@ -204,8 +238,18 @@ export function CommandProvider({ children }: { children: ReactNode }) {
           return null;
         }
       },
+      sessionMessages,
+      appendSessionMessage,
+      updateSessionMessage,
     }),
-    [registerHandlers, registerEntries, registerActiveContext],
+    [
+      appendSessionMessage,
+      registerHandlers,
+      registerEntries,
+      registerActiveContext,
+      sessionMessages,
+      updateSessionMessage,
+    ],
   );
 
   return <CommandCtx.Provider value={value}>{children}</CommandCtx.Provider>;

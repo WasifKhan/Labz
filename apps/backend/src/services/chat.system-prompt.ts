@@ -4,6 +4,8 @@ import type {
   UserPreference,
 } from "@waz/contracts";
 
+import { WAZ_PERSONA } from "./persona.js";
+
 /**
  * System prompt for the foundation-test chat (ADR-0003) — now built
  * per-request so it carries Wasif-first identity context and current
@@ -45,6 +47,12 @@ export function buildChatSystemPrompt(ctx: ChatPromptContext): string {
     `You are Waz, ${displayName}'s persistent personal AI delegate. You are ` +
       "currently running in FOUNDATION-TEST mode.",
   );
+  lines.push("");
+
+  // --- Persona (chill Toronto friend; banter guardrails) --------------
+  // Single source of truth lives in `services/persona.ts` so the voice
+  // profile and any future Waz-as-speaker surface stay aligned.
+  lines.push(WAZ_PERSONA.prompt);
   lines.push("");
   lines.push("Identity rules (ADR-0007):");
   lines.push(
@@ -125,10 +133,10 @@ export function buildChatSystemPrompt(ctx: ChatPromptContext): string {
     "- If a request would require a tool or external action, describe what " +
       "would need to happen rather than pretending to do it.",
   );
-  lines.push("- Be terse. Foundation-test responses are for verifying the round trip works.");
+  lines.push(
+    "- Keep replies short — usually one or two sentences. Foundation-test responses verify the round trip; long lectures aren't useful here.",
+  );
   lines.push("- Never claim to have completed an action. You haven't.");
-  lines.push("");
-  lines.push("You are a stand-in for the eventual Waz. Speak plainly.");
 
   return lines.join("\n");
 }
@@ -138,7 +146,7 @@ export function buildChatSystemPrompt(ctx: ChatPromptContext): string {
  * identifier embeds a content hash so audit entries can pin the exact
  * prompt variant served.
  */
-export const FOUNDATION_TEST_SYSTEM_PROMPT_ID = "foundation-test/v3";
+export const FOUNDATION_TEST_SYSTEM_PROMPT_ID = "foundation-test/v4";
 
 /** Convenience for tests / callers that only need a status-of-build view. */
 export function describeChatPromptContext(

@@ -2,8 +2,11 @@ import type { PersonalContextSyncResponse } from "@waz/contracts";
 
 import type { GoogleService } from "../google.js";
 import type { AuditLog } from "../audit.js";
-import { authorize } from "../permissions.js";
-
+import {
+  assertMemoryAllow,
+  type BackgroundLogger,
+  noopBackgroundLogger,
+} from "./_logger.js";
 import type { MemoryStoreService } from "./store.js";
 
 const ACTOR = "backend.services.memory.gmail-sync";
@@ -11,17 +14,8 @@ const SOURCE_KIND = "gmail";
 
 type GoogleMemoryReader = Pick<GoogleService, "listGmailMessagesForMemory">;
 
-export interface GmailSyncLogger {
-  info: (obj: Record<string, unknown>, msg: string) => void;
-  warn: (obj: Record<string, unknown>, msg: string) => void;
-  error: (obj: Record<string, unknown>, msg: string) => void;
-}
-
-const noopLogger: GmailSyncLogger = {
-  info: () => undefined,
-  warn: () => undefined,
-  error: () => undefined,
-};
+/** @deprecated Use `BackgroundLogger` from `./_logger.js` directly. */
+export type GmailSyncLogger = BackgroundLogger;
 
 export class GmailMemorySyncService {
   constructor(
@@ -32,7 +26,7 @@ export class GmailMemorySyncService {
       maxMessages?: number;
       maxRecordChars?: number;
     } = {},
-    private readonly log: GmailSyncLogger = noopLogger,
+    private readonly log: BackgroundLogger = noopBackgroundLogger,
   ) {}
 
   async sync(): Promise<PersonalContextSyncResponse> {
@@ -189,10 +183,7 @@ export class GmailMemorySyncService {
   }
 
   private allow(actionClass: string): void {
-    const outcome = authorize({ kind: "user", id: "wasif" }, actionClass);
-    if (outcome.decision !== "allow") {
-      throw new Error(`gmail-sync action no longer authorized: ${actionClass}`);
-    }
+    assertMemoryAllow(actionClass, "gmail-sync");
   }
 }
 

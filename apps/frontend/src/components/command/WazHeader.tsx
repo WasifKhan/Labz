@@ -9,6 +9,7 @@ import {
 import type { ChatResponse } from "@waz/contracts";
 
 import { api, errorMessage } from "../../lib/api";
+import { displayClaudeBulletsOnly } from "../../lib/claudeOutput";
 import { type WakeupGreeting } from "../../lib/greeting";
 import { readSessionId, writeSessionId } from "../../lib/sessionId";
 import { speak, subscribeVoiceStatus, voiceAvailable } from "../../lib/voice";
@@ -80,7 +81,13 @@ export function WazHeader({
   const lastSpokenTextRef = useRef<string | null>(null);
 
   const { focus, setFocus, clearFocus } = useFocus();
-  const { getHandlers, getEntries, getActiveContext } = useCommand();
+  const {
+    getHandlers,
+    getEntries,
+    getActiveContext,
+    appendSessionMessage,
+    updateSessionMessage,
+  } = useCommand();
 
   const sttSupported = useMemo(() => Boolean(getRecognitionCtor()), []);
   const ttsSupported = useMemo(() => voiceAvailable(), []);
@@ -96,7 +103,8 @@ export function WazHeader({
           event.reason === "voice-ready" ||
           event.reason === "browser-permission-blocked" ||
           event.reason === "audio-engine-not-initialized" ||
-          event.reason === "voice-provider-failure"
+          event.reason === "voice-provider-failure" ||
+          event.reason === "voice-playback-failure"
         ) {
           setSoundActionNeeded(false);
         }
@@ -263,6 +271,14 @@ export function WazHeader({
     setBusy(true);
     setReply({ kind: "none" });
     onStateChange("thinking");
+    const localUserMessageId = `local-user-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    appendSessionMessage({
+      id: localUserMessageId,
+      role: "user",
+      speaker: "Wasif",
+      content: text,
+      status: "pending",
+    });
     try {
       // Persistent conversation thread (ADR-0021). The session id
       // lives in localStorage so a refresh stays in the same
@@ -273,6 +289,14 @@ export function WazHeader({
         sessionId: readSessionId() ?? undefined,
       });
       if (value.sessionId) writeSessionId(value.sessionId);
+      updateSessionMessage(localUserMessageId, { status: "sent" });
+      appendSessionMessage({
+        id: value.assistantMessageId || `local-waz-${Date.now()}`,
+        role: "assistant",
+        speaker: "Waz",
+        content: value.content,
+        status: "sent",
+      });
       onStateChange("speaking");
       setReply({ kind: "ok", text: value.content });
       // The Voice Agent prepares the spoken form (strips markdown,
@@ -287,6 +311,14 @@ export function WazHeader({
       clearReplyLater();
     } catch (e) {
       const { message } = errorMessage(e);
+      updateSessionMessage(localUserMessageId, { status: "error" });
+      appendSessionMessage({
+        id: `local-waz-error-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        role: "assistant",
+        speaker: "Waz",
+        content: message,
+        status: "error",
+      });
       setReply({ kind: "error", message });
       onStateChange("error");
       scheduleIdle(6000);
@@ -456,7 +488,7 @@ function WazHeaderReply({
         role="status"
         aria-live="polite"
       >
-        {reply.text}
+        {displayClaudeBulletsOnly(reply.text)}
       </p>
     );
   }

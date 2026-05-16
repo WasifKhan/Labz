@@ -10,16 +10,31 @@ execution.
 
 ## Status
 
-This repository is in **foundation mode**. The architectural, security, and
-Claude-operating context that future implementation must respect is written
-down in [`docs/`](./docs/). On top of that, a small runnable slice now
-exists — a TypeScript Fastify backend, a React + Vite frontend, a Postgres
-placeholder, and a one-command Docker Compose startup — so future work can
-extend something concrete instead of starting from scratch.
+This repository hosts a working single-user deployment. The architectural,
+security, and Claude-operating context every change must respect lives under
+[`docs/`](./docs/) and in scoped `CLAUDE.md` files. Twenty-five accepted ADRs
+([`docs/adr/`](./docs/adr/)) cover the authorized surfaces today, including:
 
-No integrations are authorized, no credentials are read, no external
-actions are taken. See [`CLAUDE.md`](./CLAUDE.md) §12 and
-[`docs/adr/0002-foundation-stack.md`](./docs/adr/0002-foundation-stack.md).
+- Google (Gmail/Calendar/Drive/Docs/Contacts) — read access (ADR-0004) and
+  the per-action, approval-gated mutation surfaces (ADR-0009), plus authorized
+  Gmail send (ADR-0006), LLM-backed reply drafting (ADR-0011), and Drive content
+  preview (ADR-0012).
+- Job boards (Greenhouse, Lever, Ashby) — fixture-first listings with optional
+  live read mode, the one-click apply flow (ADR-0010), real wire submission
+  (ADR-0017), browser-driven apply (ADR-0018), and the gated CAPTCHA solver
+  (ADR-0019).
+- Persistent multi-layer memory (ADR-0021), semantic retrieval (ADR-0023),
+  scheduled memory tasks (ADR-0024).
+- Banking via Plaid (ADR-0008, read-only), phone/health/social context surfaces,
+  the OpenAI-TTS voice agent (ADR-0020), public weather (ADR-0025), and
+  publicly-hosted single-user sign-in (ADR-0022).
+
+Every external action runs through the risk model in
+[`docs/risk-model/`](./docs/risk-model/) and the approval pipeline; every action
+and sensitive memory write produces an audit entry. The `runtime/` and
+`integrations/` directories remain conceptual scaffolds — the integration
+seams currently live under `apps/backend/src/providers/` (see each scoped
+README).
 
 ## Where to look first
 
@@ -36,10 +51,12 @@ actions are taken. See [`CLAUDE.md`](./CLAUDE.md) §12 and
 
 ```
 apps/
-  frontend/         React + Vite + TS user-facing UI (foundation slice)
-  backend/          Fastify + TS first-party API (foundation slice)
-runtime/            agent runtime that will host the 5 runtime agents (scaffold)
-integrations/       third-party connector implementations (scaffold)
+  frontend/         React + Vite + TS user-facing UI
+  backend/          Fastify + TS first-party API, integration seams,
+                    services, durable SQLite store, audit + approvals
+runtime/            scaffold — agent runtime spec (no code yet)
+integrations/       scaffold — third-party connector home (code lives
+                    under apps/backend/src/providers/ today)
 packages/
   contracts/        TS contracts shared between apps/frontend + apps/backend
 infrastructure/     deployment, CI/CD, secrets-backend wiring (scaffold)
@@ -50,10 +67,8 @@ docs/               durable operating memory (specs, ADRs, policies)
 .claude/            Claude Code development agents and slash commands
 ```
 
-Stack choices for the foundation slice are recorded in
+Stack choices are recorded in
 [`docs/adr/0002-foundation-stack.md`](./docs/adr/0002-foundation-stack.md).
-The `runtime/` and `integrations/` directories remain scaffolds — both
-require their own ADRs before any code lands.
 
 ## Run it locally
 
@@ -64,9 +79,8 @@ Prerequisites:
 Steps:
 
 1. Copy `.env.example` to `.env` (the `/Waz` script does this for you the
-   first time if `.env` is missing). The foundation slice does not require
-   any third-party keys; populate them only when an integration ADR
-   authorizes them.
+   first time if `.env` is missing). Integration credentials are only read
+   when their owning ADR has authorized that surface.
 2. Start the stack:
 
    ```sh
@@ -76,13 +90,11 @@ Steps:
    From a Claude Code session you can also invoke `/Waz` — it wraps the
    same script.
 
-3. Open `http://localhost:5173` in a browser. The page shows the
-   backend health, the Waz prompt (driving `POST /api/chat` when
-   OpenAI is configured), the Google panel (`disconnected` until you
-   complete consent), the **email composer** (ADR-0006 — Gmail
-   plain-text send with per-action approval), and one fixture
-   listing per job board (each with an Apply button that opens a
-   review screen built from the candidate-package endpoint).
+3. Open `http://localhost:5173` in a browser. The home page is the
+   personal command center described in [`docs/product/home-layout.md`](./docs/product/home-layout.md):
+   a horizontal three-column layout with a persistent Waz header and Focus
+   Panel in the middle, Google + Finance rails on the left, and Jobs +
+   Approvals + Phone + Social rails on the right.
 
 Other subcommands:
 
@@ -95,59 +107,38 @@ Other subcommands:
 
 ### Validation
 
-What "the foundation slice is working" looks like:
-
+- `npm test --prefix apps/backend` — full backend test suite (502 tests at
+  time of writing). No live network calls are made.
+- `npm test --prefix apps/frontend` — Vitest + jsdom (236 tests at time of
+  writing).
+- `npm run typecheck --prefix apps/backend` and `--prefix apps/frontend` —
+  TypeScript strict mode.
 - `curl http://localhost:4000/health` returns
   `{"status":"ok","service":"waz-backend",...}`.
 - `curl http://localhost:4000/api/status` returns seven layers
   (`auth`, `integrations`, `orchestration`, `persistence`, `llm`,
-  `audit`, `approvals`), each with status `stub` / `configured` /
-  `not-configured` depending on what is set in `.env`.
-- `curl http://localhost:4000/api/jobs/listings` returns one fixture
-  listing per provider (Greenhouse, Lever, Ashby).
-- `curl http://localhost:4000/api/google/status` returns
-  `not-configured` (no Google client in env) or `disconnected`
-  (client present, no tokens persisted) — never a 5xx.
-- `http://localhost:5173/` loads, renders the Waz orb, the prompt,
-  the three Google cards, and the three job-board cards.
+  `audit`, `approvals`, `personal`), each with a status reflecting current
+  env wiring.
 - `docker compose ps` shows `waz-postgres`, `waz-backend`, and
   `waz-frontend` all `(healthy)`.
 
-Backend tests run with `npm test --prefix apps/backend` (43 tests
-covering `/health`, `/api/status`, `/api/integrations`, `/api/chat`
-without a key, Google disconnected paths, the OAuth client + surface
-clients with a mocked `fetch`, and the full job-application
-prepare → approval → deferred-submit flow). No live network calls
-are made by any test.
-
 ### Live Gmail send (ADR-0006)
 
-The send surface is authorized but requires fresh OAuth consent
-that includes the `gmail.send` scope. If you previously consented
-under ADR-0004 only, click **Disconnect** in the Google panel and
-re-run **Connect Google** — the new consent screen will request
-`gmail.send` in addition to the readonly scopes. Once connected:
+The send surface is authorized but requires fresh OAuth consent that
+includes the `gmail.send` scope. If you previously consented under
+ADR-0004 only, click **Disconnect** in the Google panel and re-run
+**Connect Google** — the new consent screen will request `gmail.send`
+in addition to the readonly scopes. The send flow follows the
+prepare → approve → execute pipeline used by every Google mutation
+surface under ADR-0009; the body is never written to the audit log.
 
-1. Type a recipient (autocomplete is populated from your recent
-   inbox senders), subject, and message.
-2. Click **Prepare to send**. The backend validates the body, opens
-   an approval, and returns the draft.
-3. Click **Approve and send**. The backend grants the approval
-   server-side, calls Gmail `users.messages.send`, and reports
-   success with the Gmail message id. The body is never written to
-   the audit log; only its length, recipient address, and subject
-   line are recorded.
+### Production deployment (ADR-0022)
 
-### What this slice is NOT
-
-- Not a production deploy. `infrastructure/` still has no deploy
-  target. The foundation stack is local-first.
-- Not an authorization of any integration. Even when keys are
-  present in `.env`, no code reads or acts on them. Every
-  integration requires its own ADR per
-  [`docs/integrations/integration-template.md`](./docs/integrations/integration-template.md).
-- Not a memory schema. `docs/memory/memory-architecture.md` is the
-  spec; the Postgres placeholder ships without a committed schema.
+Hosted Waz is single-user. Frontend on Vercel, backend on a persistent
+host, Google OAuth sign-in allowlisted to `WAZ_ALLOWED_EMAIL`. The
+backend refuses to start with an unsafe auth configuration. See
+[`docs/deployment/`](./docs/deployment/) for the deploy guide,
+environment variables, Google OAuth setup, and domain checklist.
 
 ## Guiding principle
 

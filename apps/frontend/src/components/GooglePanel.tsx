@@ -8,6 +8,7 @@ import type {
 } from "@waz/contracts";
 
 import { api, errorMessage, type Loadable } from "../lib/api";
+import { formatRelative } from "../lib/format";
 import { IntegrationCard, type ConnectionState } from "./IntegrationCard";
 
 export interface GooglePanelProps {
@@ -268,20 +269,6 @@ function disconnectedSnippet(reason: string) {
 function toErr(e: unknown): Loadable<never> {
   const { message, code } = errorMessage(e);
   return { state: "error", message, code };
-}
-
-function formatRelative(iso: string): string {
-  const t = Date.parse(iso);
-  if (!Number.isFinite(t)) return "—";
-  const diff = Date.now() - t;
-  const abs = Math.abs(diff);
-  const m = Math.round(abs / 60_000);
-  if (m < 1) return diff >= 0 ? "just now" : "now";
-  if (m < 60) return `${m}m${diff >= 0 ? " ago" : ""}`;
-  const h = Math.round(m / 60);
-  if (h < 24) return `${h}h${diff >= 0 ? " ago" : ""}`;
-  const d = Math.round(h / 24);
-  return `${d}d${diff >= 0 ? " ago" : ""}`;
 }
 
 function formatEventWindow(start: string, end: string, allDay: boolean): string {

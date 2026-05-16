@@ -11,10 +11,10 @@ import type { DatabaseHandle } from "../../db/index.js";
 import { NotFoundError, ValidationError } from "../../errors.js";
 
 import type { AuditLog } from "../audit.js";
-import { authorize } from "../permissions.js";
 import type {
   EmbeddingProvider,
 } from "../../providers/openai-embeddings.js";
+import { assertMemoryAllow } from "./_logger.js";
 
 /**
  * Durable memory store (ADR-0021).
@@ -31,9 +31,10 @@ import type {
  *     emits a metadata-only audit entry.
  *   - Idempotency: a memory record may declare a stable `key`. Upserts
  *     against the same `key` collapse to a single row.
- *   - Retrieval is best-effort keyword + recency + salience. No
- *     embeddings — the seam is small enough that a future ADR can
- *     swap in semantic recall without changing callers.
+ *   - Retrieval is best-effort entity/keyword + recency + salience
+ *     + optional semantic similarity. Short proper names matter:
+ *     relationship and diary questions often hinge on two- or
+ *     three-letter names that a generic keyword filter would drop.
  *   - Personal data is the reason this store exists. There is no
  *     UX privacy barrier between Wasif and his own data (root
  *     CLAUDE.md §16); the audit log still tracks reads so an
@@ -508,7 +509,7 @@ export class MemoryStoreService {
     const limit = clampInt(query.limit ?? 12, 1, 64);
     const keywords = (query.keywords ?? [])
       .map((k) => (typeof k === "string" ? k.trim().toLowerCase() : ""))
-      .filter((k) => k.length >= 3)
+      .filter((k) => k.length >= 2)
       .slice(0, 12);
     const kinds = (query.kinds ?? []).filter((k) => VALID_KINDS.has(k));
 
@@ -553,10 +554,16 @@ export class MemoryStoreService {
     // Score by keyword hits (weighted) + salience + recency + cosine.
     const now = Date.now();
     const ranked = rows.map((r) => {
-      const haystack = `${r.content}\n${r.key ?? ""}`.toLowerCase();
+      const haystack = `${r.content}\n${r.key ?? ""}\n${r.source_label ?? ""}`.toLowerCase();
       let hits = 0;
       for (const k of keywords) {
-        if (haystack.includes(k)) hits++;
+        const escaped = escapeRegExp(k);
+        const exact = new RegExp(`(^|[^a-z0-9_])${escaped}([^a-z0-9_]|$)`, "i");
+        if (exact.test(haystack)) {
+          hits += k.length <= 3 ? 2 : 1;
+        } else if (k.length >= 4 && haystack.includes(k)) {
+          hits++;
+        }
       }
       const days = Math.max(
         0,
@@ -792,10 +799,7 @@ export class MemoryStoreService {
   }
 
   private allow(actionClass: string): void {
-    const outcome = authorize({ kind: "user", id: "wasif" }, actionClass);
-    if (outcome.decision !== "allow") {
-      throw new Error(`memory action no longer authorized: ${actionClass}`);
-    }
+    assertMemoryAllow(actionClass, "memory");
   }
 }
 
@@ -851,6 +855,10 @@ function cosine(a: number[], b: number[]): number {
   }
   if (na === 0 || nb === 0) return 0;
   return dot / (Math.sqrt(na) * Math.sqrt(nb));
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function clampInt(value: number, min: number, max: number): number {

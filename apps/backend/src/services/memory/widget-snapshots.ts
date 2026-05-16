@@ -2,7 +2,7 @@ import type { DatabaseHandle } from "../../db/index.js";
 import { ValidationError } from "../../errors.js";
 
 import type { AuditLog } from "../audit.js";
-import { authorize } from "../permissions.js";
+import { assertMemoryAllow } from "./_logger.js";
 
 /**
  * Last-known compact widget state (ADR-0021).
@@ -89,10 +89,7 @@ export class WidgetSnapshotService {
   }
 
   private allow(actionClass: string): void {
-    const outcome = authorize({ kind: "user", id: "wasif" }, actionClass);
-    if (outcome.decision !== "allow") {
-      throw new Error(`widget-snapshot action no longer authorized: ${actionClass}`);
-    }
+    assertMemoryAllow(actionClass, "widget-snapshot");
   }
 }
 

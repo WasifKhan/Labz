@@ -81,6 +81,21 @@ describe("buildChatSystemPrompt — Wasif-first identity (ADR-0007)", () => {
     );
   });
 
+  it("injects the chill-Toronto persona block (banter, anti-corporate)", () => {
+    const prompt = buildChatSystemPrompt(describeChatPromptContext(personalStatus()));
+    // Personality framing.
+    assert.match(prompt, /Personality:/);
+    assert.match(prompt, /chill, laid-back|laid[- ]back/i);
+    assert.match(prompt, /Toronto/);
+    assert.match(prompt, /friend/);
+    // Anti-corporate assistant phrasing — banned openers explicitly listed.
+    assert.match(prompt, /Certainly|I'd be happy to assist|As an AI/);
+    // Banter guardrails — non-negotiable.
+    assert.match(prompt, /Banter guardrails/);
+    assert.match(prompt, /frustrated|stressed|serious|professional tone/);
+    assert.match(prompt, /protected attributes|slurs|sexual content/);
+  });
+
   it("falls back to 'Wasif' when display name is not configured", () => {
     const prompt = buildChatSystemPrompt(
       describeChatPromptContext(

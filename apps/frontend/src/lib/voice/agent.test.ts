@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import type { SpeakOptions, VoiceAdapter } from "./adapters/types";
+import type {
+  SpeakOptions,
+  VoiceAdapter,
+  VoiceValidationResult,
+  VoiceValidationStatus,
+} from "./adapters/types";
 import { NullVoiceAdapter } from "./adapters/null";
 import {
   __resetVoiceAgentForTests,
@@ -17,7 +22,7 @@ import { WAZ_VOICE_PROFILE, type VoiceProfile } from "./profile";
  * text + the profile.
  */
 class RecordingAdapter implements VoiceAdapter {
-  readonly id = "recording";
+  constructor(readonly id = "recording") {}
   available = true;
   calls: Array<{ text: string; profileId: string; opts: SpeakOptions | undefined }> =
     [];
@@ -30,6 +35,20 @@ class RecordingAdapter implements VoiceAdapter {
   }
   cancel() {
     this.cancels++;
+  }
+}
+
+class ValidatingAdapter extends RecordingAdapter {
+  constructor(
+    id: string,
+    private readonly validationStatus: VoiceValidationStatus,
+  ) {
+    super(id);
+  }
+
+  async validate(text: string, profile: VoiceProfile): Promise<VoiceValidationResult> {
+    this.calls.push({ text, profileId: profile.id, opts: { interrupt: true } });
+    return { status: this.validationStatus, adapterId: this.id };
   }
 }
 
@@ -95,6 +114,45 @@ describe("VoiceAgent.speak", () => {
     const agent = new VoiceAgent(WAZ_VOICE_PROFILE, adapter);
     agent.speak("hi", { interrupt: true });
     expect(adapter.calls[0]?.opts?.interrupt).toBe(true);
+  });
+});
+
+describe("VoiceAgent.validateStartup", () => {
+  it("validates startup speech through the active adapter", async () => {
+    const adapter = new ValidatingAdapter("server-tts", "ready");
+    const agent = new VoiceAgent(WAZ_VOICE_PROFILE, adapter);
+
+    await expect(agent.validateStartup("Waz voice ready.")).resolves.toEqual({
+      status: "ready",
+      adapterId: "server-tts",
+    });
+    expect(adapter.calls[0]?.text).toBe("Waz voice ready.");
+  });
+
+  it("falls back to the next adapter when server TTS cannot synthesize audio", async () => {
+    const server = new ValidatingAdapter("server-tts", "provider-failure");
+    const web = new ValidatingAdapter("web-speech", "ready");
+    const agent = new VoiceAgent(WAZ_VOICE_PROFILE, [server, web]);
+
+    await expect(agent.validateStartup("Waz voice ready.")).resolves.toEqual({
+      status: "ready",
+      adapterId: "web-speech",
+    });
+    expect(server.calls).toHaveLength(1);
+    expect(web.calls).toHaveLength(1);
+    expect(agent.adapterId()).toBe("web-speech");
+  });
+
+  it("stops at audio-blocked so startup can ask for a user gesture", async () => {
+    const server = new ValidatingAdapter("server-tts", "audio-blocked");
+    const web = new ValidatingAdapter("web-speech", "ready");
+    const agent = new VoiceAgent(WAZ_VOICE_PROFILE, [server, web]);
+
+    await expect(agent.validateStartup("Waz voice ready.")).resolves.toEqual({
+      status: "audio-blocked",
+      adapterId: "server-tts",
+    });
+    expect(web.calls).toHaveLength(0);
   });
 });
 
@@ -189,4 +247,3 @@ describe("Voice Agent never leaks provider-specific assumptions", () => {
     expect(unavailable.calls).toHaveLength(0);
   });
 });
-

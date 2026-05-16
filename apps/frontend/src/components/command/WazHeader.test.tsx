@@ -6,7 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import type { WakeupGreeting } from "../../lib/greeting";
 import { emitVoiceStatus } from "../../lib/voice/status";
 import { FocusProvider } from "../focus/context";
-import { CommandProvider } from "./context";
+import { CommandProvider, useCommand } from "./context";
 import { WazHeader, __resetWakeupForTests } from "./WazHeader";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -24,6 +24,7 @@ import { WazHeader, __resetWakeupForTests } from "./WazHeader";
 
 let container: HTMLElement;
 let root: Root;
+let originalFetch: typeof fetch | undefined;
 
 // Capture speak() calls without invoking real speech synthesis. jsdom
 // doesn't ship `speechSynthesis`; we stub the minimal surface used by
@@ -37,12 +38,16 @@ beforeEach(() => {
   root = createRoot(container);
   __resetWakeupForTests();
   speakCalls.length = 0;
+  originalFetch = globalThis.fetch;
+  delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
+  delete (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition;
   installFakeTts();
 });
 
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  globalThis.fetch = originalFetch!;
 });
 
 const noop = () => {};
@@ -95,10 +100,21 @@ function renderHeader(greeting?: WakeupGreeting | null) {
             onStateChange={noop}
             greeting={greeting ?? null}
           />
+          <Driver />
         </CommandProvider>
       </FocusProvider>,
     );
   });
+}
+
+function Driver() {
+  const command = useCommand();
+  (window as unknown as { __command: typeof command }).__command = command;
+  return null;
+}
+
+function commandDriver() {
+  return (window as unknown as { __command: ReturnType<typeof useCommand> }).__command;
 }
 
 /** Build a canned greeting for tests that don't care about the wording. */
@@ -160,7 +176,138 @@ describe("WazHeader", () => {
     expect(container.textContent ?? "").not.toMatch(/Back to Waz/i);
     expect(container.querySelector(".focus-panel-close")).toBeNull();
   });
+
+  it("records typed chat turns in the current-session log", async () => {
+    installChatFetch("Mia is in your diary-backed context.");
+    renderHeader();
+    const input = container.querySelector<HTMLTextAreaElement>(
+      "textarea.waz-header-input",
+    )!;
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLTextAreaElement.prototype,
+      "value",
+    )!.set!;
+    await act(async () => {
+      setter.call(input, "Who is Mia?");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const messages = commandDriver().sessionMessages;
+    expect(messages.map((m) => `${m.speaker}:${m.content}`)).toEqual([
+      "Wasif:Who is Mia?",
+      "Waz:Mia is in your diary-backed context.",
+    ]);
+  });
+
+  it("hides Claude transcript subtext in the visible reply slot", async () => {
+    installChatFetch(
+      "● Typecheck clean. Now tests.\n\n" +
+        "Ran 1 shell command\n\n" +
+        "● Baseline green. Now I'll read both files.\n\n" +
+        "Read 1 file, listed 1 directory.",
+    );
+    renderHeader();
+    const input = container.querySelector<HTMLTextAreaElement>(
+      "textarea.waz-header-input",
+    )!;
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLTextAreaElement.prototype,
+      "value",
+    )!.set!;
+    await act(async () => {
+      setter.call(input, "status");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const reply = container.querySelector(".waz-header-reply-ok");
+    expect(reply?.textContent).toContain("● Typecheck clean. Now tests.");
+    expect(reply?.textContent).toContain(
+      "● Baseline green. Now I'll read both files.",
+    );
+    expect(reply?.textContent).not.toContain("Ran 1 shell command");
+    expect(reply?.textContent).not.toContain("Read 1 file");
+  });
+
+  it("records spoken chat turns through the same session log path", async () => {
+    installChatFetch("I heard the voice question.");
+    let recognition: FakeRecognition | null = null;
+    installFakeSpeechRecognition((rec) => {
+      recognition = rec;
+    });
+    renderHeader();
+    const mic = container.querySelector<HTMLButtonElement>("button.waz-header-mic")!;
+    await act(async () => {
+      mic.click();
+      recognition?.emitResult("Who is Mia?");
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const messages = commandDriver().sessionMessages;
+    expect(messages.map((m) => `${m.speaker}:${m.content}`)).toEqual([
+      "Wasif:Who is Mia?",
+      "Waz:I heard the voice question.",
+    ]);
+  });
 });
+
+function installChatFetch(content: string) {
+  globalThis.fetch = (async () =>
+    new Response(
+      JSON.stringify({
+        auditId: "audit-test",
+        model: "test-model",
+        content,
+        latencyMs: 1,
+        timestamp: "2026-05-16T00:00:00.000Z",
+        sessionId: "session-test",
+        userMessageId: "user-test",
+        assistantMessageId: "assistant-test",
+        memoryUsed: 1,
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    )) as typeof fetch;
+}
+
+class FakeRecognition {
+  lang = "";
+  interimResults = false;
+  maxAlternatives = 1;
+  onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  onend: (() => void) | null = null;
+  start() {}
+  stop() {
+    this.onend?.();
+  }
+  abort() {
+    this.onend?.();
+  }
+  emitResult(transcript: string) {
+    this.onresult?.({ results: [[{ transcript }]] });
+    this.onend?.();
+  }
+}
+
+function installFakeSpeechRecognition(onCreate: (rec: FakeRecognition) => void) {
+  (window as unknown as { SpeechRecognition: new () => FakeRecognition }).SpeechRecognition =
+    class extends FakeRecognition {
+      constructor() {
+        super();
+        onCreate(this);
+      }
+    };
+}
 
 describe("WazHeader — wakeup greeting", () => {
   it("renders a wakeup greeting when one is supplied", () => {

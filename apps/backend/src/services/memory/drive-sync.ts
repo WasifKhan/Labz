@@ -4,9 +4,13 @@ import type { AppConfig } from "../../config.js";
 
 import type { AuditLog } from "../audit.js";
 import type { GoogleService } from "../google.js";
-import { authorize } from "../permissions.js";
 import type { LlmProvider } from "../../providers/openai.js";
 
+import {
+  assertMemoryAllow,
+  type BackgroundLogger,
+  noopBackgroundLogger,
+} from "./_logger.js";
 import type { MemoryStoreService } from "./store.js";
 
 /**
@@ -56,17 +60,8 @@ interface FolderConfig {
   promptHint: string;
 }
 
-export interface DriveSyncLogger {
-  info: (obj: Record<string, unknown>, msg: string) => void;
-  warn: (obj: Record<string, unknown>, msg: string) => void;
-  error: (obj: Record<string, unknown>, msg: string) => void;
-}
-
-const noopLogger: DriveSyncLogger = {
-  info: () => undefined,
-  warn: () => undefined,
-  error: () => undefined,
-};
+/** @deprecated Use `BackgroundLogger` from `./_logger.js` directly. */
+export type DriveSyncLogger = BackgroundLogger;
 
 export class DriveTruthSyncService {
   constructor(
@@ -75,7 +70,7 @@ export class DriveTruthSyncService {
     private readonly store: MemoryStoreService,
     private readonly audit: AuditLog,
     private readonly llm: LlmProvider | null,
-    private readonly log: DriveSyncLogger = noopLogger,
+    private readonly log: BackgroundLogger = noopBackgroundLogger,
   ) {}
 
   async sync(): Promise<DriveTruthSyncResponse> {
@@ -350,10 +345,7 @@ export class DriveTruthSyncService {
   }
 
   private allow(actionClass: string): void {
-    const outcome = authorize({ kind: "user", id: "wasif" }, actionClass);
-    if (outcome.decision !== "allow") {
-      throw new Error(`drive-sync action no longer authorized: ${actionClass}`);
-    }
+    assertMemoryAllow(actionClass, "drive-sync");
   }
 }
 

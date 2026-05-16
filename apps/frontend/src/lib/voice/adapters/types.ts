@@ -15,6 +15,26 @@ export interface SpeakOptions {
   interrupt?: boolean;
 }
 
+export type VoiceValidationStatus =
+  | "ready"
+  | "permission-needed"
+  | "audio-blocked"
+  | "provider-failure"
+  | "playback-failure"
+  | "no-adapter"
+  | "unknown-failure";
+
+export interface VoiceValidationResult {
+  readonly status: VoiceValidationStatus;
+  readonly adapterId: string;
+  readonly detail?: Record<string, string | number | boolean>;
+}
+
+export interface VoiceValidationOptions {
+  /** True when called directly from a user click/tap/key activation. */
+  userInitiated?: boolean;
+}
+
 export interface VoiceAdapter {
   /** Stable id — used in logs and to identify the active backend. */
   readonly id: string;
@@ -22,6 +42,12 @@ export interface VoiceAdapter {
   isAvailable(): boolean;
   /** Speak the prepared utterance. Must never throw. */
   speak(text: string, profile: VoiceProfile, opts?: SpeakOptions): void;
+  /** Validate the practical playback path when startup depends on voice. */
+  validate?(
+    text: string,
+    profile: VoiceProfile,
+    opts?: VoiceValidationOptions,
+  ): Promise<VoiceValidationResult>;
   /** Cancel anything currently being spoken. Must never throw. */
   cancel(): void;
 }

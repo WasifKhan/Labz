@@ -59,6 +59,7 @@ import { EmbeddingBackfillService } from "./services/memory/embed-backfill.js";
 import { MemoryRollupService } from "./services/memory/rollup.js";
 import { SessionSummarizerService } from "./services/memory/summarizer.js";
 import { MemoryScheduler } from "./services/memory/scheduler.js";
+import { fromFastifyLogger } from "./services/memory/_logger.js";
 import { registerMemoryRoutes } from "./routes/memory.js";
 import { registerConversationRoutes } from "./routes/conversations.js";
 import { registerContextRoutes } from "./routes/context.js";
@@ -210,17 +211,14 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
     config.llm.openaiModel,
     config.llm.openaiTimeoutMs,
   );
+  const bgLogger = fromFastifyLogger(app.log);
   const driveTruthSync = new DriveTruthSyncService(
     config,
     google,
     memoryStore,
     audit,
     provider,
-    {
-      info: (obj, msg) => app.log.info(obj, msg),
-      warn: (obj, msg) => app.log.warn(obj, msg),
-      error: (obj, msg) => app.log.error(obj, msg),
-    },
+    bgLogger,
   );
   const gmailMemorySync = new GmailMemorySyncService(
     google,
@@ -230,11 +228,7 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
       maxMessages: 10,
       maxRecordChars: config.memory?.maxRecordChars ?? 1_200,
     },
-    {
-      info: (obj, msg) => app.log.info(obj, msg),
-      warn: (obj, msg) => app.log.warn(obj, msg),
-      error: (obj, msg) => app.log.error(obj, msg),
-    },
+    bgLogger,
   );
   const contextBootstrap = new PersonalContextBootstrapService(
     config,
@@ -242,11 +236,7 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
     driveTruthSync,
     memoryStore,
     audit,
-    {
-      info: (obj, msg) => app.log.info(obj, msg),
-      warn: (obj, msg) => app.log.warn(obj, msg),
-      error: (obj, msg) => app.log.error(obj, msg),
-    },
+    bgLogger,
   );
   const startupContext = new StartupContextService(
     personalContext,
@@ -291,11 +281,7 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
         config.memory?.scheduler?.sessionSummaryIntervalMinutes ?? 0,
       startupDelayMs: config.memory?.scheduler?.startupDelayMs ?? 5_000,
     },
-    {
-      info: (obj, msg) => app.log.info(obj, msg),
-      warn: (obj, msg) => app.log.warn(obj, msg),
-      error: (obj, msg) => app.log.error(obj, msg),
-    },
+    bgLogger,
   );
   app.addHook("onClose", async () => {
     memoryScheduler.stop();

@@ -26,19 +26,23 @@ import type { AppConfig } from "../../config.js";
  *   4. Attach the resolved resume.
  *   5. Answer provider-declared custom questions where Wasif has a
  *      stored preference; pause for input otherwise.
- *   6. "Click submit" — this stage is §12-DEFERRED. The runner records
- *      it honestly (`status: "skipped"`, `note: "wire-level POST is
- *      §12-deferred"`) and NEVER claims success without evidence.
+ *   6. "Click submit" — this runner is the *preview* execution
+ *      surface: it records the submit stage as `status: "skipped"`
+ *      with a fixed note and NEVER claims success without evidence.
+ *      The real wire submit lives on two other paths now, both of
+ *      which bypass this runner entirely when active:
+ *        - the wire-POST path authorized by ADR-0017, and
+ *        - the browser-driver path authorized by ADR-0018.
+ *      Both are gated by `JOB_BOARDS_LIVE=true`; with live mode off
+ *      the operator still gets this visible "what would be sent"
+ *      surface and no third-party traffic.
  *   7. Validate the submission via the post-submit layer.
  *
- * Per root `CLAUDE.md` §12 + ADR-0010, the wire-level POST is blocked.
- * That blockage is the whole reason this runner exists as a *visible*
- * execution surface: the operator can see exactly which fields would
- * have been filled with what values, and exactly which step the
- * deferral lives on. When a future per-provider+account ADR
- * authorizes a specific pairing, the implementation of `submitStep`
- * is the only thing that changes — the rest of the plan, the value
- * masking, and the validation layer all already work.
+ * Even in the live-mode paths, the rest of the plan, the value
+ * masking, and the validation layer all run identically — the only
+ * thing that differs is whether the terminal "Click submit" step is
+ * recorded as `skipped` (this runner) or as the outcome of the actual
+ * wire / browser interaction.
  *
  * Provider handlers (`buildPlan`) live below. Adding a new provider
  * means adding another `case` and a per-provider list of fields the

@@ -5,6 +5,7 @@ import type {
   JobProviderState,
 } from "@waz/contracts";
 
+import { fetchJson } from "./_fetch.js";
 import {
   LEVER_DEMO_PUBLIC_COMPANY,
   LEVER_FIXTURE_DETAILS,
@@ -346,23 +347,6 @@ function stripHtml(html: string): string {
 
 function summaryErr(err: unknown): string {
   return err instanceof Error ? err.name : "unknown";
-}
-
-async function fetchJson(url: string, cfg: ProviderConfig): Promise<unknown> {
-  const f = cfg.fetchImpl ?? fetch;
-  const ac = new AbortController();
-  const t = setTimeout(() => ac.abort(), cfg.timeoutMs);
-  try {
-    const res = await f(url, {
-      method: "GET",
-      headers: { Accept: "application/json", "User-Agent": "waz-jobs/0.0" },
-      signal: ac.signal,
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.json();
-  } finally {
-    clearTimeout(t);
-  }
 }
 
 export const LEVER_DEFAULT_COMPANY: string = LEVER_DEMO_PUBLIC_COMPANY;

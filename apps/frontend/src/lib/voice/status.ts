@@ -5,6 +5,7 @@ export type VoiceStatusReason =
   | "autoplay-required"
   | "audio-engine-not-initialized"
   | "voice-provider-failure"
+  | "voice-playback-failure"
   | "voice-ready"
   | "voice-started";
 
@@ -43,7 +44,8 @@ function logVoiceStatus(event: VoiceStatusEvent): void {
     event.reason === "autoplay-required" ||
     event.reason === "browser-permission-blocked" ||
     event.reason === "audio-engine-not-initialized" ||
-    event.reason === "voice-provider-failure"
+    event.reason === "voice-provider-failure" ||
+    event.reason === "voice-playback-failure"
   ) {
     console.warn(`[waz:voice] ${event.reason}`, payload);
     return;
@@ -60,5 +62,5 @@ export function classifyPlayError(error: unknown): VoiceStatusReason {
   if (name === "NotSupportedError" || name === "SecurityError") {
     return "browser-permission-blocked";
   }
-  return "audio-engine-not-initialized";
+  return "voice-playback-failure";
 }

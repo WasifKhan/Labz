@@ -1,0 +1,98 @@
+import { getVoiceAgent } from "./agent";
+import type { VoiceValidationResult } from "./adapters/types";
+
+export type StartupVoiceGateState =
+  | { status: "checking" }
+  | { status: "ready"; adapterId: string }
+  | { status: "permission-needed"; adapterId: string; message: string }
+  | { status: "audio-blocked"; adapterId: string; message: string }
+  | { status: "provider-failure"; adapterId: string; message: string }
+  | { status: "playback-failure"; adapterId: string; message: string }
+  | { status: "no-adapter"; adapterId: string; message: string }
+  | { status: "unknown-failure"; adapterId: string; message: string };
+
+export interface StartupVoiceValidatorOptions {
+  readonly userInitiated?: boolean;
+}
+
+export type StartupVoiceValidator = (
+  opts?: StartupVoiceValidatorOptions,
+) => Promise<StartupVoiceGateState>;
+
+const STARTUP_VALIDATION_TEXT = "Waz voice ready.";
+
+let readyAdapterId: string | null = null;
+let validatorOverride: StartupVoiceValidator | null = null;
+
+export async function validateStartupVoice(
+  opts: StartupVoiceValidatorOptions = {},
+): Promise<StartupVoiceGateState> {
+  if (readyAdapterId) return { status: "ready", adapterId: readyAdapterId };
+  if (validatorOverride) {
+    const state = await validatorOverride(opts);
+    if (state.status === "ready") readyAdapterId = state.adapterId;
+    return state;
+  }
+
+  const result = await getVoiceAgent().validateStartup(STARTUP_VALIDATION_TEXT, {
+    userInitiated: opts.userInitiated,
+  });
+  const state = toGateState(result);
+  if (state.status === "ready") readyAdapterId = state.adapterId;
+  return state;
+}
+
+export function __resetStartupVoiceForTests(): void {
+  readyAdapterId = null;
+  validatorOverride = null;
+}
+
+export function __setStartupVoiceValidatorForTests(
+  validator: StartupVoiceValidator | null,
+): void {
+  validatorOverride = validator;
+  readyAdapterId = null;
+}
+
+function toGateState(result: VoiceValidationResult): StartupVoiceGateState {
+  switch (result.status) {
+    case "ready":
+      return { status: "ready", adapterId: result.adapterId };
+    case "permission-needed":
+      return {
+        status: "permission-needed",
+        adapterId: result.adapterId,
+        message: "Waz needs browser permission before voice can start.",
+      };
+    case "audio-blocked":
+      return {
+        status: "audio-blocked",
+        adapterId: result.adapterId,
+        message: "The browser blocked startup audio until you enable Waz voice.",
+      };
+    case "provider-failure":
+      return {
+        status: "provider-failure",
+        adapterId: result.adapterId,
+        message: "Waz could not synthesize startup speech.",
+      };
+    case "playback-failure":
+      return {
+        status: "playback-failure",
+        adapterId: result.adapterId,
+        message: "Waz received audio but could not play it.",
+      };
+    case "no-adapter":
+      return {
+        status: "no-adapter",
+        adapterId: result.adapterId,
+        message: "This browser does not expose a usable Waz voice adapter.",
+      };
+    case "unknown-failure":
+      return {
+        status: "unknown-failure",
+        adapterId: result.adapterId,
+        message: "Waz voice startup failed for an unknown reason.",
+      };
+  }
+}

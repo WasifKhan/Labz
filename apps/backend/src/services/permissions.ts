@@ -1,7 +1,7 @@
 import type { Reversibility, RiskClass } from "@waz/contracts";
 
 /**
- * Permission / risk-classification scaffolding.
+ * Permission / risk-classification.
  *
  * Contract (docs/risk-model/action-risk-classification.md and root
  * CLAUDE.md §5):
@@ -10,17 +10,18 @@ import type { Reversibility, RiskClass } from "@waz/contracts";
  *   - High-risk actions ALWAYS require fresh per-action approval.
  *   - Standing approvals are limited to medium-risk classes.
  *
- * Foundation slice:
- *   - Single principal: Wasif. No multi-user logic.
- *   - Action catalog is small and declared statically below. New
- *     actions must be added here BEFORE any code path can execute
- *     them — that is the invariant.
+ * Current shape:
+ *   - Single principal: Wasif (ADR-0007). No multi-user logic.
+ *   - Action catalog is declared statically below. New actions MUST
+ *     be added here BEFORE any code path can execute them — that is
+ *     the invariant.
+ *   - Each ADR that authorizes a surface extends this catalog; the
+ *     scoped `apps/backend/CLAUDE.md` enumerates the authorized
+ *     OpenAI consumers as a separate Hard Rule.
  *
- * FUTURE: when integrations are authorized, each integration spec
- * (docs/integrations/<name>.md) extends this catalog with its own
- * action ids and risk classes. The runtime's Identity / Permissioning
- * agent owns this module long-term — this file is the backend-side
- * adapter only.
+ * When the runtime becomes its own process, this module is the seam
+ * the runtime's Identity / Permissioning agent takes over; today the
+ * backend-side `authorize()` IS that agent's enforcement point.
  */
 
 export type Principal =
@@ -40,9 +41,9 @@ export interface ActionDescriptor {
 }
 
 /**
- * Static action catalog for the foundation slice. Each action a route
- * or service can execute MUST appear here. Unknown ids throw — this
- * is intentional (root CLAUDE.md §5.2: unclassified actions don't run).
+ * Static action catalog. Each action a route or service can execute
+ * MUST appear here. Unknown ids throw — this is intentional (root
+ * CLAUDE.md §5.2: unclassified actions don't run).
  */
 const CATALOG: Record<string, ActionDescriptor> = {
   "waz.chat.test": {
@@ -1063,12 +1064,18 @@ export type AuthorizationOutcome =
 /**
  * Decide whether the principal may execute the action.
  *
- * Foundation slice rules:
+ * Rules:
  *   - Low-risk: allow.
- *   - Medium-risk: require-approval (no standing approvals yet).
+ *   - Medium-risk: require-approval (no standing approvals yet —
+ *     deferred until ADR-0029).
  *   - High-risk: require-approval, ALWAYS.
  *   - Subsystem principals follow the same rules as the user; they
  *     cannot bypass approval just because they are internal.
+ *
+ * Each authorized integration has its own ADR carve-out — e.g.
+ * `jobs.application.apply` is treated as low-risk under ADR-0010 even
+ * though it produces external state, because the operator's apply
+ * click IS the consent record.
  */
 export function authorize(
   principal: Principal,
@@ -1076,10 +1083,6 @@ export function authorize(
 ): AuthorizationOutcome {
   const action = describeAction(actionClass);
 
-  // Foundation slice: no integration is authorized, so any action
-  // class that would touch external state is blocked at the route
-  // level too. The classification logic still runs to keep the seam
-  // honest and to populate audit entries with the right metadata.
   if (action.riskClass === "low" && !action.requiresFreshApproval) {
     return { decision: "allow", action };
   }

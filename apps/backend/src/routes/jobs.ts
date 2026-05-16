@@ -24,6 +24,7 @@ import type {
 } from "@waz/contracts";
 
 import { ValidationError } from "../errors.js";
+import { jsonObject } from "./_body.js";
 
 export async function registerJobsRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Reply: JobProviderStatusResponse }>(
@@ -74,10 +75,7 @@ export async function registerJobsRoutes(app: FastifyInstance): Promise<void> {
     Body: ApplicationSubmissionRequest;
     Reply: ApplicationSubmissionResponse;
   }>("/api/jobs/applications/:id/submit", async (req) => {
-    const body = req.body as Partial<ApplicationSubmissionRequest> | null;
-    if (!body || typeof body !== "object") {
-      throw new ValidationError("request body must be a JSON object");
-    }
+    const body = jsonObject<ApplicationSubmissionRequest>(req.body);
     if (body.acknowledgeStub !== true) {
       throw new ValidationError(
         "acknowledgeStub must be true. This endpoint is a stub and " +
@@ -155,10 +153,7 @@ export async function registerJobsRoutes(app: FastifyInstance): Promise<void> {
     Body: CreateStandingDismissRuleRequest | null;
     Reply: CreateStandingDismissRuleResponse;
   }>("/api/jobs/standing-rules", async (req) => {
-    const body = req.body as Partial<CreateStandingDismissRuleRequest> | null;
-    if (!body || typeof body !== "object") {
-      throw new ValidationError("request body must be a JSON object");
-    }
+    const body = jsonObject<CreateStandingDismissRuleRequest>(req.body);
     return app.services.jobs.createStandingDismissRule(
       body as CreateStandingDismissRuleRequest,
     );

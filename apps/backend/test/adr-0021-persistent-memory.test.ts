@@ -13,6 +13,8 @@ import { ConversationService } from "../src/services/memory/conversation.js";
 import { MemoryStoreService } from "../src/services/memory/store.js";
 import { MemoryExtractionService } from "../src/services/memory/extraction.js";
 import { GmailMemorySyncService } from "../src/services/memory/gmail-sync.js";
+import { PersonalContextService } from "../src/services/personal-context.js";
+import { FoundationChatService } from "../src/services/chat.js";
 import { describeAction } from "../src/services/permissions.js";
 import type { LlmProvider } from "../src/providers/openai.js";
 
@@ -301,6 +303,33 @@ describe("MemoryStoreService — upsert / retrieve / delete", () => {
     assert.equal(hits[0]!.kind, "preference");
   });
 
+  it("retrieves short-name personal identity facts from diary-backed memory", async () => {
+    const mia = svc.upsert({
+      kind: "relationship",
+      key: "relationship.mia",
+      content: "Diary-derived context: Mia is Wasif's close friend from the robotics club.",
+      source: "diary",
+      sourceLabel: "Diary · 2026-05-10",
+      salience: 82,
+    });
+    svc.upsert({
+      kind: "fact",
+      content: "Wasif's primary email is wasif@tilt.app.",
+      source: "user",
+      salience: 80,
+    });
+
+    const hits = await svc.retrieveWithSemantics({
+      queryText: "Who is Mia?",
+      keywords: ["mia"],
+      includeRecent: false,
+      limit: 5,
+    });
+
+    assert.equal(hits[0]?.id, mia.id);
+    assert.equal(hits[0]?.source, "diary");
+  });
+
   it("delete is idempotent", () => {
     const rec = svc.upsert({
       kind: "note",
@@ -311,6 +340,240 @@ describe("MemoryStoreService — upsert / retrieve / delete", () => {
     const second = svc.delete(rec.id);
     assert.equal(first.deleted, true);
     assert.equal(second.deleted, false);
+  });
+});
+
+// ---------------- Chat prompt memory retrieval ---------------------------
+
+describe("FoundationChatService — personal memory injection", () => {
+  it("injects diary-backed relationship memory for a short-name identity question", async () => {
+    const db = openDatabase(":memory:");
+    const audit = new InMemoryAuditLog(200);
+    const conversation = new ConversationService(db, audit, 365);
+    const store = new MemoryStoreService(db, audit);
+    const provider: LlmProvider & { seenSystemPrompt: string } = {
+      id: "test-llm",
+      seenSystemPrompt: "",
+      isConfigured: () => true,
+      complete: async (input) => {
+        provider.seenSystemPrompt = input.systemPrompt;
+        return {
+          model: input.model,
+          content: input.systemPrompt.includes("Mia is Wasif's close friend")
+            ? "Mia is Wasif's close friend from the robotics club."
+            : "No memory used.",
+        };
+      },
+    };
+    const personalContext = new PersonalContextService(
+      baseConfig({
+        llm: {
+          ...baseConfig().llm,
+          openaiConfigured: true,
+        },
+      }),
+      {
+        status: async () => ({
+          state: "ready" as const,
+          configured: true,
+          connected: true,
+          scopes: ["gmail.read", "calendar.read", "drive.read"],
+          enabledSurfaces: ["gmail", "calendar", "drive"],
+          identityEmail: "wasif@example.invalid",
+          reason: "ready",
+        }),
+      } as never,
+    );
+    const chat = new FoundationChatService({
+      config: baseConfig({
+        llm: {
+          ...baseConfig().llm,
+          openaiConfigured: true,
+        },
+      }),
+      provider,
+      audit,
+      personalContext,
+      conversation,
+      memoryStore: store,
+      memoryExtraction: null,
+      sessionSummarizer: null,
+      contextBootstrap: null,
+    });
+
+    store.upsert({
+      kind: "relationship",
+      key: "relationship.mia",
+      content: "Mia is Wasif's close friend from the robotics club.",
+      source: "diary",
+      sourceLabel: "Diary · seeded test",
+      salience: 90,
+    });
+    store.upsert({
+      kind: "fact",
+      content: "Wasif's primary email is wasif@tilt.app.",
+      source: "user",
+      salience: 80,
+    });
+
+    const out = await chat.send({ prompt: "Who is Mia?", sessionId: "test-session" });
+    assert.match(provider.seenSystemPrompt, /Mia is Wasif's close friend/);
+    assert.ok(out.memoryUsed >= 1);
+    assert.match(out.content, /Mia is Wasif's close friend/);
+    db.close();
+  });
+
+  it("returns a diagnostic instead of calling the model while personal memory is still loading", async () => {
+    const db = openDatabase(":memory:");
+    const audit = new InMemoryAuditLog(200);
+    const conversation = new ConversationService(db, audit, 365);
+    const store = new MemoryStoreService(db, audit);
+    let providerCalls = 0;
+    const provider: LlmProvider = {
+      id: "test-llm",
+      isConfigured: () => true,
+      complete: async () => {
+        providerCalls++;
+        return { model: "test-model", content: "I do not know." };
+      },
+    };
+    const cfg = baseConfig({
+      llm: {
+        ...baseConfig().llm,
+        openaiConfigured: true,
+      },
+    });
+    const personalContext = new PersonalContextService(
+      cfg,
+      {
+        status: async () => ({
+          state: "ready" as const,
+          configured: true,
+          connected: true,
+          scopes: ["gmail.read", "calendar.read", "drive.read"],
+          enabledSurfaces: ["gmail", "calendar", "drive"],
+          identityEmail: "wasif@example.invalid",
+          reason: "ready",
+        }),
+      } as never,
+    );
+    const chat = new FoundationChatService({
+      config: cfg,
+      provider,
+      audit,
+      personalContext,
+      conversation,
+      memoryStore: store,
+      memoryExtraction: null,
+      sessionSummarizer: null,
+      contextBootstrap: {
+        start: async () => ({
+          generatedAt: "2026-05-16T00:00:00.000Z",
+          recordsTouched: 0,
+          sources: [],
+        }),
+        waitForFirstPass: async () => undefined,
+        readiness: () => [
+          {
+            id: "diary",
+            label: "Diary",
+            state: "loading",
+            indexedRecords: 0,
+            indexedSources: 0,
+            lastIndexedAt: null,
+            reason: "Diary context is loading.",
+          },
+        ],
+      } as never,
+    });
+
+    const out = await chat.send({ prompt: "Who is Ava?", sessionId: "loading-session" });
+    assert.equal(providerCalls, 0);
+    assert.match(out.content, /still loading Wasif's personal context/);
+    assert.equal(out.memoryUsed, 0);
+    db.close();
+  });
+
+  it("returns a diagnostic instead of generic guessing when Google memory is empty or unconfigured", async () => {
+    const db = openDatabase(":memory:");
+    const audit = new InMemoryAuditLog(200);
+    const conversation = new ConversationService(db, audit, 365);
+    const store = new MemoryStoreService(db, audit);
+    let providerCalls = 0;
+    const provider: LlmProvider = {
+      id: "test-llm",
+      isConfigured: () => true,
+      complete: async () => {
+        providerCalls++;
+        return { model: "test-model", content: "I do not have access to personal contacts." };
+      },
+    };
+    const cfg = baseConfig({
+      llm: {
+        ...baseConfig().llm,
+        openaiConfigured: true,
+      },
+    });
+    const personalContext = new PersonalContextService(
+      cfg,
+      {
+        status: async () => ({
+          state: "connected" as const,
+          reason: "Connected.",
+          scopes: [],
+          requestedScopes: [],
+          surfaces: [],
+          identity: { email: "wasif@example.invalid", displayName: "Wasif" },
+          connectedAt: "2026-05-16T00:00:00.000Z",
+          timestamp: "2026-05-16T00:00:00.000Z",
+        }),
+      } as never,
+    );
+    const chat = new FoundationChatService({
+      config: cfg,
+      provider,
+      audit,
+      personalContext,
+      conversation,
+      memoryStore: store,
+      memoryExtraction: null,
+      sessionSummarizer: null,
+      contextBootstrap: {
+        start: async () => ({
+          generatedAt: "2026-05-16T00:00:00.000Z",
+          recordsTouched: 0,
+          sources: [],
+        }),
+        waitForFirstPass: async () => undefined,
+        readiness: () => [
+          {
+            id: "gmail",
+            label: "Gmail",
+            state: "empty",
+            indexedRecords: 0,
+            indexedSources: 0,
+            lastIndexedAt: null,
+            reason: "Gmail is available, but no records are indexed yet.",
+          },
+          {
+            id: "diary",
+            label: "Diary",
+            state: "not-configured",
+            indexedRecords: 0,
+            indexedSources: 0,
+            lastIndexedAt: null,
+            reason: "Diary source is not configured.",
+          },
+        ],
+      } as never,
+    });
+
+    const out = await chat.send({ prompt: "Who is Mia?", sessionId: "empty-session" });
+    assert.equal(providerCalls, 0);
+    assert.match(out.content, /memory sources are not fully available/i);
+    assert.match(out.content, /Gmail is available, but no records are indexed yet/i);
+    assert.equal(out.memoryUsed, 0);
+    db.close();
   });
 });
 

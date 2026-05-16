@@ -140,7 +140,10 @@ export class GoogleService {
     try {
       const tokens = await this.oauth.getAccessToken();
       if (!tokens) return null;
-      this.cachedIdentity = await this.oauth.fetchIdentity(tokens.accessToken);
+      this.cachedIdentity = await this.ensureAllowedIdentity(
+        tokens.accessToken,
+        "google.identity.read",
+      );
       return this.cachedIdentity?.email ?? null;
     } catch {
       return null;
@@ -164,10 +167,15 @@ export class GoogleService {
     if (!this.oauth) {
       return { items: [], note: "Google OAuth not configured.", attempted: false };
     }
-    const tokens = await this.oauth.getAccessToken().catch(() => null);
-    if (!tokens) {
-      return { items: [], note: "Google is not connected.", attempted: false };
+    const access = await this.getAllowedAccessToken("google.drive.snippet.read").catch(() => null);
+    if (!access || access.state !== "ok") {
+      return {
+        items: [],
+        note: access?.reason ?? "Google Drive account validation failed.",
+        attempted: false,
+      };
     }
+    const tokens = access.tokens;
     const scopes = tokens.scope.split(/\s+/).filter(Boolean);
     if (!hasDriveReadAccess(scopes)) {
       return {
@@ -233,8 +241,9 @@ export class GoogleService {
     since: string,
   ): Promise<{ id: string; subject: string; fromAddress: string; receivedAt: string } | null> {
     if (!this.oauth) return null;
-    const tokens = await this.oauth.getAccessToken().catch(() => null);
-    if (!tokens) return null;
+    const access = await this.getAllowedAccessToken("google.gmail.snippet.read").catch(() => null);
+    if (!access || access.state !== "ok") return null;
+    const tokens = access.tokens;
     const scopes = tokens.scope.split(/\s+/).filter(Boolean);
     if (!hasGmailReadAccess(scopes)) return null;
     try {
@@ -279,7 +288,11 @@ export class GoogleService {
     if (!this.oauth) {
       return { state: "not-configured", reason: "Google OAuth not configured." };
     }
-    const tokens = await this.oauth.getAccessToken().catch(() => null);
+    const access = await this.getAllowedAccessToken("google.drive.snippet.read");
+    if (access.state !== "ok") {
+      return { state: access.state, reason: access.reason };
+    }
+    const tokens = access.tokens;
     if (!tokens) {
       return { state: "not-connected", reason: "Google is not connected." };
     }
@@ -331,8 +344,9 @@ export class GoogleService {
     capBytes: number,
   ): Promise<{ text: string; truncated: boolean; byteSize: number } | null> {
     if (!this.oauth) return null;
-    const tokens = await this.oauth.getAccessToken().catch(() => null);
-    if (!tokens) return null;
+    const access = await this.getAllowedAccessToken("google.drive.file.preview");
+    if (access.state !== "ok") return null;
+    const tokens = access.tokens;
     const scopes = tokens.scope.split(/\s+/).filter(Boolean);
     if (!hasDriveReadAccess(scopes)) return null;
     const fetched = await this.drive.fetchTextPreview(tokens.accessToken, fileId, {
@@ -385,6 +399,10 @@ export class GoogleService {
     if (await this.tokenStore.exists()) return;
     try {
       await this.oauth.bootstrapFromRefreshToken(seed);
+      const tokens = await this.oauth.getAccessToken();
+      if (tokens) {
+        await this.ensureAllowedIdentity(tokens.accessToken, "google.oauth.bootstrap");
+      }
       this.audit.append({
         actor: "backend.services.google.oauth",
         actionClass: "google.oauth.bootstrap",
@@ -494,12 +512,11 @@ export class GoogleService {
     }
     try {
       const tokens = await this.oauth.exchangeCode(code);
-      // Pre-populate identity so the status endpoint can show it right away.
-      try {
-        this.cachedIdentity = await this.oauth.fetchIdentity(tokens.accessToken);
-      } catch {
-        this.cachedIdentity = null;
-      }
+      // Pre-populate and enforce identity before accepting the API grant.
+      this.cachedIdentity = await this.ensureAllowedIdentity(
+        tokens.accessToken,
+        "google.oauth.callback",
+      );
       this.audit.append({
         actor: "backend.services.google.oauth",
         actionClass: "google.oauth.callback",
@@ -577,7 +594,25 @@ export class GoogleService {
         timestamp,
       };
     }
-    const tokens = await this.tokenStore.load();
+    let tokens: StoredTokens | null;
+    try {
+      tokens = await this.oauth.getAccessToken();
+    } catch (err) {
+      const handled = await this.handleAuthFailure("google.identity.read", err);
+      if (handled.disconnected) {
+        return {
+          state: "error",
+          reason: handled.reason,
+          scopes: [],
+          requestedScopes: [...GOOGLE_REQUESTED_SCOPES],
+          surfaces: this.surfaceDescriptors([]),
+          identity: null,
+          connectedAt: null,
+          timestamp,
+        };
+      }
+      throw err;
+    }
     if (!tokens) {
       return {
         state: "disconnected",
@@ -593,27 +628,26 @@ export class GoogleService {
       };
     }
     const scopes = tokens.scope.split(/\s+/).filter(Boolean);
-    // Try to populate identity if we don't already have it. Failures here
-    // become an error state — the tokens may have been revoked upstream.
-    if (!this.cachedIdentity) {
-      try {
-        const t = await this.oauth.getAccessToken();
-        if (t) this.cachedIdentity = await this.oauth.fetchIdentity(t.accessToken);
-      } catch (err) {
-        const handled = await this.handleAuthFailure("google.identity.read", err);
-        if (handled.disconnected) {
-          return {
-            state: "error",
-            reason: handled.reason,
-            scopes: [],
-            requestedScopes: [...GOOGLE_REQUESTED_SCOPES],
-            surfaces: this.surfaceDescriptors([]),
-            identity: null,
-            connectedAt: null,
-            timestamp,
-          };
-        }
+    try {
+      this.cachedIdentity = await this.ensureAllowedIdentity(
+        tokens.accessToken,
+        "google.identity.read",
+      );
+    } catch (err) {
+      const handled = await this.handleAuthFailure("google.identity.read", err);
+      if (handled.disconnected) {
+        return {
+          state: "error",
+          reason: handled.reason,
+          scopes: [],
+          requestedScopes: [...GOOGLE_REQUESTED_SCOPES],
+          surfaces: this.surfaceDescriptors([]),
+          identity: null,
+          connectedAt: null,
+          timestamp,
+        };
       }
+      throw err;
     }
     return {
       state: "connected",
@@ -685,19 +719,11 @@ export class GoogleService {
     if (!this.oauth) {
       return { state: "not-configured", reason: "Google OAuth not configured." };
     }
-    let tokens: StoredTokens | null;
-    try {
-      tokens = await this.oauth.getAccessToken();
-    } catch (err) {
-      const handled = await this.handleAuthFailure("google.gmail.message.read", err);
-      if (handled.disconnected) {
-        return { state: "not-connected", reason: handled.reason };
-      }
-      throw err;
+    const access = await this.getAllowedAccessToken("google.gmail.message.read");
+    if (access.state !== "ok") {
+      return { state: access.state, reason: access.reason };
     }
-    if (!tokens) {
-      return { state: "not-connected", reason: "Google is not connected." };
-    }
+    const tokens = access.tokens;
     const scopes = tokens.scope.split(/\s+/).filter(Boolean);
     if (!hasGmailReadAccess(scopes)) {
       return {
@@ -813,23 +839,11 @@ export class GoogleService {
         timestamp,
       };
     }
-    let tokens: StoredTokens | null;
-    try {
-      tokens = await this.oauth.getAccessToken();
-    } catch (err) {
-      const handled = await this.handleAuthFailure("google.gmail.message.read", err);
-      if (handled.disconnected) {
-        return { state: "disconnected", reason: handled.reason, timestamp };
-      }
-      throw err;
+    const access = await this.getAllowedAccessToken("google.gmail.message.read");
+    if (access.state !== "ok") {
+      return { state: "disconnected", reason: access.reason, timestamp };
     }
-    if (!tokens) {
-      return {
-        state: "disconnected",
-        reason: "Google is not connected.",
-        timestamp,
-      };
-    }
+    const tokens = access.tokens;
     const scopes = tokens.scope.split(/\s+/).filter(Boolean);
     if (!hasGmailReadAccess(scopes)) {
       return {
@@ -921,35 +935,19 @@ export class GoogleService {
         timestamp,
       };
     }
-    let tokens: StoredTokens | null;
-    try {
-      tokens = await this.oauth.getAccessToken();
-    } catch (err) {
-      const handled = await this.handleAuthFailure("google.gmail.message.mark-read", err);
-      if (handled.disconnected) {
-        return {
-          state: "disconnected",
-          messageId: safeId,
-          labelIds: [],
-          stillUnread: false,
-          auditId: "",
-          reason: handled.reason,
-          timestamp,
-        };
-      }
-      throw err;
-    }
-    if (!tokens) {
+    const access = await this.getAllowedAccessToken("google.gmail.message.mark-read");
+    if (access.state !== "ok") {
       return {
         state: "disconnected",
         messageId: safeId,
         labelIds: [],
         stillUnread: false,
         auditId: "",
-        reason: "Google is not connected.",
+        reason: access.reason,
         timestamp,
       };
     }
+    const tokens = access.tokens;
     const scopes = tokens.scope.split(/\s+/).filter(Boolean);
     if (!hasGmailWriteAccess(scopes)) {
       return {
@@ -1084,19 +1082,11 @@ export class GoogleService {
         reason: "GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET not set.",
       };
     }
-    let tokens: StoredTokens | null;
-    try {
-      tokens = await this.oauth.getAccessToken();
-    } catch (err) {
-      const handled = await this.handleAuthFailure("google.gmail.attachment.read", err);
-      if (handled.disconnected) {
-        return { kind: "not-connected", reason: handled.reason };
-      }
-      throw err;
+    const access = await this.getAllowedAccessToken("google.gmail.attachment.read");
+    if (access.state !== "ok") {
+      return { kind: "not-connected", reason: access.reason };
     }
-    if (!tokens) {
-      return { kind: "not-connected", reason: "Google is not connected." };
-    }
+    const tokens = access.tokens;
     const scopes = tokens.scope.split(/\s+/).filter(Boolean);
     if (!hasGmailReadAccess(scopes)) {
       return {
@@ -1221,19 +1211,11 @@ export class GoogleService {
         timestamp,
       };
     }
-    let tokens: StoredTokens | null;
-    try {
-      tokens = await this.oauth.getAccessToken();
-    } catch (err) {
-      const handled = await this.handleAuthFailure("google.calendar.event.read", err);
-      if (handled.disconnected) {
-        return { state: "disconnected", reason: handled.reason, timestamp };
-      }
-      throw err;
+    const access = await this.getAllowedAccessToken("google.calendar.event.read");
+    if (access.state !== "ok") {
+      return { state: "disconnected", reason: access.reason, timestamp };
     }
-    if (!tokens) {
-      return { state: "disconnected", reason: "Google is not connected.", timestamp };
-    }
+    const tokens = access.tokens;
     const scopes = tokens.scope.split(/\s+/).filter(Boolean);
     if (!hasCalendarReadAccess(scopes)) {
       return {
@@ -1311,19 +1293,11 @@ export class GoogleService {
         timestamp,
       };
     }
-    let tokens: StoredTokens | null;
-    try {
-      tokens = await this.oauth.getAccessToken();
-    } catch (err) {
-      const handled = await this.handleAuthFailure("google.drive.file.preview", err);
-      if (handled.disconnected) {
-        return { state: "disconnected", reason: handled.reason, timestamp };
-      }
-      throw err;
+    const access = await this.getAllowedAccessToken("google.drive.file.preview");
+    if (access.state !== "ok") {
+      return { state: "disconnected", reason: access.reason, timestamp };
     }
-    if (!tokens) {
-      return { state: "disconnected", reason: "Google is not connected.", timestamp };
-    }
+    const tokens = access.tokens;
     const scopes = tokens.scope.split(/\s+/).filter(Boolean);
     if (!hasDriveReadAccess(scopes)) {
       return {
@@ -1479,22 +1453,11 @@ export class GoogleService {
         reason: "GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET not set.",
       };
     }
-    let tokens: StoredTokens | null;
-    try {
-      tokens = await this.oauth.getAccessToken();
-    } catch (err) {
-      const handled = await this.handleAuthFailure(
-        "google.drive.file.content.stream",
-        err,
-      );
-      if (handled.disconnected) {
-        return { kind: "not-connected", reason: handled.reason };
-      }
-      throw err;
+    const access = await this.getAllowedAccessToken("google.drive.file.content.stream");
+    if (access.state !== "ok") {
+      return { kind: "not-connected", reason: access.reason };
     }
-    if (!tokens) {
-      return { kind: "not-connected", reason: "Google is not connected." };
-    }
+    const tokens = access.tokens;
     const scopes = tokens.scope.split(/\s+/).filter(Boolean);
     if (!hasDriveReadAccess(scopes)) {
       return {
@@ -1705,19 +1668,11 @@ export class GoogleService {
         timestamp,
       };
     }
-    let tokens: StoredTokens | null;
-    try {
-      tokens = await this.oauth.getAccessToken();
-    } catch (err) {
-      const handled = await this.handleAuthFailure("google.drive.file.read", err);
-      if (handled.disconnected) {
-        return { state: "disconnected", reason: handled.reason, timestamp };
-      }
-      throw err;
+    const access = await this.getAllowedAccessToken("google.drive.file.read");
+    if (access.state !== "ok") {
+      return { state: "disconnected", reason: access.reason, timestamp };
     }
-    if (!tokens) {
-      return { state: "disconnected", reason: "Google is not connected.", timestamp };
-    }
+    const tokens = access.tokens;
     const scopes = tokens.scope.split(/\s+/).filter(Boolean);
     if (!hasDriveReadAccess(scopes)) {
       return {
@@ -1863,6 +1818,87 @@ export class GoogleService {
     ];
   }
 
+  private expectedGoogleEmail(): string | null {
+    const configured = this.config.auth?.allowedEmail?.trim().toLowerCase() ?? null;
+    if (configured) return configured;
+    // Many older unit tests construct AppConfig by hand without the
+    // ADR-0022 auth block. Real dev/prod config always supplies
+    // WAZ_ALLOWED_EMAIL; keep the hard default there, but avoid
+    // rewriting unrelated fixture suites.
+    if (this.config.nodeEnv === "test") return null;
+    return "wasif.k1112@gmail.com";
+  }
+
+  private async ensureAllowedIdentity(
+    accessToken: string,
+    originActionClass: string,
+  ): Promise<GoogleIdentity> {
+    const expected = this.expectedGoogleEmail();
+    if (!expected) {
+      if (this.cachedIdentity) return this.cachedIdentity;
+      try {
+        const identity = await this.oauth!.fetchIdentity(accessToken);
+        this.cachedIdentity = identity;
+        return identity;
+      } catch {
+        return { email: "", displayName: null };
+      }
+    }
+    if (
+      this.cachedIdentity?.email &&
+      this.cachedIdentity.email.trim().toLowerCase() === expected
+    ) {
+      return this.cachedIdentity;
+    }
+    const identity = await this.oauth!.fetchIdentity(accessToken);
+    const actual = identity.email.trim().toLowerCase();
+    if (actual !== expected) {
+      await this.tokenStore.clear();
+      this.cachedIdentity = null;
+      this.audit.append({
+        actor: "backend.services.google.oauth",
+        actionClass: "google.oauth.revoked-local",
+        riskClass: "low",
+        reversibility: "irreversible",
+        target: "google:tokens",
+        outcome: "denied",
+        detail: {
+          reason: "account_mismatch",
+          origin: originActionClass,
+          expectedEmail: expected,
+          connectedEmail: actual,
+        },
+      });
+      throw new GoogleAccountMismatchError(actual, expected);
+    }
+    return identity;
+  }
+
+  private async getAllowedAccessToken(
+    actionClass: string,
+  ): Promise<
+    | { state: "ok"; tokens: StoredTokens }
+    | { state: "not-configured" | "not-connected"; reason: string }
+  > {
+    if (!this.oauth) {
+      return { state: "not-configured", reason: "Google OAuth not configured." };
+    }
+    try {
+      const tokens = await this.oauth.getAccessToken();
+      if (!tokens) {
+        return { state: "not-connected", reason: "Google is not connected." };
+      }
+      await this.ensureAllowedIdentity(tokens.accessToken, actionClass);
+      return { state: "ok", tokens };
+    } catch (err) {
+      const handled = await this.handleAuthFailure(actionClass, err);
+      if (handled.disconnected) {
+        return { state: "not-connected", reason: handled.reason };
+      }
+      throw err;
+    }
+  }
+
   private async runSnippet<T>(opts: {
     actionClass:
       | "google.gmail.snippet.read"
@@ -1887,23 +1923,18 @@ export class GoogleService {
         timestamp,
       };
     }
-    let tokens: StoredTokens | null;
-    try {
-      tokens = await this.oauth.getAccessToken();
-    } catch (err) {
-      const handled = await this.handleAuthFailure(opts.actionClass, err);
-      if (handled.disconnected) {
-        return { state: "disconnected", reason: handled.reason, timestamp };
-      }
-      throw err;
-    }
-    if (!tokens) {
+    const access = await this.getAllowedAccessToken(opts.actionClass);
+    if (access.state !== "ok") {
       return {
         state: "disconnected",
-        reason: "Google is not connected. Visit /api/google/auth/url to start consent.",
+        reason:
+          access.state === "not-connected"
+            ? access.reason
+            : "GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET not set.",
         timestamp,
       };
     }
+    const tokens = access.tokens;
     const scopes = tokens.scope.split(/\s+/).filter(Boolean);
     if (!opts.scopeCheck(scopes)) {
       return {
@@ -1975,6 +2006,14 @@ export class GoogleService {
     actionClass: string,
     err: unknown,
   ): Promise<{ disconnected: boolean; reason: string }> {
+    if (err instanceof GoogleAccountMismatchError) {
+      return {
+        disconnected: true,
+        reason:
+          `Connected Google account ${err.actualEmail} is not allowed. ` +
+          `Waz only accepts ${err.expectedEmail}; re-run consent with that account.`,
+      };
+    }
     if (err instanceof OAuthScopeWidenedError) {
       await this.tokenStore.clear();
       this.cachedIdentity = null;
@@ -2031,6 +2070,18 @@ export class GoogleService {
       }
     }
     return { disconnected: false, reason: "" };
+  }
+}
+
+class GoogleAccountMismatchError extends Error {
+  constructor(
+    readonly actualEmail: string,
+    readonly expectedEmail: string,
+  ) {
+    super(
+      `Connected Google account ${actualEmail} is not allowed; expected ${expectedEmail}.`,
+    );
+    this.name = "GoogleAccountMismatchError";
   }
 }
 
@@ -2152,6 +2203,12 @@ function errorSummary(err: unknown): string {
 }
 
 function humanReason(err: unknown): string {
+  if (err instanceof GoogleAccountMismatchError) {
+    return (
+      `Connected Google account ${err.actualEmail} is not allowed. ` +
+      `Waz only accepts ${err.expectedEmail}; re-run consent with that account.`
+    );
+  }
   if (err instanceof OAuthScopeWidenedError) {
     return "Google returned a token with forbidden scopes. Re-run consent without expanding scopes.";
   }

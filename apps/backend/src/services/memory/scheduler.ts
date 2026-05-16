@@ -1,6 +1,10 @@
 import type { AuditLog } from "../audit.js";
 import { authorize } from "../permissions.js";
 
+import {
+  type BackgroundLogger,
+  noopBackgroundLogger,
+} from "./_logger.js";
 import type { DriveTruthSyncService } from "./drive-sync.js";
 import type { MemoryRollupService } from "./rollup.js";
 import type { SessionSummarizerService } from "./summarizer.js";
@@ -36,11 +40,8 @@ export interface SchedulerConfig {
   startupDelayMs: number;
 }
 
-export interface SchedulerLogger {
-  info: (obj: Record<string, unknown>, msg: string) => void;
-  warn: (obj: Record<string, unknown>, msg: string) => void;
-  error: (obj: Record<string, unknown>, msg: string) => void;
-}
+/** @deprecated Use `BackgroundLogger` from `./_logger.js` directly. */
+export type SchedulerLogger = BackgroundLogger;
 
 interface IntervalHandle {
   name: string;
@@ -52,12 +53,6 @@ interface InFlight {
   rollup: boolean;
   summary: boolean;
 }
-
-const noopLogger: SchedulerLogger = {
-  info: () => undefined,
-  warn: () => undefined,
-  error: () => undefined,
-};
 
 export class MemoryScheduler {
   private startupTimer: NodeJS.Timeout | null = null;
@@ -72,7 +67,7 @@ export class MemoryScheduler {
     private readonly summarizer: SessionSummarizerService,
     private readonly audit: AuditLog,
     private readonly config: SchedulerConfig,
-    private readonly log: SchedulerLogger = noopLogger,
+    private readonly log: BackgroundLogger = noopBackgroundLogger,
   ) {}
 
   /** Begin scheduling. Idempotent: subsequent calls no-op. */

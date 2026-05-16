@@ -267,26 +267,47 @@ adapter via `ServerTtsAdapter`; Web Speech remains shipped as the
 silent fallback when the backend is unreachable, `OPENAI_API_KEY` is
 unset, or the operator forces `VITE_VOICE_ADAPTER=web-speech`.
 
+Voice output is a required startup capability. Waz must not complete
+startup into the command center unless the practical playback path has
+been validated as working, or the user is placed into a clear voice
+permission / recovery flow. Localhost may optimistically start with
+app-level voice permissions granted, but browser and OS restrictions
+still win: autoplay, permissions-policy, provider, and playback
+failures must be surfaced explicitly instead of being treated as a
+silent enhancement failure.
+
 The agent's responsibilities:
 
 - Hold the active `VoiceProfile` (the Waz vocal character — chill,
-  laid-back, **young-adult North American (Toronto-area cadence)
-  masculine** voice, unhurried and conversational like a friend
-  talking rather than a polished assistant or news-anchor, no
-  British / Australian accent, no theatrical energy, no celebrity
-  imitation — defined in `voice/profile.ts`). The profile's
-  `stylePrompt` is forwarded verbatim to OpenAI TTS as the
-  `instructions` field on `gpt-4o-mini-tts`, which is how the laid-
-  back young-adult delivery actually lands. Web Speech (the
-  fallback) has no equivalent surface — it ignores the prompt and
-  reads news-anchor by design; that's a documented degradation, not
-  a regression.
+  laid-back, **young-adult Canadian (Toronto-area) masculine**
+  voice, unhurried and conversational like a friend talking rather
+  than a polished assistant or news-anchor, lightly playful with a
+  small dry smile in the voice, no British / Australian accent, no
+  theatrical energy, no celebrity imitation — defined in
+  `voice/profile.ts`, persona id `waz.chill-toronto.v1`). The
+  profile's `stylePrompt` is forwarded verbatim to OpenAI TTS as
+  the `instructions` field on `gpt-4o-mini-tts`, voice `ballad`
+  (warmer, storyteller-style read), which is how the laid-back
+  young-adult delivery actually lands. Web Speech (the fallback)
+  has no equivalent surface — it ignores the prompt and reads
+  news-anchor by design; that's a documented degradation, not a
+  regression. The matching *written* tone lives on the backend in
+  `apps/backend/src/services/persona.ts` and is injected into the
+  chat system prompt so the lines Waz writes (then speaks) carry
+  the same casual / banter posture and the same hard guardrails
+  against slurs, mean put-downs, and protected-attribute teasing.
 - Prepare text for speech without semantic change (`voice/prepare.ts`):
   strip markdown, unwrap links, replace bare URLs, truncate within
   the profile's max utterance length.
 - Route the prepared utterance to the active `VoiceAdapter`.
-- Fall back silently when no adapter is available — voice never
-  blocks the response pipeline.
+- Validate startup voice by synthesizing and playing a short utterance
+  through the active adapter before the main experience mounts.
+- Distinguish voice-ready, permission-needed, audio-blocked,
+  provider-failure, playback-failure, no-adapter, and unknown-failure
+  states during startup.
+- Fall back to the next adapter when a provider-specific failure
+  occurs, but never silently enter the main experience when no adapter
+  can actually play speech.
 
 Renderers and the header `speak()` short utterances after meaningful
 state changes — never narration:
@@ -325,9 +346,11 @@ Waz read as a British man. The profile's abstract delivery params
 (`pitch`, `rate`, `volume`) map to the Web Speech utterance.
 
 The public API (`speak`, `voiceAvailable`, `cancelSpeech`,
-`getVoiceAgent`) is intentionally narrow — adapter swaps are
-internal. TTS is best-effort: every error is swallowed; missing
-support is a silent no-op. The UI never blocks on voice.
+`getVoiceAgent`, `validateStartupVoice`) is intentionally narrow —
+adapter swaps are internal. Runtime acknowledgements after startup
+still never throw into chat or renderer action paths, but startup is
+different: Waz blocks at `StartupVoiceGate` until voice is validated
+or a recovery action is shown.
 
 Local development permission policy lives in
 [`apps/frontend/src/lib/localPermissions.ts`](../../apps/frontend/src/lib/localPermissions.ts).
@@ -339,8 +362,32 @@ only: browser / OS restrictions still win, and production / deployed
 origins keep the normal permission-aware posture. Voice startup logs
 separate app permission state, provider failures, audio-engine
 initialization, browser blocking, and autoplay/user-gesture failures.
-If autoplay blocks playback, the header shows a compact "Enable
-sound" action that retries the last utterance from a user gesture.
+If autoplay blocks startup playback, `ServerTtsAdapter` keeps the
+already-fetched audio and `StartupVoiceGate` shows "Enable Waz voice"
+so the click can retry playback immediately from a user gesture. The
+command center mounts only after that retry succeeds. The header's
+compact sound action remains as a post-startup recovery affordance for
+route transitions or later browser playback interruptions.
+
+Manual localhost validation for voice startup:
+
+1. Fresh page load at `http://localhost:5173`: Waz must either speak
+   the startup validation utterance and enter the command center, or
+   stop on the voice recovery UI.
+2. Hard refresh: the same gate must run again; no silent command-center
+   entry is allowed.
+3. Refresh after prior browser permission / user activation: Waz may
+   pass the gate automatically only after playback succeeds.
+4. Refresh after browser denial or permissions-policy block: Waz must
+   show the permission / recovery state and keep the command center
+   blocked.
+5. Autoplay-blocked state: Waz must show "Enable Waz voice"; clicking
+   it must retry the already-fetched startup audio and then continue
+   only after playback succeeds.
+6. Route transition or focus-panel change after startup: voice remains
+   on the validated adapter and short acknowledgements still speak.
+7. Provider or playback failure: Waz either falls back to another
+   validated adapter or keeps startup in the recovery UI with a retry.
 
 ## 4. The Focus Panel
 

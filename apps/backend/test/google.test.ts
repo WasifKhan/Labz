@@ -7,6 +7,10 @@ import type { FastifyInstance } from "fastify";
 
 import { buildServer } from "../src/server.js";
 import type { AppConfig } from "../src/config.js";
+import { GoogleOAuthClient, InMemoryTokenStore } from "../src/providers/google/index.js";
+import { InMemoryApprovalsService } from "../src/services/approvals.js";
+import { InMemoryAuditLog } from "../src/services/audit.js";
+import { GoogleService } from "../src/services/google.js";
 
 /**
  * Google integration smoke tests (ADR-0004).
@@ -96,6 +100,69 @@ function baseConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     },
     ...overrides,
   };
+}
+
+const WASIF_EMAIL = "wasif.k1112@gmail.com";
+
+function googleConfiguredConfig(overrides: Partial<AppConfig> = {}): AppConfig {
+  return baseConfig({
+    google: {
+      configured: true,
+      clientId: "test-client-id.apps.googleusercontent.com",
+      clientSecret: "test-secret",
+      redirectUri: "http://localhost:4000/api/google/auth/callback",
+      bootstrapRefreshToken: null,
+      tokenPath: join(freshTokenDir(), "tokens.json"),
+      successRedirectUrl: "http://localhost:5173/?google=connected",
+      failureRedirectUrl: "http://localhost:5173/?google=error",
+    },
+    applicant: {
+      ...baseConfig().applicant,
+      firstName: "Wasif",
+      lastName: "K",
+      email: WASIF_EMAIL,
+    },
+    auth: {
+      configured: true,
+      loginClientId: "test-login-client.apps.googleusercontent.com",
+      loginClientSecret: "test-login-secret",
+      loginCallbackUrl: "http://localhost:4000/api/auth/google/callback",
+      postLoginRedirect: "http://localhost:5173/",
+      postLoginFailureRedirect: "http://localhost:5173/access-denied",
+      loginPageUrl: "http://localhost:5173/login",
+      allowedEmail: WASIF_EMAIL,
+      sessionSecret: "a".repeat(48),
+      cookieName: "waz_session",
+      cookieDomain: null,
+      cookieSecure: false,
+      cookieSameSite: "lax",
+      sessionTtlSeconds: 3600,
+      appOrigin: "http://localhost:5173",
+      allowedOrigins: [],
+      devBypass: false,
+    },
+    ...overrides,
+  });
+}
+
+function fullGoogleScopeString(): string {
+  return [
+    "openid",
+    "email",
+    "profile",
+    "https://www.googleapis.com/auth/gmail.modify",
+    "https://www.googleapis.com/auth/calendar",
+    "https://www.googleapis.com/auth/drive",
+    "https://www.googleapis.com/auth/documents",
+    "https://www.googleapis.com/auth/contacts",
+  ].join(" ");
+}
+
+function mockFetch(
+  impl: (url: string, init: RequestInit | undefined) => Response,
+): typeof fetch {
+  return ((url: string | URL | Request, init?: RequestInit) =>
+    Promise.resolve(impl(String(url), init))) as unknown as typeof fetch;
 }
 
 describe("Google integration — not configured", () => {
@@ -292,5 +359,99 @@ describe("Google integration — configured, disconnected", () => {
     const google = body.integrations.find((i) => i.id === "google");
     assert.equal(google?.status, "authorized");
     assert.equal(google?.authorizingAdr, "ADR-0004");
+  });
+});
+
+describe("Google API OAuth account restriction", () => {
+  it("clears stored API tokens when the connected Google identity is not Wasif", async () => {
+    const store = new InMemoryTokenStore();
+    await store.save({
+      accessToken: "access-token",
+      refreshToken: "refresh-token",
+      accessTokenExpiresAt: Date.now() + 60_000,
+      scope: fullGoogleScopeString(),
+      tokenType: "Bearer",
+      savedAt: Date.now(),
+      bootstrappedFromEnv: false,
+    });
+    const oauth = {
+      getAccessToken: async () => store.load(),
+      fetchIdentity: async () => ({
+        email: "other.account@example.invalid",
+        displayName: "Other Account",
+      }),
+    } as unknown as GoogleOAuthClient;
+    const audit = new InMemoryAuditLog(50);
+    const approvals = new InMemoryApprovalsService(60, audit);
+    const svc = new GoogleService(googleConfiguredConfig(), audit, approvals, {
+      tokenStore: store,
+      oauth,
+    });
+
+    const status = await svc.status();
+
+    assert.equal(status.state, "error");
+    assert.match(status.reason, /only accepts wasif\.k1112@gmail\.com/i);
+    assert.equal(await store.load(), null, "wrong-account API tokens must be cleared");
+    const entries = audit.list({ limit: 20 }).entries;
+    assert.ok(
+      entries.some(
+        (e) =>
+          e.actionClass === "google.oauth.revoked-local" &&
+          (e.detail as { reason?: string } | null)?.reason === "account_mismatch",
+      ),
+      "account mismatch must be audit logged",
+    );
+  });
+
+  it("rejects OAuth callbacks for any Google API account other than Wasif", async () => {
+    const store = new InMemoryTokenStore();
+    const oauth = new GoogleOAuthClient(
+      {
+        clientId: "test-client-id.apps.googleusercontent.com",
+        clientSecret: "test-secret",
+        redirectUri: "http://localhost:4000/api/google/auth/callback",
+      },
+      store,
+      mockFetch((url) => {
+        if (url === "https://oauth2.googleapis.com/token") {
+          return new Response(
+            JSON.stringify({
+              access_token: "access-token",
+              refresh_token: "refresh-token",
+              expires_in: 3600,
+              scope: fullGoogleScopeString(),
+              token_type: "Bearer",
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        if (url === "https://openidconnect.googleapis.com/v1/userinfo") {
+          return new Response(
+            JSON.stringify({
+              email: "other.account@example.invalid",
+              name: "Other Account",
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        return new Response("not found", { status: 404 });
+      }),
+    );
+    const audit = new InMemoryAuditLog(50);
+    const approvals = new InMemoryApprovalsService(60, audit);
+    const svc = new GoogleService(googleConfiguredConfig(), audit, approvals, {
+      tokenStore: store,
+      oauth,
+    });
+    const auth = svc.createAuthorizationUrl();
+
+    const result = await svc.handleCallback("authorization-code", auth.state, undefined);
+
+    assert.equal(result.ok, false);
+    if (!result.ok) {
+      assert.match(result.reason, /only accepts wasif\.k1112@gmail\.com/i);
+    }
+    assert.equal(await store.load(), null, "callback must not leave wrong-account tokens stored");
   });
 });

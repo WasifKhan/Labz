@@ -7,6 +7,7 @@ import type {
 } from "@waz/contracts";
 
 import { api, errorMessage, type Loadable } from "../lib/api";
+import { formatRelative } from "../lib/format";
 
 /**
  * Banking panel — single compact `waz-panel` card matching the
@@ -260,19 +261,6 @@ function formatBalance(value: number | null, currency: string): string {
   } catch {
     return `${value.toFixed(2)} ${currency}`;
   }
-}
-
-function formatRelative(iso: string): string {
-  const t = Date.parse(iso);
-  if (!Number.isFinite(t)) return "—";
-  const diff = Date.now() - t;
-  const m = Math.round(Math.abs(diff) / 60_000);
-  if (m < 1) return diff >= 0 ? "just now" : "now";
-  if (m < 60) return `${m}m${diff >= 0 ? " ago" : ""}`;
-  const h = Math.round(m / 60);
-  if (h < 24) return `${h}h${diff >= 0 ? " ago" : ""}`;
-  const d = Math.round(h / 24);
-  return `${d}d${diff >= 0 ? " ago" : ""}`;
 }
 
 function Skeleton({ lines }: { lines: number }) {

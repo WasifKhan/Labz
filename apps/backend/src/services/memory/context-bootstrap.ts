@@ -7,23 +7,18 @@ import type { AuditLog } from "../audit.js";
 import { authorize } from "../permissions.js";
 import type { AppConfig } from "../../config.js";
 
+import {
+  type BackgroundLogger,
+  noopBackgroundLogger,
+} from "./_logger.js";
 import type { DriveTruthSyncService } from "./drive-sync.js";
 import type { GmailMemorySyncService } from "./gmail-sync.js";
 import type { MemoryStoreService } from "./store.js";
 
 const ACTOR = "backend.services.memory.context-bootstrap";
 
-export interface ContextBootstrapLogger {
-  info: (obj: Record<string, unknown>, msg: string) => void;
-  warn: (obj: Record<string, unknown>, msg: string) => void;
-  error: (obj: Record<string, unknown>, msg: string) => void;
-}
-
-const noopLogger: ContextBootstrapLogger = {
-  info: () => undefined,
-  warn: () => undefined,
-  error: () => undefined,
-};
+/** @deprecated Use `BackgroundLogger` from `./_logger.js` directly. */
+export type ContextBootstrapLogger = BackgroundLogger;
 
 export class PersonalContextBootstrapService {
   private inFlight: Promise<PersonalContextSyncResponse> | null = null;
@@ -36,7 +31,7 @@ export class PersonalContextBootstrapService {
     private readonly driveSync: DriveTruthSyncService,
     private readonly store: MemoryStoreService,
     private readonly audit: AuditLog,
-    private readonly log: ContextBootstrapLogger = noopLogger,
+    private readonly log: BackgroundLogger = noopBackgroundLogger,
   ) {}
 
   start(reason = "boot"): Promise<PersonalContextSyncResponse> {

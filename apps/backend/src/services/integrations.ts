@@ -10,20 +10,17 @@ import type { GoogleService } from "./google.js";
 /**
  * Integration / service-layer descriptors.
  *
- * Per apps/backend/CLAUDE.md the backend never calls third-party
- * services directly. The runtime's integration gateway is the only
- * outbound path. This service exposes a read-only view of which
- * connectors exist as specs and which (if any) are Authorized.
+ * Until the runtime is its own process, this service is the
+ * read-only view of which connectors exist as specs and which are
+ * Authorized via an accepted ADR. The implementations themselves live
+ * under `apps/backend/src/providers/` (see scoped READMEs in
+ * `runtime/` and `integrations/`).
  *
- * Foundation slice:
- *   - No integration is Authorized.
- *   - Google credentials may be PRESENT in .env, which only signals
- *     configuration — not authorization. The status reflects that
- *     distinction (configured-not-authorized vs not-configured).
- *
- * FUTURE: each integration's ADR (per docs/integrations/integration-template.md)
- * flips a descriptor to "authorized" once the spec is complete and
- * the ADR has been accepted.
+ * Each integration's status is derived from `AppConfig` plus the
+ * authorizing ADR: configuration alone is not authorization. A
+ * connector becomes `authorized` once its ADR is accepted; until then
+ * its env vars only flip the descriptor between `not-configured` and
+ * `configured-not-authorized`.
  */
 export class IntegrationsRegistry {
   constructor(
@@ -62,7 +59,11 @@ export class IntegrationsRegistry {
         id: "job-boards",
         displayName: "Job boards (Greenhouse, Lever, Ashby)",
         // Read-only listings + local-only application preparation are
-        // authorized by ADR-0005. Submission remains §12-blocked.
+        // authorized by ADR-0005. Real wire submission is authorized
+        // by ADR-0017 (gated by JOB_BOARDS_LIVE) and the browser-driver
+        // path by ADR-0018. The `notes` string below intentionally
+        // still describes the conservative default posture for the
+        // operator-facing integrations panel.
         status: "authorized",
         authorizingAdr: "ADR-0005",
         notes:

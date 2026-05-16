@@ -2,13 +2,13 @@
  * JobUrlValidator — best-effort reachability check for external job
  * posting URLs.
  *
- * Background: the apply flow itself stays §12-deferred at the wire
- * level (the backend never POSTs to an ATS). But the user-facing
- * detail view does render an "Open original posting" link, and a 404
- * link is worse than no link. Fixture URLs are knowably bad and the
- * frontend already suppresses them via `source.fixture`. Live URLs,
- * however, can rot — a posting filled or pulled hours after Wasif
- * sees it will still render as a clickable link.
+ * Background: the user-facing job detail view renders an "Open
+ * original posting" link, and a 404 link is worse than no link.
+ * Fixture URLs are knowably bad and the frontend already suppresses
+ * them via `source.fixture`. Live URLs, however, can rot — a posting
+ * filled or pulled hours after Wasif sees it will still render as a
+ * clickable link. The validator catches that case cheaply and is
+ * unrelated to the apply flow's own wire / browser execution.
  *
  * This validator probes each live URL with a HEAD request (falling
  * back to a tiny GET on `405 Method Not Allowed`), caches the verdict

@@ -51,14 +51,17 @@ Authorize a third OpenAI consumer: the Waz voice agent. Concretely:
    `VoiceProfile.stylePrompt` is wired into it verbatim. Model is
    overridable via `OPENAI_TTS_MODEL`.
 
-3. **Default voice: `ash`.** OpenAI's voice catalog: `onyx` reads
-   too deep / authoritative, `ballad` / `fable` lean British,
-   `echo` reads stiff. `ash` is the closest match to the profile's
-   "chill, laid-back, young-adult NA male" direction. Voice id is
-   overridable via `OPENAI_TTS_VOICE`. **No celebrity-cloned or
-   custom-cloned voice is used or supported** — only the public
-   OpenAI catalog. Root §6 (anti-invention) and §5.3 (no
-   impersonation) hold.
+3. **Default voice: `ballad`** (changed from `ash` after Wasif's
+   feedback that `ash` reads "clear assistant" rather than chill).
+   `ballad` is OpenAI's warmer, storyteller-style masculine voice and
+   pairs better with the `chill-toronto` persona's unhurried,
+   slightly-playful read. `onyx` is too deep / authoritative, `echo`
+   reads stiff, `fable` leans British. `verse` is a viable fallback
+   when a more expressive read is wanted — it's left as an opt-in
+   override. Voice id is overridable via `OPENAI_TTS_VOICE`. **No
+   celebrity-cloned or custom-cloned voice is used or supported** —
+   only the public OpenAI catalog. Root §6 (anti-invention) and §5.3
+   (no impersonation) hold.
 
 4. **Risk-classification.** A new action `waz.voice.speak` is added
    to `services/permissions.ts`, classified **low / reversible /
@@ -82,6 +85,19 @@ Authorize a third OpenAI consumer: the Waz voice agent. Concretely:
    single managed `HTMLAudioElement`. `selectAdapter()` prefers the
    server adapter when configured; Web Speech remains the silent
    fallback if the server endpoint is unreachable or returns 503.
+
+6a. **Startup readiness gate.** Voice output is a hard startup
+   capability. The frontend runs `validateStartupVoice()` before
+   mounting the command center. The validation path synthesizes and
+   plays a short utterance through the active adapter, not just a
+   boolean capability check. Startup may complete only when playback
+   succeeds, or when the user is placed into an explicit recovery
+   state for permission-needed, audio-blocked/user-gesture-required,
+   provider-failure, playback-failure, no-adapter, or unknown-failure.
+   On autoplay block, the server adapter keeps the already-fetched
+   audio so the "Enable Waz voice" click can retry playback from the
+   browser's user activation instead of starting over after the
+   activation window has expired.
 
 7. **Key handling.** The OpenAI key is read only in the backend
    provider, never returned to the browser, never logged, never
@@ -114,9 +130,19 @@ Authorize a third OpenAI consumer: the Waz voice agent. Concretely:
   drives every utterance's delivery direction. Future tuning of
   Waz's voice character happens in the profile, not in code that
   consumes it.
+- The persona is named `waz.chill-toronto.v1` and is now mirrored
+  on the backend (`apps/backend/src/services/persona.ts`) so the
+  *written* tone (chill Toronto friend, light banter, anti-corporate
+  openers) is injected into Waz's chat system prompt. The two ids
+  move together: a character change bumps both the persona module
+  and the frontend `VoiceProfile.id`.
 - Web Speech remains shipped (locale filter + hint list intact) for
   graceful degradation when the backend is unreachable or
   `OPENAI_API_KEY` is unset.
+- Startup voice is no longer best-effort. Post-startup acknowledgements
+  still must not throw into chat or renderer action paths, but initial
+  load blocks at the voice recovery UI until Waz can actually play
+  speech or the blocker is clearly surfaced.
 
 ## Alternatives considered
 
@@ -125,7 +151,7 @@ Authorize a third OpenAI consumer: the Waz voice agent. Concretely:
   some support custom-cloned voices. Rejected for now: each adds a
   new vendor, a new secret, and a new ADR (root §6 — no integration
   invention). OpenAI is already authorized for two surfaces; the
-  marginal authorization cost is small. Re-evaluate if `ash`'s
+  marginal authorization cost is small. Re-evaluate if `ballad`'s
   delivery is still insufficient.
 - **Keep tuning Web Speech.** Already done twice; the platform's
   newsreader bias is the ceiling, not the tuning.

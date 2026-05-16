@@ -53,7 +53,12 @@ ADR-0006 (`gmail.send`), ADR-0009 (comprehensive mutation set).
 
 Consent is granted by Wasif via the local OAuth flow against
 Wasif's own Google account. The integration **must not** assume
-access to any other account.
+access to any other account. The API OAuth callback, token bootstrap,
+status check, and Google read helpers must verify the connected
+identity against `WAZ_ALLOWED_EMAIL` (`wasif.k1112@gmail.com` in the
+local/default configuration). A mismatch clears the stored token,
+emits a local revocation audit entry, and surfaces a re-consent
+instruction instead of treating the integration as connected.
 
 ### Current state — bootstrap-token over-scoping
 

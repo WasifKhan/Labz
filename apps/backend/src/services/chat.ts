@@ -20,6 +20,8 @@ import { authorize } from "./permissions.js";
 
 const MAX_PROMPT_CHARS = 4_000;
 const ACTION_CLASS = "waz.chat.test";
+const GENERAL_CONTEXT_BOOT_WAIT_MS = 2_000;
+const PERSONAL_CONTEXT_BOOT_WAIT_MS = 8_000;
 
 /**
  * Chat service.
@@ -134,13 +136,19 @@ export class FoundationChatService implements ChatService {
     });
     const sessionId = userAppend.session.id;
 
+    const isPersonalContextQuestion = looksLikePersonalContextQuestion(prompt);
+
     // 2) Start the personal-context bootstrap if it is not already
-    //    running, and wait briefly on the first request. Slow or
-    //    broken connectors must not hang chat, but an already-ready
-    //    Gmail/Drive corpus should be available before retrieval.
+    //    running. Personal-context questions wait longer than generic
+    //    chat because answering before diary/truth/Gmail readiness is
+    //    known creates false "I don't know" responses.
     if (this.contextBootstrap) {
       void this.contextBootstrap.start("chat").catch(() => undefined);
-      await this.contextBootstrap.waitForFirstPass(2_000);
+      await this.contextBootstrap.waitForFirstPass(
+        isPersonalContextQuestion
+          ? PERSONAL_CONTEXT_BOOT_WAIT_MS
+          : GENERAL_CONTEXT_BOOT_WAIT_MS,
+      );
     }
 
     // 3) Retrieve relevant memory + recent history. Best-effort —
@@ -178,6 +186,25 @@ export class FoundationChatService implements ChatService {
       this.contextBootstrap?.readiness() ?? [],
       retrieved.length,
     );
+    const contextDiagnostic = contextDiagnosticForPersonalQuestion(
+      isPersonalContextQuestion,
+      this.contextBootstrap?.readiness() ?? [],
+      retrieved.length,
+    );
+    if (contextDiagnostic) {
+      return this.persistDiagnosticReply({
+        action,
+        model,
+        prompt,
+        response: contextDiagnostic,
+        sessionId,
+        surface,
+        userMessageId: userAppend.message.id,
+        retrievedCount: retrieved.length,
+        historyCount: historyMessages.length,
+        start,
+      });
+    }
     const systemPrompt = [
       baseSystem,
       contextStatusBlock,
@@ -303,6 +330,63 @@ export class FoundationChatService implements ChatService {
       memoryUsed: retrieved.length,
     };
   }
+
+  private persistDiagnosticReply(input: {
+    action: ReturnType<typeof authorize>["action"];
+    model: string;
+    prompt: string;
+    response: string;
+    sessionId: string;
+    surface: string;
+    userMessageId: string;
+    retrievedCount: number;
+    historyCount: number;
+    start: number;
+  }): ChatResponse {
+    const assistantAppend = this.conversation.append({
+      sessionId: input.sessionId,
+      role: "assistant",
+      content: input.response,
+      surface: input.surface,
+    });
+    const latencyMs = Date.now() - input.start;
+    const auditEntry = this.audit.append({
+      actor: "backend.services.chat",
+      actionClass: input.action.actionClass,
+      riskClass: input.action.riskClass,
+      reversibility: input.action.reversibility,
+      target: `context:${input.model}`,
+      outcome: "partial",
+      detail: {
+        systemPromptId: FOUNDATION_TEST_SYSTEM_PROMPT_ID,
+        promptChars: input.prompt.length,
+        responseChars: input.response.length,
+        latencyMs,
+        sessionId: input.sessionId,
+        userMessageId: input.userMessageId,
+        assistantMessageId: assistantAppend.message.id,
+        memoryRecords: input.retrievedCount,
+        contextSources: this.contextBootstrap?.readiness().map((s) => ({
+          id: s.id,
+          state: s.state,
+          indexedRecords: s.indexedRecords,
+        })) ?? [],
+        historyMessages: input.historyCount,
+        diagnostic: "personal-context-not-ready",
+      },
+    });
+    return {
+      auditId: auditEntry.id,
+      model: input.model,
+      content: input.response,
+      latencyMs,
+      timestamp: auditEntry.timestamp,
+      sessionId: input.sessionId,
+      userMessageId: input.userMessageId,
+      assistantMessageId: assistantAppend.message.id,
+      memoryUsed: input.retrievedCount,
+    };
+  }
 }
 
 function formatMemoryBlock(records: { kind: string; content: string; source: string; sourceLabel: string }[]): string {
@@ -358,8 +442,12 @@ function oneLine(s: string): string {
 function extractKeywords(prompt: string): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
-  for (const raw of prompt.toLowerCase().split(/[^a-z0-9_]+/)) {
-    if (raw.length < 4) continue;
+  const personalLookup = looksLikePersonalContextQuestion(prompt);
+  const tokens = prompt.match(/[A-Za-z0-9_']+/g) ?? [];
+  for (const token of tokens) {
+    const raw = token.toLowerCase().replace(/^'+|'+$/g, "");
+    const minLen = personalLookup ? 2 : 4;
+    if (raw.length < minLen) continue;
     if (STOPWORDS.has(raw)) continue;
     if (seen.has(raw)) continue;
     seen.add(raw);
@@ -367,6 +455,54 @@ function extractKeywords(prompt: string): string[] {
     if (out.length >= 12) break;
   }
   return out;
+}
+
+function looksLikePersonalContextQuestion(prompt: string): boolean {
+  const text = prompt.trim().toLowerCase();
+  if (!text) return false;
+  if (/\b(my|me|i|wasif|diary|memory|remember|relationship|friend|family|mom|dad|sister|brother|partner|wife|girlfriend|boyfriend)\b/.test(text)) {
+    return true;
+  }
+  if (/\b(who|what)\s+(do|did)\s+i\s+(know|meet|mention|talk)\b/.test(text)) {
+    return true;
+  }
+  const identity = prompt.trim().match(/^who\s+(?:is|are|was|were)\s+([A-Za-z][A-Za-z'-]{1,24})\b/i);
+  if (identity) {
+    const target = identity[1]!.toLowerCase();
+    return !GENERIC_WHO_TARGETS.has(target);
+  }
+  return false;
+}
+
+function contextDiagnosticForPersonalQuestion(
+  isPersonalContextQuestion: boolean,
+  sources: Array<{ label: string; state: string; reason: string }>,
+  retrievedCount: number,
+): string | null {
+  if (!isPersonalContextQuestion || retrievedCount > 0 || sources.length === 0) {
+    return null;
+  }
+  const blocked = sources.filter((s) =>
+    [
+      "loading",
+      "not-configured",
+      "not-connected",
+      "scope-missing",
+      "error",
+      "partial",
+      "empty",
+    ].includes(s.state),
+  );
+  if (blocked.length === 0) return null;
+  const loading = blocked.filter((s) => s.state === "loading");
+  if (loading.length > 0) {
+    return `I'm still loading Wasif's personal context (${loading.map((s) => s.label).join(", ")}). I won't answer that from generic knowledge; ask again once the memory layer is ready.`;
+  }
+  const details = blocked
+    .map((s) => `${s.label}: ${s.reason || s.state}`)
+    .slice(0, 3)
+    .join("; ");
+  return `I can't resolve that from Wasif's personal context yet because the memory sources are not fully available: ${details}. I'm not treating this as an unknown fact.`;
 }
 
 const STOPWORDS = new Set([
@@ -380,7 +516,21 @@ const STOPWORDS = new Set([
   "them", "themselves", "then", "there", "these", "they", "this", "those", "through",
   "today", "tomorrow", "until", "very", "want", "what", "when", "where", "which",
   "while", "with", "without", "would", "yesterday", "yourself", "yourselves",
-  "doesn't", "don't", "won't", "can't", "didn't", "isn't",
+  "doesn't", "don't", "won't", "can't", "didn't", "isn't", "who", "how", "why",
+  "is", "am", "are", "was", "were", "did", "you", "the", "and", "for", "of",
+  "a", "an", "in", "on", "to",
+]);
+
+const GENERIC_WHO_TARGETS = new Set([
+  "the",
+  "a",
+  "an",
+  "president",
+  "prime",
+  "minister",
+  "ceo",
+  "founder",
+  "owner",
 ]);
 
 async function safeAsync<T>(fn: () => Promise<T>): Promise<T | null> {

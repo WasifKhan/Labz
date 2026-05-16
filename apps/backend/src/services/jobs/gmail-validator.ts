@@ -11,10 +11,14 @@ import type { RunnerInputs, ValidationProbe } from "./application-runner.js";
 /**
  * Gmail-confirmation validator (secondary layer).
  *
- * Real wire-level submission is §12-deferred (root `CLAUDE.md` §12 +
- * ADR-0010). That means the primary validation channel —
- * `wire-level-submit` — is unavailable; we always treat the apply
- * action as `deferred` unless we find external evidence.
+ * On the *preview* execution surface (`application-runner.ts`) the
+ * primary validation channel — `wire-level-submit` — is intentionally
+ * not exercised; that path emits a fixed "submission staged" note and
+ * we always treat the apply action as `deferred` unless we find
+ * external evidence. The live wire-POST path (ADR-0017) and the
+ * browser-driver path (ADR-0018) run their own primary-channel
+ * validations and may not need this secondary check, but use it as a
+ * fallback when the live path's own evidence is inconclusive.
  *
  * This module runs a best-effort **secondary** check: scan the
  * recently-seen inbox for a message whose `From` or `Subject` is

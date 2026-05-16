@@ -55,6 +55,7 @@ beforeEach(() => {
 afterEach(() => {
   globalThis.fetch = ORIGINAL_FETCH;
   (globalThis as { Audio?: unknown }).Audio = ORIGINAL_AUDIO;
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
@@ -96,6 +97,22 @@ describe("ServerTtsAdapter.speak", () => {
     expect(String(body.instructions).toLowerCase()).toMatch(
       /(chill|laid[- ]?back|young|toronto|north american)/,
     );
+  });
+
+  it("uses same-origin /api when local Compose exposes VITE_BACKEND_URL as backend service name", async () => {
+    vi.stubEnv("VITE_BACKEND_URL", "http://backend:4000");
+    const fetchSpy = vi.fn().mockResolvedValue(
+      new Response(new Blob([new Uint8Array([1])], { type: "audio/mpeg" }), {
+        status: 200,
+      }),
+    );
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+    const adapter = new ServerTtsAdapter();
+
+    adapter.speak("hi", WAZ_VOICE_PROFILE);
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(fetchSpy.mock.calls[0]?.[0]).toBe("/api/voice/speak");
   });
 
   it("silently no-ops on non-2xx responses and logs provider failure", async () => {
@@ -151,5 +168,70 @@ describe("ServerTtsAdapter.speak", () => {
       (fetchSpy.mock.calls[0]![1] as RequestInit).body as string,
     ) as Record<string, unknown>;
     expect(JSON.stringify(body)).not.toMatch(/sk-|OPENAI|API_KEY|Bearer/i);
+  });
+});
+
+describe("ServerTtsAdapter.validate", () => {
+  it("validates the practical TTS fetch plus audio playback path", async () => {
+    const fetchSpy = vi.fn().mockResolvedValue(
+      new Response(new Blob([new Uint8Array([1])], { type: "audio/mpeg" }), {
+        status: 200,
+      }),
+    );
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+    const adapter = new ServerTtsAdapter();
+
+    const result = await adapter.validate("Waz voice ready.", WAZ_VOICE_PROFILE);
+
+    expect(result.status).toBe("ready");
+    expect(result.adapterId).toBe("server-tts");
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps fetched startup audio for immediate user-gesture unlock after autoplay blocks", async () => {
+    const fetchSpy = vi.fn().mockResolvedValue(
+      new Response(new Blob([new Uint8Array([1])], { type: "audio/mpeg" }), {
+        status: 200,
+      }),
+    );
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+    FakeAudio.playError = new DOMException("gesture required", "NotAllowedError");
+    const adapter = new ServerTtsAdapter();
+
+    const blocked = await adapter.validate("Waz voice ready.", WAZ_VOICE_PROFILE);
+    expect(blocked.status).toBe("audio-blocked");
+
+    FakeAudio.playError = null;
+    const ready = await adapter.validate("Waz voice ready.", WAZ_VOICE_PROFILE, {
+      userInitiated: true,
+    });
+    expect(ready.status).toBe("ready");
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("distinguishes provider failure from playback failure during startup validation", async () => {
+    globalThis.fetch = vi
+      .fn()
+      .mockResolvedValue(new Response(null, { status: 503 })) as unknown as typeof fetch;
+    const adapter = new ServerTtsAdapter();
+    await expect(
+      adapter.validate("Waz voice ready.", WAZ_VOICE_PROFILE),
+    ).resolves.toMatchObject({
+      status: "provider-failure",
+      adapterId: "server-tts",
+    });
+
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(new Blob([new Uint8Array([1])], { type: "audio/mpeg" }), {
+        status: 200,
+      }),
+    ) as unknown as typeof fetch;
+    FakeAudio.playError = new DOMException("decode failed", "AbortError");
+    await expect(
+      adapter.validate("Waz voice ready.", WAZ_VOICE_PROFILE),
+    ).resolves.toMatchObject({
+      status: "playback-failure",
+      adapterId: "server-tts",
+    });
   });
 });

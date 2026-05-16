@@ -1,16 +1,13 @@
 import type { FastifyInstance } from "fastify";
 import type { ChatRequest, ChatResponse } from "@waz/contracts";
 
-import { ValidationError } from "../errors.js";
+import { jsonObject } from "./_body.js";
 
 export async function registerChatRoutes(app: FastifyInstance): Promise<void> {
   app.post<{ Body: ChatRequest; Reply: ChatResponse }>(
     "/api/chat",
     async (req, reply) => {
-      const body = req.body as Partial<ChatRequest> | null | undefined;
-      if (!body || typeof body !== "object") {
-        throw new ValidationError("request body must be a JSON object");
-      }
+      const body = jsonObject<ChatRequest>(req.body);
       const prompt = body.prompt;
       const model = body.model;
       const sessionId = typeof body.sessionId === "string" ? body.sessionId : undefined;

@@ -14,7 +14,12 @@ import {
 } from "../profile";
 import { emitVoiceStatus } from "../status";
 
-import type { SpeakOptions, VoiceAdapter } from "./types";
+import type {
+  SpeakOptions,
+  VoiceAdapter,
+  VoiceValidationOptions,
+  VoiceValidationResult,
+} from "./types";
 
 interface WebSpeechWindow {
   speechSynthesis: {
@@ -80,11 +85,64 @@ export class WebSpeechAdapter implements VoiceAdapter {
       });
     } catch {
       emitVoiceStatus({
-        reason: "audio-engine-not-initialized",
+        reason: "voice-playback-failure",
         adapterId: this.id,
         detail: { stage: "speech-synthesis" },
       });
       // Best-effort. Voice never blocks the UI.
+    }
+  }
+
+  async validate(
+    text: string,
+    profile: VoiceProfile,
+    _opts: VoiceValidationOptions = {},
+  ): Promise<VoiceValidationResult> {
+    const w = getWindow();
+    if (!w) return this.result("no-adapter", { stage: "availability" });
+    const trimmed = text.trim();
+    if (!trimmed) return this.result("unknown-failure", { stage: "empty-text" });
+
+    try {
+      const u = new SpeechSynthesisUtterance(trimmed);
+      const voice = this.ensureVoice(profile);
+      if (voice) u.voice = voice;
+      u.rate = clamp(webSpeechRateFor(profile), 0.5, 2.0);
+      u.pitch = clamp(webSpeechPitchFor(profile), 0.0, 2.0);
+      u.volume = clamp(profile.delivery.volume, 0.0, 1.0);
+      u.lang = voice?.lang ?? profile.language;
+
+      const started = new Promise<VoiceValidationResult>((resolve) => {
+        let settled = false;
+        const finish = (result: VoiceValidationResult) => {
+          if (settled) return;
+          settled = true;
+          resolve(result);
+        };
+        u.onstart = () => finish(this.result("ready", { stage: "speech-synthesis" }));
+        u.onerror = () =>
+          finish(this.result("playback-failure", { stage: "speech-synthesis" }));
+        window.setTimeout(
+          () => finish(this.result("ready", { stage: "speech-synthesis-timeout" })),
+          250,
+        );
+      });
+      w.speechSynthesis.cancel();
+      w.speechSynthesis.speak(u);
+      const result = await started;
+      emitVoiceStatus({
+        reason: result.status === "ready" ? "voice-ready" : "voice-playback-failure",
+        adapterId: this.id,
+        detail: result.detail,
+      });
+      return result;
+    } catch {
+      emitVoiceStatus({
+        reason: "voice-playback-failure",
+        adapterId: this.id,
+        detail: { stage: "speech-synthesis" },
+      });
+      return this.result("playback-failure", { stage: "speech-synthesis" });
     }
   }
 
@@ -96,6 +154,13 @@ export class WebSpeechAdapter implements VoiceAdapter {
     } catch {
       // Silent — see speak().
     }
+  }
+
+  private result(
+    status: VoiceValidationResult["status"],
+    detail?: Record<string, string | number | boolean>,
+  ): VoiceValidationResult {
+    return { status, adapterId: this.id, detail };
   }
 
   private ensureVoice(profile: VoiceProfile): SpeechSynthesisVoice | null {

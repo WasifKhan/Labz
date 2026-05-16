@@ -192,6 +192,19 @@ service caps durable-memory injection at 12 records per turn and
 8 prior messages per turn (env-configurable via
 `WAZ_MEMORY_MAX_*`).
 
+Direct personal-context questions are treated as memory lookups
+before they are treated as generic chat. Name and relationship
+queries must preserve short entity tokens (for example two- or
+three-letter names) so diary- and relationship-derived records can
+be retrieved for prompts like "Who is [name]?". If no memory record
+matches a personal-context question and any required personal source
+is still loading, not connected, scope-missing, not configured,
+partial, or failed, Waz must return a diagnostic context state
+instead of answering from generic model knowledge or implying the
+fact is absent. "I don't know" is only valid after Waz can say which
+indexed sources were checked and that the relevant fact was not
+present.
+
 Embeddings are produced by `OpenAiEmbeddingProvider`
 (`text-embedding-3-small` by default; 1536-d) and stored in the
 `memory_embeddings` table with `ON DELETE CASCADE` against
@@ -216,6 +229,12 @@ Three opt-in in-process intervals owned by `MemoryScheduler`:
   (`WAZ_MEMORY_DRIVE_SYNC_INTERVAL_MINUTES`, default `0`). Read-
   only against Drive (same scope ADR-0004 already authorised),
   uses `(fileId, modifiedTime)` for change detection.
+  The same sync is also part of the startup personal-context
+  bootstrap. Missing Google auth, missing scopes, a wrong connected
+  Google account, or missing `WAZ_DRIVE_*_FOLDER_ID` values must be
+  represented in context readiness; chat must not degrade into a
+  generic "no personal context" answer while those sources are empty
+  or unavailable.
 - **Episodic → durable rollup** — heuristic scan of the most
   recent user messages across sessions; phrases recurring in
   `minDistinctSessions` distinct chat sessions inside

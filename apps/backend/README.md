@@ -134,6 +134,8 @@ See [`../../.env.example`](../../.env.example) for the canonical list.
 | `GOOGLE_TOKEN_PATH` | `data/google-tokens.json` | Where Google tokens are persisted, mode 0600. Local-only. |
 | `GOOGLE_SUCCESS_REDIRECT_URL` | `http://localhost:5173/?google=connected` | OAuth-callback success redirect. |
 | `GOOGLE_FAILURE_REDIRECT_URL` | `http://localhost:5173/?google=error` | OAuth-callback failure redirect. |
+| `WAZ_ALLOWED_EMAIL` | `wasif.k1112@gmail.com` in local `.env` | The only Google identity Waz accepts for both app sign-in and Google API context. A Gmail/Drive token for any other account is cleared and reported as an error. |
+| `WAZ_DRIVE_TRUTH_OBJECTIVE_FOLDER_ID` / `WAZ_DRIVE_TRUTH_SUBJECTIVE_FOLDER_ID` / `WAZ_DRIVE_DIARY_FOLDER_ID` | unset | Drive folders indexed into durable memory at startup. Leave blank only when that context source should explicitly show as not configured. |
 
 ## Connecting Google (ADR-0004)
 
@@ -148,7 +150,17 @@ The short version:
    [http://localhost:4000/api/google/auth/url](http://localhost:4000/api/google/auth/url)
    to obtain the consent URL, then open it in your browser. Google
    redirects back, the backend stores tokens under `data/google-tokens.json`.
-4. The home page's Gmail / Calendar / Drive panels now show real read-only
-   snippets. Click **Disconnect** to clear tokens.
+4. The callback verifies the connected account is `WAZ_ALLOWED_EMAIL`
+   (`wasif.k1112@gmail.com` locally). If a different Google account
+   is selected, Waz clears the token and asks for consent again.
+5. The home page's Gmail / Calendar / Drive panels now show real read-only
+   snippets. Startup also runs the personal-context bootstrap:
+   Gmail is indexed from recent message bodies, and Drive truth/diary
+   folders are indexed when the three `WAZ_DRIVE_*_FOLDER_ID` values
+   are configured. Click **Disconnect** to clear tokens.
+
+After changing Google scopes, deleting `data/google-tokens.json`, or
+seeing an account-mismatch / scope-missing status, re-run the consent
+flow from `/api/google/auth/url`.
 
 See [`./CLAUDE.md`](./CLAUDE.md) for operating rules.

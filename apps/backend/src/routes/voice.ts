@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import type { VoiceSpeakRequest } from "@waz/contracts";
 
-import { ValidationError } from "../errors.js";
+import { jsonObject } from "./_body.js";
 
 /**
  * Voice routes (ADR-0020).
@@ -19,10 +19,7 @@ export async function registerVoiceRoutes(app: FastifyInstance): Promise<void> {
   app.post<{ Body: VoiceSpeakRequest }>(
     "/api/voice/speak",
     async (req, reply) => {
-      const body = req.body as Partial<VoiceSpeakRequest> | null | undefined;
-      if (!body || typeof body !== "object") {
-        throw new ValidationError("request body must be a JSON object");
-      }
+      const body = jsonObject<VoiceSpeakRequest>(req.body);
       const result = await app.services.voice.speak({
         text: typeof body.text === "string" ? body.text : "",
         instructions:

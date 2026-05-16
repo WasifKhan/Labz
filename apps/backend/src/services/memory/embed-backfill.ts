@@ -1,8 +1,7 @@
 import type { MemoryEmbedBackfillResponse } from "@waz/contracts";
 
 import type { AuditLog } from "../audit.js";
-import { authorize } from "../permissions.js";
-
+import { assertMemoryAllow } from "./_logger.js";
 import type { MemoryStoreService } from "./store.js";
 
 /**
@@ -82,9 +81,6 @@ export class EmbeddingBackfillService {
   }
 
   private allow(actionClass: string): void {
-    const outcome = authorize({ kind: "user", id: "wasif" }, actionClass);
-    if (outcome.decision !== "allow") {
-      throw new Error(`embed-backfill action no longer authorized: ${actionClass}`);
-    }
+    assertMemoryAllow(actionClass, "embed-backfill");
   }
 }

@@ -74,6 +74,14 @@ import type {
 } from "@waz/contracts";
 
 import { ValidationError } from "../errors.js";
+import {
+  arrayField,
+  jsonObject,
+  optionalString,
+  requireObject,
+  requireString,
+  stringField,
+} from "./_body.js";
 
 export async function registerGoogleRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Reply: GoogleStatusResponse }>(
@@ -814,43 +822,6 @@ function parseBoolFlag(raw: string | undefined): boolean {
   if (raw === undefined) return false;
   const v = raw.trim().toLowerCase();
   return v === "1" || v === "true" || v === "yes" || v === "on";
-}
-
-function jsonObject<T>(body: unknown): Partial<T> & Record<string, unknown> {
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    throw new ValidationError("request body must be a JSON object");
-  }
-  return body as Partial<T> & Record<string, unknown>;
-}
-
-function stringField(body: Record<string, unknown>, key: string): string {
-  const v = body[key];
-  return typeof v === "string" ? v : "";
-}
-
-function optionalString(body: Record<string, unknown>, key: string): string | undefined {
-  const v = body[key];
-  return typeof v === "string" ? v : undefined;
-}
-
-function arrayField(body: Record<string, unknown>, key: string): string[] {
-  const v = body[key];
-  if (!Array.isArray(v)) return [];
-  return v.filter((x): x is string => typeof x === "string");
-}
-
-function requireString(v: unknown, name: string): string {
-  if (typeof v !== "string" || v.length === 0) {
-    throw new ValidationError(`${name} is required`);
-  }
-  return v;
-}
-
-function requireObject<T>(v: unknown, name: string): T {
-  if (!v || typeof v !== "object" || Array.isArray(v)) {
-    throw new ValidationError(`${name} must be a JSON object`);
-  }
-  return v as T;
 }
 
 // ---- Attachment streaming helpers ------------------------------------

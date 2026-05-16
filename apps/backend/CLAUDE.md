@@ -81,25 +81,55 @@ the runtime.
    `scope-missing` / `not-found`), not a generic 200 "I don't
    know." `/api/status` carries a `personal` layer the frontend
    uses to render the load-time error state.
+10. **Google API context is pinned to Wasif.** The Google API OAuth
+    token used for Gmail / Drive / Calendar / Docs / Contacts must
+    verify as `WAZ_ALLOWED_EMAIL` (`wasif.k1112@gmail.com` locally)
+    before tokens are accepted or used. Account mismatch clears the
+    local token and surfaces a re-consent instruction. Startup
+    Gmail/Drive memory failures must remain visible in readiness;
+    chat must not silently answer personal questions from generic
+    absence when those sources are empty or unavailable.
 
 ## Allowed responsibilities
 
 - HTTP / RPC routing and request handling.
-- Authn (session validation) and authz delegation to the runtime.
-- Translating client intents into runtime workflow requests.
-- Returning approval handles for actions that need approval.
-- Serving paginated views over memory inspection and audit-log
-  queries — within the runtime's authorization decisions.
+- Session validation (ADR-0022) and per-action authorization via
+  `services/permissions.ts:authorize`.
+- Owning the integration seams under `src/providers/` (Google, OpenAI,
+  Plaid, Twilio/mobile-bridge, social/health placeholders, job-board
+  providers). Until `runtime/` is implemented, the backend IS the
+  integration gateway.
+- Translating client intents into service calls. Issuing approval
+  handles for medium- and high-risk actions and gating execution on
+  the granted approval.
+- Owning the durable SQLite store under `src/db/` and the per-domain
+  repositories that read/write it (conversation log, memory records,
+  preferences, jobs canonical/attempts/dismissals).
+- Hosting the in-process scheduler for the memory background tasks
+  authorized by ADR-0024 — the ONLY auto-running background worker
+  authorized so far.
+- Serving paginated views over memory, conversations, and the audit
+  log for the inspection surface.
 
 ## Out of scope here
 
-- Direct integration code → [`../../integrations/`](../../integrations/).
-- Multi-step workflow orchestration → [`../../runtime/`](../../runtime/)
-  (the Orchestration agent).
-- Durable-memory writes — propose updates via the Personal Context
-  and Memory agent.
-- Cron / background workers → [`../../runtime/`](../../runtime/) +
-  [`../../infrastructure/`](../../infrastructure/).
+- Browser-only state, components, and rendering →
+  [`../frontend/`](../frontend/).
+- Cross-app type contracts → [`../../packages/contracts/`](../../packages/contracts/).
+  Define a contract there before adding a route that returns a new
+  shape.
+- Deployment, container, CI/CD, secrets backend choice →
+  [`../../infrastructure/`](../../infrastructure/) and
+  [`../../docs/deployment/`](../../docs/deployment/).
+- ADR-able decisions phrased as "internal endpoints to test against".
+  An endpoint that bypasses the runtime "just for testing" is a bug.
+
+> The original split that put integration code under
+> `integrations/` and orchestration under `runtime/` has not been
+> implemented — both directories are scoped scaffolds today. Code
+> lands under `apps/backend/src/providers/` and
+> `apps/backend/src/services/` until an ADR moves it. See each
+> scaffold's README for the move plan.
 
 ## Common mistakes to avoid
 
@@ -109,12 +139,18 @@ the runtime.
   debug level.
 - Embedding a "service token" string for an integration directly in
   the codebase.
-- Adding an `internal` endpoint that bypasses the runtime "just for
-  testing".
+- Adding an internal endpoint that bypasses
+  `services/permissions.ts:authorize` "just for testing".
+- Re-implementing a `private allow()` helper, a `*Logger` interface,
+  a `fetchJson`, or a route body-parser helper that already exists
+  as a shared utility. See `services/memory/_logger.ts`,
+  `providers/jobs/_fetch.ts`, `routes/_body.ts`.
 
 ## Validation expectations
 
-- Type-check, lint, unit + integration tests on every change.
+- Type-check, unit + integration tests on every change.
+  (No ESLint is wired up — `apps/backend/package.json` declares only
+  `build`, `start`, `dev`, `test`, `typecheck`.)
 - Contract tests against the shared `packages/` schemas.
 - Audit-log assertions on every new external-action endpoint.
 - Approval-flow assertions on every new medium- / high-risk

@@ -8,16 +8,21 @@
 // Hard rules:
 //   - The OPENAI_API_KEY never leaves the backend. The browser only
 //     ever talks to the Waz backend.
-//   - Voice is best-effort: every failure (network down, 503, blob
-//     decode error) is a silent no-op so the response pipeline is
-//     never blocked on voice.
+//   - Post-startup speech is best-effort: failures never throw into
+//     chat or renderer actions. Startup validation is stricter and
+//     returns a structured failure so the app can block on recovery.
 //   - The audio object URL is revoked when playback ends so the
 //     blob doesn't leak across utterances.
 
 import { styleDirectionFor, type VoiceProfile } from "../profile";
 import { classifyPlayError, emitVoiceStatus } from "../status";
 
-import type { SpeakOptions, VoiceAdapter } from "./types";
+import type {
+  SpeakOptions,
+  VoiceAdapter,
+  VoiceValidationOptions,
+  VoiceValidationResult,
+} from "./types";
 
 function readEnv(key: string): string | undefined {
   try {
@@ -36,6 +41,11 @@ function resolveBackendBase(): string {
   // on the same host.
   const raw = readEnv("VITE_BACKEND_URL")?.trim();
   if (!raw) return "";
+  // In local Compose, Vite runs inside the frontend container and can
+  // proxy to `backend:4000`, but the host browser cannot resolve that
+  // Docker service name. Match `lib/api.ts`: keep browser requests
+  // same-origin so the Vite proxy handles `/api/*`.
+  if (raw === "http://backend:4000") return "";
   return raw.replace(/\/+$/, "");
 }
 
@@ -50,6 +60,7 @@ export class ServerTtsAdapter implements VoiceAdapter {
   private readonly base: string = resolveBackendBase();
   private readonly mode = resolveAdapterMode();
   private current: HTMLAudioElement | null = null;
+  private pendingUnlock: PendingAudio | null = null;
 
   isAvailable(): boolean {
     // Disabled when the operator forces Web Speech.
@@ -90,6 +101,7 @@ export class ServerTtsAdapter implements VoiceAdapter {
   cancel(): void {
     const a = this.current;
     this.current = null;
+    this.clearPendingUnlock();
     if (!a) return;
     try {
       a.pause();
@@ -100,13 +112,50 @@ export class ServerTtsAdapter implements VoiceAdapter {
     }
   }
 
+  async validate(
+    text: string,
+    profile: VoiceProfile,
+    opts: VoiceValidationOptions = {},
+  ): Promise<VoiceValidationResult> {
+    if (!this.isAvailable()) {
+      return this.result("no-adapter", { stage: "availability" });
+    }
+    const trimmed = text.trim();
+    if (!trimmed) return this.result("unknown-failure", { stage: "empty-text" });
+
+    try {
+      if (opts.userInitiated && this.pendingUnlock) {
+        return await this.playPreparedAudio(this.pendingUnlock, "startup-unlock");
+      }
+      const prepared = await this.fetchAudio(trimmed, profile);
+      if (!prepared) return this.result("provider-failure", { stage: "request" });
+      return await this.playPreparedAudio(prepared, "startup-validation");
+    } catch {
+      emitVoiceStatus({
+        reason: "voice-provider-failure",
+        adapterId: this.id,
+        detail: { stage: "startup-validation" },
+      });
+      return this.result("provider-failure", { stage: "startup-validation" });
+    }
+  }
+
   private async synthesizeAndPlay(text: string, profile: VoiceProfile): Promise<void> {
-    const url = `${this.base}/api/voice/speak`;
     emitVoiceStatus({
       reason: "voice-started",
       adapterId: this.id,
       detail: { stage: "request", textChars: text.length },
     });
+    const prepared = await this.fetchAudio(text, profile);
+    if (!prepared) return;
+    await this.playPreparedAudio(prepared, "playback");
+  }
+
+  private async fetchAudio(
+    text: string,
+    profile: VoiceProfile,
+  ): Promise<PendingAudio | null> {
+    const url = `${this.base}/api/voice/speak`;
     const body = JSON.stringify({
       text,
       instructions: styleDirectionFor(profile),
@@ -126,7 +175,7 @@ export class ServerTtsAdapter implements VoiceAdapter {
         adapterId: this.id,
         detail: { stage: "response", status: res.status },
       });
-      return;
+      return null;
     }
     const blob = await res.blob();
     if (blob.size === 0) {
@@ -135,12 +184,20 @@ export class ServerTtsAdapter implements VoiceAdapter {
         adapterId: this.id,
         detail: { stage: "empty-audio" },
       });
-      return;
+      return null;
     }
     const objectUrl = URL.createObjectURL(blob);
     const audio = new Audio(objectUrl);
     audio.preload = "auto";
     audio.volume = clamp(profile.delivery.volume, 0, 1);
+    return { audio, objectUrl };
+  }
+
+  private async playPreparedAudio(
+    prepared: PendingAudio,
+    stage: string,
+  ): Promise<VoiceValidationResult> {
+    const { audio, objectUrl } = prepared;
     this.current = audio;
     const cleanup = () => {
       try {
@@ -149,6 +206,7 @@ export class ServerTtsAdapter implements VoiceAdapter {
         /* noop */
       }
       if (this.current === audio) this.current = null;
+      if (this.pendingUnlock === prepared) this.pendingUnlock = null;
     };
     audio.addEventListener("ended", cleanup, { once: true });
     audio.addEventListener("error", cleanup, { once: true });
@@ -160,17 +218,46 @@ export class ServerTtsAdapter implements VoiceAdapter {
       emitVoiceStatus({
         reason: "voice-ready",
         adapterId: this.id,
-        detail: { stage: "playback" },
+        detail: { stage },
       });
+      return this.result("ready", { stage });
     } catch (e) {
-      emitVoiceStatus({
-        reason: classifyPlayError(e),
-        adapterId: this.id,
-        detail: { stage: "playback" },
-      });
+      const reason = classifyPlayError(e);
+      emitVoiceStatus({ reason, adapterId: this.id, detail: { stage } });
+      if (reason === "autoplay-required") {
+        this.pendingUnlock = prepared;
+        return this.result("audio-blocked", { stage });
+      }
       cleanup();
+      if (reason === "browser-permission-blocked") {
+        return this.result("permission-needed", { stage });
+      }
+      return this.result("playback-failure", { stage });
     }
   }
+
+  private clearPendingUnlock(): void {
+    const pending = this.pendingUnlock;
+    this.pendingUnlock = null;
+    if (!pending) return;
+    try {
+      URL.revokeObjectURL(pending.objectUrl);
+    } catch {
+      /* noop */
+    }
+  }
+
+  private result(
+    status: VoiceValidationResult["status"],
+    detail?: Record<string, string | number | boolean>,
+  ): VoiceValidationResult {
+    return { status, adapterId: this.id, detail };
+  }
+}
+
+interface PendingAudio {
+  readonly audio: HTMLAudioElement;
+  readonly objectUrl: string;
 }
 
 function clamp(n: number, lo: number, hi: number): number {

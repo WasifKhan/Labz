@@ -139,6 +139,24 @@ describe("WAZ_VOICE_PROFILE (wasif-aligned-default)", () => {
     expect(p).toMatch(/(polished|professional|broadcaster|news[- ]?anchor)/);
   });
 
+  it("captures the chill-Toronto persona + banter guardrails in the style prompt", () => {
+    const p = WAZ_VOICE_PROFILE.stylePrompt.toLowerCase();
+    // Toronto / friend framing.
+    expect(p).toMatch(/(toronto|gta)/);
+    expect(p).toMatch(/(friend|personal)/);
+    // Playfulness / banter is mentioned, with a back-off guard.
+    expect(p).toMatch(/(playful|banter|smile)/);
+    expect(p).toMatch(/(frustrated|stressed|serious)/);
+    // Hard-line guardrails: no slurs / vulgarity / mean put-downs.
+    expect(p).toMatch(/(slurs|vulgar|mean)/);
+  });
+
+  it("character notes encode the banter back-off rule", () => {
+    const text = WAZ_VOICE_PROFILE.characterNotes.join(" ").toLowerCase();
+    expect(text).toMatch(/(playful|teasing|tease)/);
+    expect(text).toMatch(/(back off|frustrated|stressed|serious|hurry)/);
+  });
+
   it("renders a style direction that surfaces the character and the prompt", () => {
     const direction = styleDirectionFor(WAZ_VOICE_PROFILE);
     expect(direction).toContain("Voice:");
@@ -250,7 +268,7 @@ describe("applyVoiceEnvOverrides", () => {
     const out = applyVoiceEnvOverrides(WAZ_VOICE_PROFILE, {
       VITE_WAZ_VOICE_PROFILE: "wasif-aligned-default",
     });
-    expect(out.id).toBe("waz.wasif-aligned-default.v3");
+    expect(out.id).toBe("waz.chill-toronto.v1");
   });
 });
 

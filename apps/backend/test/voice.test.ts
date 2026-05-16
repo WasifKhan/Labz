@@ -114,7 +114,7 @@ describe("OpenAiVoiceService", () => {
     const result = await service.speak({
       text: "Hey Wasif, you're back.",
       instructions: "Speak in a chill, laid-back young-adult tone.",
-      profileId: "waz.wasif-aligned-default.v3",
+      profileId: "waz.chill-toronto.v1",
     });
     assert.equal(provider.lastInput?.model, "gpt-4o-mini-tts");
     assert.equal(provider.lastInput?.voice, "ash");
@@ -140,7 +140,7 @@ describe("OpenAiVoiceService", () => {
     await service.speak({
       text: "Yo Wasif, good to see you back.",
       instructions: "chill",
-      profileId: "waz.wasif-aligned-default.v3",
+      profileId: "waz.chill-toronto.v1",
     });
     const entries = audit.list({ limit: 16 }).entries;
     const last = entries[entries.length - 1];
@@ -152,7 +152,7 @@ describe("OpenAiVoiceService", () => {
     assert.equal(detail.format, "mp3");
     assert.equal(detail.model, "gpt-4o-mini-tts");
     assert.equal(detail.voice, "ash");
-    assert.equal(detail.profileId, "waz.wasif-aligned-default.v3");
+    assert.equal(detail.profileId, "waz.chill-toronto.v1");
     assert.equal(detail.textChars, "Yo Wasif, good to see you back.".length);
     assert.equal(detail.audioBytes, provider.audio.byteLength);
     // Hard rule: text and audio bytes are NEVER stored in audit.
