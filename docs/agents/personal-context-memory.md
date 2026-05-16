@@ -4,8 +4,10 @@
 
 Build and maintain a structured, attributed, policy-governed model of
 Wasif's life from the sources he has authorized. This agent is Waz's
-understanding layer. It is **read-heavy** but the **only** agent allowed
-to write durable memory.
+understanding layer for AI Wasif: the memory/context engine that lets
+Waz answer as Wasif's AI replica rather than as a generic assistant. It
+is **read-heavy** but the **only** agent allowed to write durable
+memory.
 
 ## 2. Scope
 
@@ -27,10 +29,18 @@ to write durable memory.
   (`not-configured`, `not-connected`, `scope-missing`, `not-found`).
   This is the seam the chat path consults before falling back to the
   LLM (see [ADR-0007](../adr/0007-wasif-first-identity.md) §4).
-- **Pronoun resolution.** When agents receive user-authored text,
-  "I / me / my / myself / mine" reference Wasif. The personal-
-  context agent owns the canonical Wasif identity record (display
-  name + primary email) loaded from local configuration at boot.
+- **AI-Wasif pronoun and identity resolution.** When agents receive
+  user-authored text, "I / me / my / myself / mine / we / us / our /
+  Wasif / AI Wasif / Waz" resolve through the ADR-0031 frame: real
+  Wasif is the human user and Waz is AI Wasif. The personal-context
+  agent owns the canonical Wasif identity record (display name +
+  primary email) loaded from local configuration at boot.
+- **Shared-context answers.** Questions like "Where did we go to high
+  school?", "What do we care about right now?", and "What do we know
+  about Mia?" are Wasif-memory lookups. Return source-attributed
+  answers when loaded; otherwise return a structured unavailable state
+  that callers can render naturally as "I don't have that memory
+  loaded yet."
 
 **Out of scope**
 

@@ -67,6 +67,15 @@ These are first-class features, not afterthoughts.
 - **Sensitive** data is not sent to third-party LLMs unless an ADR
   authorizes the specific use case and the provider's data-handling
   posture is documented.
+- **Voice verification** (ADR-0032) is a minimized exception at the
+  Waz backend boundary only: raw microphone audio remains in the
+  browser, and only rounded acoustic features are sent to
+  `/api/voice/verify` for immediate scoring and metadata-only audit.
+  No voiceprint, enrollment template, or waveform is retained.
+- **Passive voice listening** (ADR-0033) runs only in the browser
+  while the command center is visible. Background transcripts that do
+  not look addressed to Waz are dropped locally and are not retained,
+  audited, or sent to `/api/chat`.
 - **Communications** content is sent only when the workflow requires
   it; prompts redact to references when not.
 - **Derived** records sent to external services adopt the highest

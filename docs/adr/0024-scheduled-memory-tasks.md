@@ -1,4 +1,4 @@
-# ADR-0024 — Scheduled memory tasks (Drive sync, episodic rollup, session summary)
+# ADR-0024 — Scheduled memory tasks (prioritized Drive sync, episodic rollup, session summary)
 
 - **Status:** Accepted
 - **Date:** 2026-05-15
@@ -9,7 +9,7 @@
 
 ADR-0021 left three concrete follow-ups unfinished:
 
-1. **Background scheduler for Drive truth/diary sync.** The route
+1. **Background scheduler for Drive memory sync.** The route
    `POST /api/memory/sync-drive` works, but operator-triggered
    sync is brittle — Wasif has to remember to refresh memory.
 2. **Episodic → durable rollup.** A theme that recurs across chat
@@ -27,9 +27,11 @@ Three constraints from existing rules:
 
 - Root CLAUDE.md §12 blocks "auto-running background workers that
   take external actions" without explicit authorisation. The Drive
-  truth/diary sync is read-only against Drive (no writes back to
-  Wasif's files), but it does make external API calls. This ADR is
-  the explicit authorisation.
+  memory sync is read-only against Drive (no writes back to Wasif's
+  files), but it does make external API calls. This ADR is the
+  explicit authorisation. ADR-0028 defines the current Drive memory
+  boundary as a hardcoded priority set rather than all readable
+  Drive files.
 - The §6 anti-invention rule says "Do not assume … background-
   execution runtime"; ADR-0001 deferred the choice. The scheduler
   here is intentionally minimal — in-process `setInterval` inside
@@ -60,7 +62,7 @@ New `apps/backend/src/services/memory/scheduler.ts` —
 - A short startup delay (default 5 s) ensures the server is fully
   booted before the first pass.
 
-### 2. Drive truth/diary sync — scheduled
+### 2. Prioritized Drive sync — scheduled
 
 - `WAZ_MEMORY_DRIVE_SYNC_INTERVAL_MINUTES` — default `0` (disabled).
   Recommended `360` (6 hours) in prod.
@@ -68,11 +70,14 @@ New `apps/backend/src/services/memory/scheduler.ts` —
   the first pass runs after the startup delay regardless of
   interval.
 - Reuses the existing `DriveTruthSyncService.sync()` which already
-  audit-logs each folder pass. The scheduler adds one wrapper entry
-  per run (`waz.memory.drive-sync.scheduled`).
+  audit-logs each source pass. Under ADR-0028, that service indexes
+  only the prioritized Drive paths/files and ignores every other
+  Drive folder/file. The scheduler adds one
+  wrapper entry per run (`waz.memory.drive-sync.scheduled`).
 
-This is read-only against Drive (same scope already authorised by
-ADR-0004) and writes only into local SQLite. Root CLAUDE.md §12 is
+This is read-only against Drive (using the current Drive scope
+authorized by ADR-0009 and the corpus boundary authorized by
+ADR-0028) and writes only into local SQLite. Root CLAUDE.md §12 is
 explicitly amended to authorise this single scheduled surface; no
 other auto-running background worker is authorised.
 
@@ -146,8 +151,8 @@ The existing `POST /api/memory/sync-drive` route is unchanged.
 
 **Durable wins:**
 
-- Memory stays fresh without operator intervention — Drive truth/
-  diary content reflects whatever Wasif wrote into his folders;
+- Memory stays fresh without operator intervention — prioritized
+  Drive content reflects the selected files visible to Wasif's connected account;
   session summaries reflect the active conversation; recurring
   themes get durable records without waiting for a perfect chat
   turn.

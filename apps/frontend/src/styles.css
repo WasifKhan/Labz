@@ -903,22 +903,6 @@ code {
   align-items: center;
   gap: 6px;
 }
-.waz-header-sound-action {
-  margin: 4px 0 0 72px;
-  align-self: flex-start;
-  border: 1px solid rgba(138, 180, 255, 0.48);
-  border-radius: 10px;
-  background: rgba(138, 180, 255, 0.12);
-  color: var(--text);
-  font: inherit;
-  font-size: 12.5px;
-  line-height: 1;
-  padding: 8px 10px;
-  cursor: pointer;
-}
-.waz-header-sound-action:hover {
-  background: rgba(138, 180, 255, 0.18);
-}
 .waz-header-dot {
   display: inline-block;
   width: 6px;
@@ -3576,6 +3560,151 @@ button.status-pill.status-pill-action:focus-visible {
   gap: 8px;
 }
 
+/* Compose */
+
+.rail-compose {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--accent);
+  background: rgba(138, 180, 255, 0.08);
+  color: var(--accent);
+  cursor: pointer;
+  margin-left: auto;
+}
+.rail-compose:hover:not(:disabled) {
+  background: rgba(138, 180, 255, 0.18);
+}
+.rail-compose:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.focus-gmail-compose { display: flex; flex-direction: column; gap: 12px; }
+.gw-compose-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.gw-compose-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.gw-compose-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.gw-compose-input {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13.5px;
+  padding: 8px 12px;
+}
+.gw-compose-input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.gw-compose-input[aria-invalid="true"] {
+  border-color: var(--danger, #d97a7a);
+}
+.gw-compose-body {
+  width: 100%;
+  min-height: 180px;
+  max-height: 480px;
+  resize: vertical;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13.5px;
+  line-height: 1.5;
+  padding: 10px 12px;
+}
+.gw-compose-body:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.gw-compose-attachments {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.gw-compose-attach-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.gw-compose-attach-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.gw-compose-attach-empty {
+  font-size: 12px;
+  padding: 2px 0;
+}
+.gw-compose-attach-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.02);
+}
+.gw-compose-attach-name {
+  font-weight: 500;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gw-compose-attach-sha {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+}
+.gw-compose-attach-spinner { font-size: 11px; }
+.gw-compose-attach-err { font-size: 11px; }
+.gw-compose-attach-remove {
+  margin-left: auto;
+  border: none;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+  font-size: 13px;
+  padding: 2px 6px;
+}
+.gw-compose-attach-remove:hover:not(:disabled) {
+  color: var(--text);
+}
+.gw-compose-attach-remove:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.gw-compose-attach-totals {
+  margin: 2px 0 0;
+  font-size: 11px;
+}
+.gw-compose-status { margin: 0; font-size: 12px; }
+.gw-compose-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 /* Detail – Event */
 
 .gw-event { display: flex; flex-direction: column; gap: 12px; }
@@ -4640,6 +4769,15 @@ button.status-pill.status-pill-action:focus-visible {
 .focus-job-exec-validation.verified { border-color: rgba(110, 231, 165, 0.35); color: var(--text); }
 .focus-job-exec-validation.unverified { border-color: rgba(245, 183, 93, 0.35); }
 .focus-job-exec-validation.failed { border-color: rgba(255, 108, 124, 0.4); color: var(--err); }
+.focus-job-exec-action {
+  margin-top: 2px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(245, 183, 93, 0.42);
+  background: rgba(245, 183, 93, 0.08);
+  font-size: 12.5px;
+  color: var(--text);
+}
 .focus-job-bullets {
   margin: 6px 0 0;
   padding-left: 22px;
@@ -5855,19 +5993,4 @@ button.status-pill.status-pill-action:focus-visible {
   opacity: 0.55;
   cursor: not-allowed;
   transform: none;
-}
-
-.voice-startup-card {
-  max-width: 420px;
-}
-
-.voice-startup-status {
-  margin: -0.35rem 0 1rem;
-  color: rgba(255, 255, 255, 0.58);
-  font-size: 0.82rem;
-}
-
-.voice-startup-status span {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: rgba(255, 255, 255, 0.82);
 }

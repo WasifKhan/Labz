@@ -27,7 +27,7 @@ import {
 } from "../providers/social/index.js";
 
 import type { AuditLog } from "./audit.js";
-import { authorize, type Principal } from "./permissions.js";
+import { assertAllow, auditAction } from "./permissions.js";
 
 const PLATFORMS: SocialPlatform[] = ["instagram", "x", "youtube"];
 const DRAFT_BODY_HARD_CAP = 5000;
@@ -148,11 +148,9 @@ export class SocialService {
         isConnected: status.capabilities.isConnected,
       });
     }
-    this.audit.append({
+    auditAction(this.audit, {
       actor: "user:wasif",
       actionClass: "social.summary.read",
-      riskClass: "low",
-      reversibility: "reversible",
       target: "social:*",
       outcome: "success",
       detail: { platforms: PLATFORMS.length },
@@ -252,11 +250,9 @@ export class SocialService {
       publishedPostId: null,
     };
     this.drafts.set(draft.id, draft);
-    const entry = this.audit.append({
+    const entry = auditAction(this.audit, {
       actor: "user:wasif",
       actionClass: "social.draft.create",
-      riskClass: "low",
-      reversibility: "reversible",
       target: `social:${platform}`,
       outcome: "success",
       detail: {
@@ -309,11 +305,9 @@ export class SocialService {
       };
       this.drafts.set(draft.id, updated);
     }
-    const entry = this.audit.append({
+    const entry = auditAction(this.audit, {
       actor: "user:wasif",
       actionClass: "social.publish",
-      riskClass: "low",
-      reversibility: "partially-reversible",
       target: `social:${draft.platform}`,
       outcome:
         result.state === "published" || result.state === "queued"
@@ -339,14 +333,11 @@ export class SocialService {
   // ---- Internal -------------------------------------------------------
 
   private allow(actionClass: string): void {
-    const principal: Principal = { kind: "user", id: "wasif" };
-    const outcome = authorize(principal, actionClass);
-    if (outcome.decision !== "allow") {
-      throw new ForbiddenError(outcome.reason ?? "Action denied.", {
-        actionClass,
-        decision: outcome.decision,
-      });
-    }
+    assertAllow(actionClass, {
+      onNonAllow: "forbidden-on-non-allow",
+      messageStyle: "reason-with-details",
+      fallbackMessage: "Action denied.",
+    });
   }
 
   private async describeProviderStatus(

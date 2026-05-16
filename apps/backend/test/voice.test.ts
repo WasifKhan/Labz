@@ -179,4 +179,94 @@ describe("OpenAiVoiceService", () => {
     assert.equal(detail.errorMessage, "upstream blew up");
     assert.equal("text" in detail, false);
   });
+
+  it("passes a Waz-like voice feature sample and audits metadata only", async () => {
+    const result = await service.verify({
+      profileId: "waz.chill-toronto.v1",
+      features: {
+        durationMs: 1_300,
+        sampleRate: 48_000,
+        voicedRatio: 0.82,
+        meanPitchHz: 126,
+        pitchStdHz: 23,
+        spectralCentroidHz: 1_540,
+        spectralRolloffHz: 3_520,
+        rmsDb: -24,
+        zeroCrossingRate: 0.055,
+      },
+    });
+
+    assert.equal(result.passed, true);
+    assert.equal(result.reason, "passed");
+    assert.equal(result.message, undefined);
+    assert.ok(result.score >= result.threshold);
+    const entries = audit.list({ limit: 16 }).entries;
+    const last = entries[0];
+    assert.ok(last);
+    assert.equal(last.actor, "backend.services.voice");
+    assert.equal(last.actionClass, "waz.voice.verify");
+    assert.equal(last.outcome, "success");
+    const detail = last.detail as Record<string, unknown>;
+    assert.equal(detail.rawAudioStored, false);
+    assert.equal("audio" in detail, false);
+    assert.equal("samples" in detail, false);
+  });
+
+  it("denies a non-matching voice sample with the exact refusal text", async () => {
+    const result = await service.verify({
+      profileId: "waz.chill-toronto.v1",
+      features: {
+        durationMs: 1_300,
+        sampleRate: 48_000,
+        voicedRatio: 0.78,
+        meanPitchHz: 235,
+        pitchStdHz: 20,
+        spectralCentroidHz: 1_550,
+        spectralRolloffHz: 3_500,
+        rmsDb: -24,
+        zeroCrossingRate: 0.055,
+      },
+    });
+
+    assert.equal(result.passed, false);
+    assert.equal(result.reason, "low-score");
+    assert.equal(result.message, "Sorry, I only talk to Wasif");
+    const last = audit.list({ limit: 16 }).entries[0];
+    assert.equal(last?.actionClass, "waz.voice.verify");
+    assert.equal(last?.outcome, "denied");
+  });
+
+  it("denies too-short or unvoiced samples before scoring similarity", async () => {
+    const short = await service.verify({
+      features: {
+        durationMs: 250,
+        sampleRate: 48_000,
+        voicedRatio: 0.8,
+        meanPitchHz: 126,
+        pitchStdHz: 20,
+        spectralCentroidHz: 1_550,
+        spectralRolloffHz: 3_500,
+        rmsDb: -24,
+        zeroCrossingRate: 0.055,
+      },
+    });
+    assert.equal(short.passed, false);
+    assert.equal(short.reason, "too-short");
+
+    const unvoiced = await service.verify({
+      features: {
+        durationMs: 1_300,
+        sampleRate: 48_000,
+        voicedRatio: 0.1,
+        meanPitchHz: 0,
+        pitchStdHz: 0,
+        spectralCentroidHz: 0,
+        spectralRolloffHz: 0,
+        rmsDb: -70,
+        zeroCrossingRate: 0.01,
+      },
+    });
+    assert.equal(unvoiced.passed, false);
+    assert.equal(unvoiced.reason, "not-voice");
+  });
 });

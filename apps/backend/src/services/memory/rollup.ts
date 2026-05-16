@@ -1,7 +1,7 @@
 import type { DatabaseHandle } from "../../db/index.js";
 
 import type { AuditLog } from "../audit.js";
-import { authorize } from "../permissions.js";
+import { auditAction, authorize } from "../permissions.js";
 
 import type { MemoryStoreService } from "./store.js";
 
@@ -122,11 +122,9 @@ export class MemoryRollupService {
       else promoted++;
     }
 
-    this.audit.append({
+    auditAction(this.audit, {
       actor: ACTOR,
       actionClass: "waz.memory.rollup",
-      riskClass: "low",
-      reversibility: "reversible",
       target: "memory:rollup",
       outcome: "success",
       detail: {

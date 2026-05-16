@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
-import type { VoiceSpeakRequest } from "@waz/contracts";
+import type { VoiceCheckRequest, VoiceSpeakRequest } from "@waz/contracts";
 
-import { jsonObject } from "./_body.js";
+import { jsonObject, requireObject } from "./_body.js";
 
 /**
  * Voice routes (ADR-0020).
@@ -16,6 +16,31 @@ import { jsonObject } from "./_body.js";
  *     provider is unconfigured, the upstream fails, or input is bad.
  */
 export async function registerVoiceRoutes(app: FastifyInstance): Promise<void> {
+  app.post<{ Body: VoiceCheckRequest }>(
+    "/api/voice/verify",
+    async (req, reply) => {
+      const body = jsonObject<VoiceCheckRequest>(req.body);
+      const result = await app.services.voice.verify({
+        features: requireObject(body.features, "features"),
+        profileId: typeof body.profileId === "string" ? body.profileId : undefined,
+      });
+
+      req.log.info(
+        {
+          auditId: result.auditId,
+          passed: result.passed,
+          score: result.score,
+          threshold: result.threshold,
+          reason: result.reason,
+          profileId: body.profileId ?? null,
+        },
+        "voice.verify",
+      );
+
+      reply.send(result);
+    },
+  );
+
   app.post<{ Body: VoiceSpeakRequest }>(
     "/api/voice/speak",
     async (req, reply) => {

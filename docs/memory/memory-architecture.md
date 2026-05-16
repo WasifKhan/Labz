@@ -18,6 +18,8 @@ Stable facts about Wasif and his world.
 - Relationships (people who matter, how they relate).
 - Recurring patterns (routines, weekly rhythms).
 - Long-term projects.
+- Identity doctrine: Waz is AI Wasif, "Waz" is the casual name for AI
+  Wasif, and real Wasif is the human authority (ADR-0031).
 
 Properties:
 
@@ -157,19 +159,33 @@ Backing services (`apps/backend/src/services/memory/`):
 - `MemoryExtractionService` — opportunistic LLM extraction after
   every assistant reply (regex fallback when no LLM key).
 - `WidgetSnapshotService` — last-known per-widget snapshots.
-- `DriveTruthSyncService` — incremental sync of the truth-objective,
-  truth-subjective, and diary folders. Skips files whose Drive
-  `modifiedTime` matches the stored `memory_sources` row.
-- `GmailMemorySyncService` — reads recent Gmail messages through the
-  existing Google OAuth grant, extracts plain-text body content, and
-  indexes capped local memory records with source attribution. It
-  never writes back to Gmail and audit logs metadata only.
+- `DriveTruthSyncService` — prioritized Google Drive memory sync
+  ([ADR-0028](../adr/0028-full-google-corpus-memory-indexing.md)).
+  It lists non-trashed Drive entries with parent ids, filters them
+  to the hardcoded priority paths, fetches full text for every
+  selected text/export-supported file, chunks long text into local
+  memory records, and skips unchanged files whose Drive
+  `modifiedTime` matches the stored `memory_sources` row. Diary,
+  Belief System, and Long Term are the core tier: full chunks get
+  salience `100`, and when the LLM provider is configured Waz also
+  writes a dense durable digest for each core source. Non-selected
+  Drive folders/files are ignored.
+- `GmailMemorySyncService` — full Gmail corpus sync (ADR-0028).
+  It paginates through all visible Gmail messages, fetches full
+  message detail, and chunks body content into local memory records
+  with source attribution. It never writes back to Gmail and audit
+  logs metadata only.
 - `StartupContextService` — assembles the boot bundle returned by
   `GET /api/context/startup`.
 - `PersonalContextBootstrapService` — starts an early-session sync
-  for Gmail plus Drive truth/diary, keeps per-source readiness, and
-  lets chat wait briefly for the first pass without blocking
-  indefinitely on slow connectors.
+  for Gmail plus prioritized Drive memory, keeps per-source readiness, and
+  makes backend readiness wait for the first pass so Waz does not
+  enter the command center before Google-backed context is either
+  indexed or represented as a typed unavailable state. Chat may
+  still wait briefly when a later manual/scheduled sync is in
+  flight, but it does not re-run the full Google bootstrap on every
+  turn; explicit `/api/context/sync` and scheduled Drive sync own
+  refreshes after boot.
 
 ### Wasif-first transparency principle
 
@@ -205,6 +221,15 @@ fact is absent. "I don't know" is only valid after Waz can say which
 indexed sources were checked and that the relevant fact was not
 present.
 
+ADR-0031 extends direct personal-context semantics to shared identity
+phrasing. Questions like "Where did we go to high school?", "What are
+our priorities?", "What were we working on yesterday?", and "What do
+we know about Mia?" are Wasif-memory lookups. When a fact is present,
+Waz may answer naturally as AI Wasif ("we went to X"). When it is not
+loaded, Waz preserves the identity frame: "I don't have that memory
+loaded yet" plus the unavailable source or checked-source detail,
+never "I don't know your personal information."
+
 Embeddings are produced by `OpenAiEmbeddingProvider`
 (`text-embedding-3-small` by default; 1536-d) and stored in the
 `memory_embeddings` table with `ON DELETE CASCADE` against
@@ -224,14 +249,15 @@ without touching callers.
 
 Three opt-in in-process intervals owned by `MemoryScheduler`:
 
-- **Drive truth/diary sync** — re-runs
+- **Prioritized Google Drive memory sync** — re-runs
   `DriveTruthSyncService.sync()` on a configurable cadence
   (`WAZ_MEMORY_DRIVE_SYNC_INTERVAL_MINUTES`, default `0`). Read-
-  only against Drive (same scope ADR-0004 already authorised),
-  uses `(fileId, modifiedTime)` for change detection.
+  only against Drive (using the current Drive scope from ADR-0009
+  and the priority boundary from ADR-0028), uses `(fileId,
+  modifiedTime)` for change detection.
   The same sync is also part of the startup personal-context
   bootstrap. Missing Google auth, missing scopes, a wrong connected
-  Google account, or missing `WAZ_DRIVE_*_FOLDER_ID` values must be
+  Google account, or an empty/unavailable priority set must be
   represented in context readiness; chat must not degrade into a
   generic "no personal context" answer while those sources are empty
   or unavailable.

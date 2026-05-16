@@ -328,6 +328,8 @@ export function makeSelection(kind: FocusKind, id: string): FocusSelection {
   switch (kind) {
     case "gmail-message":
       return { kind, id };
+    case "gmail-compose":
+      return { kind, id: "new" };
     case "calendar-event":
       return { kind, id };
     case "drive-file":
@@ -350,5 +352,11 @@ export function makeSelection(kind: FocusKind, id: string): FocusSelection {
       return { kind, id };
     case "social":
       return { kind, id };
+    case "calendar-upcoming":
+    case "memory-search":
+      // These kinds are dispatched exclusively by the backend chat
+      // router (which supplies the payload). The client-side parser
+      // never produces them — see WazHeader.focusCardToSelection.
+      throw new Error(`makeSelection cannot construct kind=${kind} without a payload`);
   }
 }

@@ -1,5 +1,7 @@
 // ---------- Chat (foundation-test, ADR-0003) --------------------------
 
+import type { FocusCard } from "./chat-focus.js";
+
 export interface ChatRequest {
   prompt: string;
   /** Optional override; defaults to the backend's configured model. */
@@ -44,5 +46,13 @@ export interface ChatResponse {
    * inspection UI; never includes the record contents.
    */
   memoryUsed: number;
+  /**
+   * Optional Focus Panel side-effect (two-pass chat router). When
+   * present, the frontend dispatches a matching FocusSelection so
+   * the central widget renders the gathered context (email compose
+   * preview, upcoming calendar events, memory search hits). The
+   * natural-language `content` field still carries the chat reply.
+   */
+  focus?: FocusCard;
 }
 

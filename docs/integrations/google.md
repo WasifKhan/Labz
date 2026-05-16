@@ -2,7 +2,8 @@
 
 Backed by [`../adr/0004-google-oauth-foundation.md`](../adr/0004-google-oauth-foundation.md),
 [`../adr/0006-gmail-send-authorized.md`](../adr/0006-gmail-send-authorized.md),
-and [`../adr/0009-google-comprehensive-mutation.md`](../adr/0009-google-comprehensive-mutation.md).
+[`../adr/0009-google-comprehensive-mutation.md`](../adr/0009-google-comprehensive-mutation.md),
+and [`../adr/0028-full-google-corpus-memory-indexing.md`](../adr/0028-full-google-corpus-memory-indexing.md).
 
 ## 1. Purpose
 
@@ -13,8 +14,8 @@ approval-gated mutation surfaces authorized by
 [`ADR-0009`](../adr/0009-google-comprehensive-mutation.md). Consumed
 by:
 
-- The **Personal Context and Memory Agent** for short-lived
-  context (no durable memory writes yet).
+- The **Personal Context and Memory Agent** for short-lived context
+  and ADR-0028 full-corpus Gmail/Drive memory indexing.
 - The **Task Execution Agent** for the mutation action classes in
   §5, each routed through the approval gate.
 - The home-page UI in `apps/frontend/` via the backend's snippet and
@@ -26,6 +27,15 @@ Use cases authorized today:
 - Show the next 5 Calendar events on the primary calendar.
 - Show the 5 most recently modified Drive files (name, modified
   time).
+- Index the full visible Gmail corpus into local memory for Wasif's
+  own personal-context retrieval. ADR-0028 removes the previous
+  application cap and includes Spam/Trash in the memory listing.
+- Index only the ADR-0028 prioritized Drive set into local memory:
+  Diary, Belief System, and Long Term as the core deeply-digested
+  tier; then Grand Vision / Company Details; PhD / Masters /
+  Published Papers; Comedy; Extra / Memories; direct files in
+  Professional Life; and direct files in truth-objective. Every other
+  Drive folder/file is ignored by memory sync.
 - Identify the connected Google account (email / display name) so
   the UI can label which account is on.
 - Every mutation action class enumerated in §5, each gated by
@@ -34,8 +44,9 @@ Use cases authorized today:
 
 Use cases **not** authorized:
 
-- Bulk inbox scans, full-thread reads, attachment downloads, or
-  arbitrary search.
+- Attachment downloads, OCR over unsupported binary Drive files, or
+  arbitrary user-directed Gmail/Drive search outside the memory
+  sync and existing read routes.
 - Background polling. Snippet and mutation routes are pull-only and
   run on request; every mutation is interactive and approval-gated
   per ADR-0009 §3.
@@ -76,6 +87,25 @@ gating layer for *what Waz can actually do* moves from "what
 scopes does the token carry" to "what action classes are listed in
 §5 and what does the approval gate decide" — see §10 below.
 
+### Backend implementation layout
+
+Per [`ADR-0027`](../adr/0027-google-service-decomposition.md), the
+backend preserves the public import paths
+`apps/backend/src/services/google.js` and
+`apps/backend/src/services/google-mutations.js` as facade shims, but
+the implementation is split by Google surface:
+
+- `apps/backend/src/services/google/` owns identity pinning, OAuth
+  lifecycle, Gmail reads, Calendar reads, and Drive reads.
+- `apps/backend/src/services/google-mutations/` owns Gmail draft /
+  label / delete mutations, Calendar mutations, Drive file and ACL
+  mutations, Docs edits, Contacts mutations, and shared mutation
+  helpers.
+
+This is an internal decomposition only. Public method names, OAuth
+scopes, audit action classes, risk classifications, and approval
+gates remain the contracts documented here.
+
 ## 3. Declared scopes
 
 The connector requests, and enforces, exactly these scopes
@@ -110,15 +140,15 @@ Per [`../security/data-retention-and-privacy.md`](../security/data-retention-and
 | Surface  | Class                          | Shape at ingest                                                                                                 | Retention posture (foundation slice) | Minimization                                                                                                |
 |----------|--------------------------------|-----------------------------------------------------------------------------------------------------------------|--------------------------------------|-------------------------------------------------------------------------------------------------------------|
 | Identity | Personal                       | `{ email, displayName }`                                                                                        | Not stored to durable memory.        | No raw `sub`, no profile picture, no locale.                                                                |
-| Gmail    | Communications                 | `{ id, threadId, fromName, fromAddress, subject, snippet, internalDate }`                                       | Not stored to durable memory.        | No body, no headers other than From/Subject, no attachments, no labels.                                     |
+| Gmail    | Communications                 | Snippet routes: `{ id, threadId, fromName, fromAddress, subject, snippet, internalDate }`. Memory sync: full body text chunked into attributed local records. | Snippet routes are not stored. Memory records follow ADR-0021 retention/revocation. | Snippet routes omit body, headers other than From/Subject, attachments, and labels. Memory sync stores body chunks but no attachments or raw audit payloads. |
 | Calendar | Personal                       | `{ id, summary, start, end, locationPreview, hasAttendees }`                                                    | Not stored to durable memory.        | No attendee list, no attendee emails, no description, no conference link.                                   |
-| Drive    | Personal                       | `{ id, name, mimeType, modifiedTime, webViewLink }`                                                             | Not stored to durable memory.        | No file content. No `owners`, no `permissions`, no `parents` chain.                                         |
+| Drive    | Personal                       | Snippet routes: `{ id, name, mimeType, modifiedTime, webViewLink }`. Memory sync: full text for text/export-supported files chunked into attributed local records. | Snippet routes are not stored. Memory records follow ADR-0021 retention/revocation. | Snippet routes omit file content. Memory sync stores text chunks for supported files but no `owners`, `permissions`, or `parents` chain. Unsupported binaries are metadata-only. |
 
 The foundation snippet endpoints fetch on demand and return the
 minimised shape directly. No record is written to durable memory.
-The Personal Context and Memory agent, when it begins ingesting
-these, must apply its own retention windows per the data-retention
-policy.
+The Personal Context and Memory agent's full-corpus Gmail and Drive
+ingestion is authorized by ADR-0028. Audit logs remain metadata-only:
+they never store raw message bodies or Drive file contents.
 
 ## 5. Actions supported
 
@@ -185,12 +215,147 @@ incident — see
 §3 and root [`CLAUDE.md`](../../CLAUDE.md) §10.
 
 **Action classes not in this catalogue remain unauthorized.** In
-particular: HTML / attachment / CC / BCC / threaded Gmail send
-(deferral preserved from ADR-0006 §7), Gmail filters / forwarding /
-vacation responder, calendar default-visibility / sharing-defaults,
-Drive sharing-defaults, shared-drive surfaces, and every other
-Google account-settings surface remain root
-[`CLAUDE.md`](../../CLAUDE.md) §12-blocked.
+particular: HTML / CC / BCC / threaded Gmail send (deferral
+preserved from ADR-0006 §7; the *attachments* axis is widened by
+[`ADR-0030`](../adr/0030-gmail-attachments.md) — see §5.1 below),
+Gmail filters / forwarding / vacation responder, calendar
+default-visibility / sharing-defaults, Drive sharing-defaults,
+shared-drive surfaces, and every other Google account-settings
+surface remain root [`CLAUDE.md`](../../CLAUDE.md) §12-blocked.
+
+### 5.1 Gmail attachment surface (ADR-0030)
+
+Authorized by [`ADR-0030`](../adr/0030-gmail-attachments.md). The
+Gmail send (`google.gmail.send.execute`) and draft-create
+(`google.gmail.draft.create`) flows accept user-supplied file
+attachments under the bounded contract below. Every other axis of
+ADR-0006 §7 (HTML body, CC, BCC, multi-recipient, threading)
+remains blocked. The feature is gated by
+`WAZ_GMAIL_ATTACHMENTS_LIVE` (default `false`); when off, the
+upload endpoint and the `attachments` field on prepare requests
+both return `403 attachments_not_authorized`.
+
+**Compose contract (four-field).** The composer collects `To`,
+`Subject`, `Body`, and `attachments[]` — an array of opaque handle
+ids minted by the upload endpoint below. `Body` remains
+`text/plain; charset=utf-8`; HTML bodies remain forbidden
+(ADR-0030 §10). Single-recipient remains in force; CC / BCC
+remain forbidden.
+
+**MIME allowlist (ADR-0030 §2, verbatim).** Only the following
+content types may be attached. Enforced server-side against both
+the client-supplied `contentType` and a 512-byte content sniff; a
+mismatch is a hard reject at upload time.
+
+- `application/pdf`
+- `text/plain` (`charset=utf-8` enforced)
+- `text/csv`
+- `image/png`
+- `image/jpeg`
+- `image/gif` (still images only)
+- `image/webp`
+- `application/vnd.openxmlformats-officedocument.wordprocessingml.document` (`.docx`)
+- `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` (`.xlsx`)
+- `application/vnd.openxmlformats-officedocument.presentationml.presentation` (`.pptx`)
+
+OOXML containers (`.docx` / `.xlsx` / `.pptx`) are additionally
+scanned for `vbaProject.bin` parts; any macro-bearing OOXML is
+rejected with `415 attachment_type_blocked` (ADR-0030 §2 "OOXML
+container sniff"). Archives, executables, macro-bearing legacy
+Office formats, HTML / RTF as attachments,
+`application/octet-stream`, and encrypted / signed mail artifacts
+(S/MIME, PGP) are all on the explicit denylist. The allowlist is
+an allowlist, not a denylist — anything not on it is refused.
+Widening the allowlist for benign formats (e.g. SVG, HEIC,
+Markdown) does **not** require a new ADR but does require an edit
+to this section plus a `security-privacy-engineer` sign-off
+recorded against that change (ADR-0030 §2). Widening for archives
+or executables requires a successor ADR.
+
+**Caps (ADR-0030 §1, §4).**
+
+- Per message: max `10` attachments; max `25 MB` per file raw;
+  max `25 MB` total raw across all attachments (enforced at
+  prepare time so the base64-expanded multipart envelope stays
+  inside Gmail's 25 MB encoded ceiling).
+- Per session, across all in-flight handles: max `25` live
+  handles; max `100 MB` resident in process memory (enforced on
+  every incoming chunk during upload, not on final size). Above
+  the global cap, new uploads are refused with `507
+  attachment_capacity_exhausted`.
+- Handle lifetime: `15 minutes` un-bound (uploaded but never
+  referenced by a prepare call — hard expiry, never extended).
+  Once bound by a prepare call the handle is pinned for the
+  approval envelope's lifetime, then zero-filled and dropped on
+  send / draft-create success, denial, expiry, cancel, or process
+  exit (ADR-0030 §4 "Zero-fill semantics").
+- The backend refuses to boot with `WAZ_GMAIL_ATTACHMENTS_LIVE=true`
+  if Node's `--max-old-space-size` (or `NODE_OPTIONS`-derived
+  equivalent) is below `512 MB` (ADR-0030 §9.1).
+
+**Upload-endpoint rate-limit (ADR-0030 §3.1).** `POST
+/api/google/gmail/attachment/upload` is rate-limited at `30
+requests per rolling 60 s` and `200 requests per rolling 24 h`
+per session. This is independent of the ADR-0006 §8 prepare-send
+budget (`10 per rolling 60 s`) — uploads are expensive and a
+saturated upload rate must not consume the prepare-send budget.
+Per-IP rate-limiting is explicitly declined (Waz is single-user
+per ADR-0007).
+
+**Two-step flow (ADR-0030 §3.1 "approach b").** The handle is the
+sole bridge between the bytes and the outbound MIME envelope; no
+internal service (memory, jobs, calendar, ingestion, voice, chat)
+may mint a handle or hand a byte buffer directly to the MIME
+builder (ADR-0030 §3.1 "Single-path handle minting" / §7a).
+
+```
+POST /api/google/gmail/attachment/upload       (multipart/form-data, one file per request)
+  -> { handleId, filename, contentType, size, sha256, expiresAt }
+
+POST /api/google/gmail/prepare-send             (JSON; ADR-0006 §2 shape + attachments[])
+POST /api/google/gmail/send                     (JSON; the wire send happens here)
+
+# Symmetrically for draft create:
+POST /api/google/gmail/draft/prepare-create     (JSON; ADR-0009 §2 shape + attachments[])
+POST /api/google/gmail/draft/create
+```
+
+The upload endpoint terminates inside the Waz backend and never
+touches Google. It is its own action class
+(`google.gmail.attachment.stage`, **medium**-risk, no approval
+gate; see
+[`../risk-model/action-risk-classification.md`](../risk-model/action-risk-classification.md)).
+
+**Audit-log fields (ADR-0030 §5).** Raw bytes never enter the
+audit log. The per-action required-field set:
+
+- `google.gmail.attachment.stage` — `handleId`, `filename`
+  (NFC-sanitized), `contentType` (canonicalized), `size`,
+  `sha256`. Outcome is `success` or one of `mime-blocked`,
+  `oversize`, `capacity`, `handle-expired`. The `handleId` is the
+  forensic join key into the prepare / execute legs.
+- `google.gmail.send.prepare` and
+  `google.gmail.draft.prepare-create` — `attachmentCount`, and per
+  attachment `{ handleId, sha256 }`. This is the load-bearing
+  audit-chain binding from ADR-0030 §5; without it, the
+  five-event chain (audit-logging spec §7) has a silent prepare
+  leg for any send carrying attachments.
+- `google.gmail.send.execute` and `google.gmail.draft.create` —
+  `attachmentCount`, and per attachment `{ handleId, filename,
+  contentType, size, sha256 }`. Body text, attachment bytes, and
+  decoded previews remain forbidden.
+
+The five-event chain shape from
+[`../security/audit-logging.md`](../security/audit-logging.md)
+§7 is unchanged; ADR-0030 widens the *fields* recorded inside the
+chain, not the chain itself.
+
+**Env gate.** `WAZ_GMAIL_ATTACHMENTS_LIVE` defaults to `false` in
+every environment. Operators flipping it on a misconfigured
+system get a refusal-to-boot from `assertGmailAttachmentInvariants`
+(missing `gmail.modify` scope, unhealthy audit sink, heap floor
+too low, or caps loosened beyond the ADR's ceilings) rather than
+a runtime error mid-send (ADR-0030 §9.1).
 
 ## 6. Audit obligations
 
@@ -326,5 +491,7 @@ Mirrored in:
 - **Shared drives.** `drive` here covers My Drive only; shared-drive
   semantics are a separate posture and remain out of scope per
   ADR-0009 §1.
-- **HTML / attachments / CC / BCC / threaded Gmail send.** Deferred
-  from ADR-0006 §7; ADR-0009 does not lift this. A future ADR may.
+- **HTML / CC / BCC / threaded Gmail send.** Deferred from
+  ADR-0006 §7; ADR-0009 does not lift this. The *attachments* axis
+  is lifted by [`ADR-0030`](../adr/0030-gmail-attachments.md) —
+  see §5.1 above. The remaining axes wait on a future ADR.

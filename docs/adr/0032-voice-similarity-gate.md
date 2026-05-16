@@ -1,0 +1,84 @@
+# ADR-0032 — Voice similarity gate for spoken input
+
+- **Status:** Accepted
+- **Date:** 2026-05-16
+- **Owner:** product-architect (authorized in-session by Wasif)
+
+## Context
+
+Waz already has a voice agent: the frontend owns microphone input
+through Web Speech recognition and voice output through the Voice
+Agent. Waz also has exactly one human user, Wasif. Wasif asked for a
+fast check before the voice agent continues: if the speaker does not
+sound similar to Waz's active voice profile, Waz should only respond
+with:
+
+`Sorry, I only talk to Wasif`
+
+This is a biometric-adjacent control. Raw microphone audio is
+Sensitive-class data, and Waz must not ship it to a third-party voice
+identity provider or store a reusable voiceprint without an explicit
+future ADR. The current TTS voice is also a public catalog voice, not
+a cloned Wasif voice, so this check cannot be treated as strong
+identity proof. Google OAuth remains the real production auth gate
+from ADR-0022.
+
+## Decision
+
+Add a local-first voice similarity gate for **spoken input**.
+
+1. The browser captures a short microphone sample in parallel with
+   Web Speech recognition when the mic button is clicked.
+2. The browser derives minimized acoustic features locally:
+   duration, sample rate, voiced ratio, mean pitch, pitch variation,
+   spectral centroid, spectral rolloff, loudness, and zero-crossing
+   rate.
+3. Raw audio never leaves the browser. No waveform, transcript audio,
+   biometric template, or reusable enrollment sample is persisted.
+4. The frontend sends only those features plus the active voice
+   profile id to `POST /api/voice/verify`.
+5. The backend scores the features against Waz's active public-catalog
+   voice profile (`waz.chill-toronto.v1`) and returns a pass/fail
+   verdict.
+6. On failure, the frontend does not dispatch the transcript into
+   command parsing or chat. It renders and, if TTS is available,
+   speaks exactly `Sorry, I only talk to Wasif`.
+7. On pass, the normal Waz command/chat path continues unchanged.
+
+The action class is `waz.voice.verify`. It is local-only and
+reversible, and it stores only minimized feature metadata in audit.
+The implementation treats it as low-risk because it does not retain
+raw biometric data, call a third-party verifier, or mutate external
+state. Any future implementation that stores an enrollment voiceprint,
+uses a vendor speaker-verification API, or gates backend chat sessions
+globally must file a new ADR and revisit the risk class.
+
+## Consequences
+
+- This improves voice-mode access discipline but is not strong
+  authentication. It is a quick resemblance gate, not proof that the
+  speaker is Wasif.
+- Typed input is not changed by this ADR. Production browser access
+  remains governed by ADR-0022 Google OAuth.
+- False rejects are possible in noisy rooms, with a bad microphone, or
+  if Wasif speaks very briefly. The sample window is intentionally
+  short so the check stays practical.
+- Audit entries for `waz.voice.verify` record score, threshold,
+  reason, profile id, and rounded acoustic features. They never
+  contain raw audio, waveform samples, or the recognized transcript.
+
+## Alternatives considered
+
+- **Third-party speaker verification.** Rejected for now: it sends
+  biometric data to a new vendor and would need a provider, data
+  handling posture, retention policy, and ADR.
+- **Store a Wasif enrollment voiceprint.** Rejected for this slice:
+  storing a reusable biometric template raises the data class and
+  retention burden. A future ADR can authorize a local-only vault
+  design if needed.
+- **Frontend-only gate.** Rejected because the decision should be
+  auditable and policy-scored server-side, even though raw audio stays
+  local.
+- **Gate every text chat call.** Rejected as overreach for this slice.
+  The request is about the voice agent path, and ADR-0022 already
+  owns browser/session authentication.

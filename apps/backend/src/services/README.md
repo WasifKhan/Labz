@@ -20,7 +20,7 @@ Every service:
 | `audit.ts` | Append-only audit ring buffer | `docs/security/audit-logging.md` | Metadata-only; never raw payloads. In-memory today (ADR-0028 deferred) |
 | `approvals.ts` | Issue + decide + sweep | `docs/risk-model/approval-gates.md` | TTL-bounded; standing approvals out of scope (ADR-0029 deferred) |
 | `auth/` | Application sign-in (Google OAuth, allowlisted email) | ADR-0022 | Production refuses to boot with unsafe config |
-| `chat.ts` + `chat.system-prompt.ts` | `/api/chat` foundation-test flow + per-request memory retrieval | ADR-0003, ADR-0021 | Wasif-first identity; persistent log is the system of record |
+| `chat.ts` + `chat.system-prompt.ts` + `identity.ts` | `/api/chat` foundation-test flow + per-request memory retrieval + deterministic direct identity answers | ADR-0003, ADR-0021, ADR-0031 | Waz is AI Wasif; persistent log is the system of record |
 | `personal-context.ts` | Identity record + source readiness | ADR-0007 | Missing-integration ≠ missing-fact; surfaces typed readiness state |
 | `google.ts` | OAuth lifecycle + read-only snippet/detail surfaces | ADR-0004, ADR-0009, ADR-0012 | Disconnected paths never 5xx |
 | `google-mutations.ts` | Per-action prepare/execute for Gmail/Calendar/Drive/Docs/Contacts | ADR-0009 | prepare → approval → execute always audited; redaction rules per surface |
@@ -48,8 +48,8 @@ Every service:
 - `extraction.ts` — opportunistic LLM extraction from chat turns.
 - `summarizer.ts` — rolling per-session summary.
 - `rollup.ts` — episodic → durable promotion of recurring themes.
-- `drive-sync.ts` — truth-objective / truth-subjective / diary folder
-  syncing into memory.
+- `drive-sync.ts` — prioritized Google Drive memory sync from the
+  ADR-0028 path set.
 - `gmail-sync.ts` — recent-inbox digest into memory.
 - `widget-snapshots.ts` — last-known glanceable state per widget.
 - `context-bootstrap.ts` — one-shot startup ingestion.

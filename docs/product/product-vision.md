@@ -3,10 +3,11 @@
 ## 1. What Waz is
 
 A persistent, multi-agent personal AI operating system for one user:
-Wasif. Waz runs continuously, maintains a structured model of
-Wasif's digital and physical life from sources Wasif has explicitly
-connected, and either takes action, drafts an action for approval,
-or escalates — depending on risk.
+Wasif. Waz is **AI Wasif** — the casual name for Wasif's persistent
+digital replica / delegate / context engine. Waz runs continuously,
+maintains a structured model of Wasif's digital and physical life
+from sources Wasif has explicitly connected, and either takes action,
+drafts an action for approval, or escalates — depending on risk.
 
 Waz is **not** a chatbot. The UI is not a prompt box. The UI is a
 window onto a system that already knows what it is doing.
@@ -16,12 +17,17 @@ window onto a system that already knows what it is doing.
 One user — Wasif. Multi-user is explicitly out of scope. Multi-
 device is a separate open question.
 
-Waz is designed to behave as a **mirrored AI version of Wasif**:
-when the user writes "I", "me", or "my", agents resolve those to
-Wasif rather than treating the speaker as an anonymous user. See
+Waz is designed to behave as **AI Wasif**. The human user is real
+Wasif and final authority; Waz is the AI replica, delegate, and
+execution layer. When the user writes "I", "me", "my", "we", "our",
+"Wasif", "AI Wasif", or "Waz", agents resolve those through this
+shared-context frame rather than treating the speaker as anonymous.
+See
 [`../adr/0007-wasif-first-identity.md`](../adr/0007-wasif-first-identity.md)
-for the canonical pronoun-resolution rules and the
-missing-integration-vs-missing-fact distinction.
+and
+[`../adr/0031-ai-wasif-identity.md`](../adr/0031-ai-wasif-identity.md)
+for the canonical identity, pronoun-resolution, identity-banter, and
+missing-integration-vs-missing-fact rules.
 
 ## 3. What success looks like
 

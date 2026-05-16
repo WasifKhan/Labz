@@ -17,6 +17,7 @@ import { ContentBlock } from "../../content/ContentBlock";
 import { ApplicationExecutionView } from "../../jobs/ApplicationExecutionView";
 
 const POLL_INTERVAL_MS = 1_500;
+const APPLY_RECORD_POLL_WINDOW_MS = 120_000;
 
 /**
  * Focus renderer for a canonical job. Shows a richer detail view than
@@ -40,16 +41,24 @@ const POLL_INTERVAL_MS = 1_500;
 export function JobRenderer({
   canonicalId,
   job,
+  expectApplicationRun = false,
 }: {
   canonicalId: string;
   /** When the caller already had the canonical job in hand, skip the fetch. */
   job: CanonicalJob | null;
+  /**
+   * True immediately after an Apply click from another surface. The
+   * backend creates the durable row after some prerequisite work, so
+   * the renderer polls briefly even when the first record read is null.
+   */
+  expectApplicationRun?: boolean;
 }) {
   const [state, setState] = useState<Loadable<CanonicalJob>>(
     job ? { state: "ok", value: job } : { state: "loading" },
   );
   const [detail, setDetail] = useState<Loadable<JobDetail>>({ state: "loading" });
   const [record, setRecord] = useState<ApplicationRecord | null>(null);
+  const [recordPollUntil, setRecordPollUntil] = useState<number | null>(null);
   const { registerHandlers, registerActiveContext } = useCommand();
   const { applyToJob, busyById, errorById } = useApplyToJob();
   const busy = state.state === "ok" ? busyById.has(state.value.id) : false;
@@ -120,6 +129,9 @@ export function JobRenderer({
       const v = await api.jobs.applicationRecords();
       const match = v.records.find((r) => r.canonicalJobId === canonicalId);
       setRecord(match ?? null);
+      if (match && match.status !== "applying") {
+        setRecordPollUntil(null);
+      }
       return match ?? null;
     } catch {
       return null;
@@ -130,17 +142,35 @@ export function JobRenderer({
     void refreshRecord();
   }, [refreshRecord]);
 
-  // Poll while applying so the operator sees the progress trail
-  // advance from "preparing" → "submitted" without a manual reload.
   useEffect(() => {
-    if (record?.status !== "applying") return;
-    const id = window.setInterval(() => void refreshRecord(), POLL_INTERVAL_MS);
+    if (!expectApplicationRun) return;
+    setRecordPollUntil(Date.now() + APPLY_RECORD_POLL_WINDOW_MS);
+  }, [expectApplicationRun, canonicalId]);
+
+  // Poll while applying, and also during the short gap after an Apply
+  // click but before the backend's durable row exists. Without this,
+  // a rail Apply click can leave the Focus Panel on the static job
+  // description until the long-running POST returns.
+  useEffect(() => {
+    const shouldPoll =
+      record?.status === "applying" ||
+      (recordPollUntil !== null && Date.now() < recordPollUntil);
+    if (!shouldPoll) return;
+    const tick = async () => {
+      const next = await refreshRecord();
+      if (!next && recordPollUntil !== null && Date.now() >= recordPollUntil) {
+        setRecordPollUntil(null);
+      }
+    };
+    void tick();
+    const id = window.setInterval(() => void tick(), POLL_INTERVAL_MS);
     return () => window.clearInterval(id);
-  }, [record?.status, refreshRecord]);
+  }, [record?.status, recordPollUntil, refreshRecord]);
 
   const onApply = useCallback(async () => {
     if (state.state !== "ok") return;
     const j = state.value;
+    setRecordPollUntil(Date.now() + APPLY_RECORD_POLL_WINDOW_MS);
     // The job is already focused (this renderer IS the Focus Panel
     // detail), so skip the re-focus side-effect the hook applies when
     // called from the rail.
@@ -160,6 +190,7 @@ export function JobRenderer({
     } else {
       // applyToJob captured the failure into errorById; play the failure
       // ack so voice + visual stay in sync.
+      setRecordPollUntil(null);
       speak("That failed.");
     }
     void refreshRecord();
@@ -208,7 +239,9 @@ export function JobRenderer({
   }
 
   const j = state.value;
-  const status: JobApplicationStatus = record?.status ?? "available";
+  const showExecutionWorkspace = record !== null || recordPollUntil !== null;
+  const status: JobApplicationStatus =
+    record?.status ?? (showExecutionWorkspace ? "applying" : "available");
   const isSample = isSampleJob(j);
   const externalUrl = pickExternalPostingUrl(j);
   const match = (j as ScoredCanonicalJob).match ?? null;
@@ -250,9 +283,23 @@ export function JobRenderer({
 
       {match ? <MatchAnalysis match={match} /> : null}
 
-      <p className="focus-job-summary">{j.summary}</p>
-
-      <DetailBody detail={detail} fallbackSummary={j.summary} />
+      {showExecutionWorkspace ? (
+        record ? (
+          <ApplicationExecutionView
+            jobTitle={j.title}
+            company={j.company || "Company unavailable"}
+            externalUrl={externalUrl}
+            record={record}
+          />
+        ) : (
+          <PendingApplicationRun />
+        )
+      ) : (
+        <>
+          <p className="focus-job-summary">{j.summary}</p>
+          <DetailBody detail={detail} fallbackSummary={j.summary} />
+        </>
+      )}
 
       <footer className="focus-job-actions" aria-label="Application controls">
         <div className="focus-job-actions-row">
@@ -275,24 +322,31 @@ export function JobRenderer({
         ) : null}
       </footer>
 
-      {status !== "available" && record ? (
-        <ApplicationExecutionView
-          jobTitle={j.title}
-          company={j.company || "Company unavailable"}
-          externalUrl={externalUrl}
-          record={record}
-        />
-      ) : status !== "available" ? (
-        // Record hasn't arrived yet (race between apply click and the
-        // first record reload). Fall back to the compact progress strip.
-        <JobApplyProgress
-          status={status}
-          steps={[]}
-          reason={null}
-          compact={false}
-        />
-      ) : null}
     </article>
+  );
+}
+
+function PendingApplicationRun() {
+  return (
+    <section className="focus-job-exec" aria-label="Application execution">
+      <header className="focus-job-exec-head">
+        <h3>Application progress</h3>
+        <span className="focus-job-exec-state state-applying">Running</span>
+      </header>
+      <JobApplyProgress
+        status="applying"
+        steps={[
+          {
+            stage: "preparing",
+            label: "Opening application",
+            status: "active",
+            at: new Date().toISOString(),
+          },
+        ]}
+        reason={null}
+        compact={false}
+      />
+    </section>
   );
 }
 

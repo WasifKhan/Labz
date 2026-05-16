@@ -62,8 +62,8 @@ export function LoginScreen({ loginConfigured, reason, onSignIn }: LoginScreenPr
           Sign in
         </h1>
         <p className="auth-sub">
-          Waz is a personal AI for Wasif. Sign in with the authorised Google
-          account to continue.
+          Waz is AI Wasif. Sign in with real Wasif's authorised Google account
+          to continue.
         </p>
         {reason && REASON_COPY[reason] && (
           <p className="auth-error" role="alert">

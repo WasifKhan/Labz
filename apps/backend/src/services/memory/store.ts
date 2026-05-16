@@ -15,6 +15,7 @@ import type {
   EmbeddingProvider,
 } from "../../providers/openai-embeddings.js";
 import { assertMemoryAllow } from "./_logger.js";
+import { auditAction } from "../permissions.js";
 
 /**
  * Durable memory store (ADR-0021).
@@ -271,11 +272,9 @@ export class MemoryStoreService {
           now,
         );
     }
-    const entry = this.audit.append({
+    const entry = auditAction(this.audit, {
       actor: ACTOR,
       actionClass: "waz.memory.write",
-      riskClass: "low",
-      reversibility: "reversible",
       target: `memory:${id}`,
       outcome: "success",
       detail: {
@@ -323,16 +322,49 @@ export class MemoryStoreService {
     this.allow("waz.memory.delete");
     const result = this.db.prepare<[string]>("DELETE FROM memory_records WHERE id = ?").run(id);
     const deleted = result.changes > 0;
-    const entry = this.audit.append({
+    const entry = auditAction(this.audit, {
       actor: ACTOR,
       actionClass: "waz.memory.delete",
-      riskClass: "low",
-      reversibility: "reversible",
       target: `memory:${id}`,
       outcome: deleted ? "success" : "failure",
       detail: { op: "delete", deleted },
     });
     return { id, deleted, auditId: entry.id };
+  }
+
+  deleteKeyedRecordsByPrefixExcept(prefix: string, keepKeys: string[]): number {
+    this.allow("waz.memory.delete");
+    const safePrefix = this.validateKey(prefix);
+    if (!safePrefix) {
+      throw new ValidationError("memory key prefix is required");
+    }
+    const keep = new Set(keepKeys.map((k) => this.validateKey(k)).filter(Boolean));
+    const rows = this.db
+      .prepare<[number, string], { id: string; key: string }>(
+        "SELECT id, key FROM memory_records WHERE key IS NOT NULL AND substr(key, 1, ?) = ?",
+      )
+      .all(safePrefix.length, safePrefix);
+    const stale = rows.filter((r) => !keep.has(r.key));
+    if (stale.length === 0) return 0;
+
+    const remove = this.db.transaction((ids: string[]) => {
+      const stmt = this.db.prepare<[string]>("DELETE FROM memory_records WHERE id = ?");
+      for (const id of ids) stmt.run(id);
+    });
+    remove(stale.map((r) => r.id));
+    auditAction(this.audit, {
+      actor: ACTOR,
+      actionClass: "waz.memory.delete",
+      target: "memory:key-prefix",
+      outcome: "success",
+      detail: {
+        op: "delete-key-prefix-stale",
+        prefix,
+        matched: rows.length,
+        deleted: stale.length,
+      },
+    });
+    return stale.length;
   }
 
   /**
@@ -366,11 +398,9 @@ export class MemoryStoreService {
       if (this.embeddingCfg.dim > 0 && dim !== this.embeddingCfg.dim) {
         // Configured dim mismatch — reject to keep similarity math
         // honest. Audit-logged so the operator can surface a misconfig.
-        this.audit.append({
+        auditAction(this.audit, {
           actor: ACTOR,
           actionClass: "waz.memory.embed.write",
-          riskClass: "low",
-          reversibility: "reversible",
           target: `memory:${recordId}`,
           outcome: "failure",
           detail: {
@@ -395,11 +425,9 @@ export class MemoryStoreService {
             "  created_at = excluded.created_at",
         )
         .run(recordId, model, dim, JSON.stringify(vec), now);
-      this.audit.append({
+      auditAction(this.audit, {
         actor: ACTOR,
         actionClass: "waz.memory.embed.write",
-        riskClass: "low",
-        reversibility: "reversible",
         target: `memory:${recordId}`,
         outcome: "success",
         detail: {
@@ -411,11 +439,9 @@ export class MemoryStoreService {
       });
       return true;
     } catch (err) {
-      this.audit.append({
+      auditAction(this.audit, {
         actor: ACTOR,
         actionClass: "waz.memory.embed.write",
-        riskClass: "low",
-        reversibility: "reversible",
         target: `memory:${recordId}`,
         outcome: "failure",
         detail: {
@@ -611,11 +637,9 @@ export class MemoryStoreService {
         )
         .run(now, ...ids);
     }
-    this.audit.append({
+    auditAction(this.audit, {
       actor: ACTOR,
       actionClass: "waz.memory.read",
-      riskClass: "low",
-      reversibility: "reversible",
       target: "memory:*",
       outcome: "success",
       detail: {

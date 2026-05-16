@@ -15,6 +15,12 @@ One-command local startup for the foundation slice.
 ./scripts/Waz status   # docker compose ps
 ```
 
+Startup output is intentionally terse: one line for each image build,
+container startup, service readiness, and integration readiness. During
+long first-pass backend context loading it prints an occasional
+still-waiting line. Use `WAZ_VERBOSE=1 ./scripts/Waz` to show raw
+Docker Compose output while debugging.
+
 `/Waz` (the Claude Code slash command at
 [`../.claude/commands/Waz.md`](../.claude/commands/Waz.md)) wraps this
 script.

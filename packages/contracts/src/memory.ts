@@ -147,7 +147,7 @@ export interface StartupContextResponse {
   }>;
   /** Currently-open threads inferred from durable-memory `project`/`theme` rows. */
   openThreads: Array<{ key: string | null; content: string; updatedAt: string }>;
-  /** Drive truth/diary summaries that survived the last sync. */
+  /** Prioritized Google Drive source summaries from the last sync. */
   driveTruth: MemorySourceSummary[];
   /** Last-known widget summaries (jobs, banking, calendar, etc.). */
   widgetSnapshots: Array<{ key: string; payload: unknown; capturedAt: string }>;
@@ -214,12 +214,13 @@ export interface ConversationDetailResponse {
 }
 
 /**
- * POST /api/memory/sync-drive — kick off a Drive truth/diary sync.
- * Body is empty (the configured folder ids are read server-side).
+ * POST /api/memory/sync-drive — kick off prioritized Google Drive memory sync.
+ * Body is empty. The service lists Drive metadata, filters to the
+ * hardcoded ADR-0028 priority set, and indexes only selected files.
  */
 export interface DriveTruthSyncResponse {
   /**
-   * Per-folder summary of what changed since the last successful
+   * Per-source summary of what changed since the last successful
    * sync: which files were reprocessed, which were skipped due to
    * matching change-detection metadata, and which errored.
    */

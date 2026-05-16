@@ -266,7 +266,7 @@ describe("POST /api/jobs/applications/:id/submit", () => {
     assert.equal(res.statusCode, 400);
   });
 
-  it("records the §12-deferred submission directly (no approval gate per ADR-0010)", async () => {
+  it("records the fixture-mode submission directly (no approval gate per ADR-0010)", async () => {
     const listings = await app.inject({ method: "GET", url: "/api/jobs/listings" });
     const jobId = (listings.json() as { listings: Array<{ id: string }> }).listings[0]!.id;
     const prep = await app.inject({

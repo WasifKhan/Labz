@@ -110,6 +110,7 @@ function clampLimit(n: number | undefined, maxOverride?: number): number {
 
 interface GmailListResponse {
   messages?: Array<{ id: string; threadId: string }>;
+  nextPageToken?: string;
 }
 
 interface GmailMessage {
@@ -172,6 +173,51 @@ export class GmailClient {
       try {
         const msg = await getJson<GmailMessage>(
           // metadata format keeps the response small and avoids body access.
+          `${GMAIL_BASE}/users/me/messages/${encodeURIComponent(m.id)}` +
+            "?format=metadata&metadataHeaders=From&metadataHeaders=Subject",
+          accessToken,
+          this.fetchImpl,
+        );
+        items.push(toGmailSnippet(msg));
+      } catch {
+        partialFailures += 1;
+      }
+    }
+    return { items, partialFailures };
+  }
+
+  /**
+   * Full-corpus Gmail memory listing. Unlike `listRecentInbox`, this
+   * intentionally paginates until Gmail has no more messages. The
+   * service layer decides how to store/index the bodies; this client
+   * only returns minimised metadata ids.
+   */
+  async listAllForMemory(
+    accessToken: string,
+  ): Promise<{ items: GmailSnippet[]; partialFailures: number }> {
+    const ids: Array<{ id: string; threadId: string }> = [];
+    let pageToken: string | null = null;
+    do {
+      const params = new URLSearchParams({
+        maxResults: "500",
+        includeSpamTrash: "true",
+        fields: "nextPageToken,messages(id,threadId)",
+      });
+      if (pageToken) params.set("pageToken", pageToken);
+      const list = await getJson<GmailListResponse>(
+        `${GMAIL_BASE}/users/me/messages?${params.toString()}`,
+        accessToken,
+        this.fetchImpl,
+      );
+      ids.push(...(list.messages ?? []));
+      pageToken = list.nextPageToken ?? null;
+    } while (pageToken);
+
+    const items: GmailSnippet[] = [];
+    let partialFailures = 0;
+    for (const m of ids) {
+      try {
+        const msg = await getJson<GmailMessage>(
           `${GMAIL_BASE}/users/me/messages/${encodeURIComponent(m.id)}` +
             "?format=metadata&metadataHeaders=From&metadataHeaders=Subject",
           accessToken,
@@ -295,6 +341,94 @@ export class GmailClient {
     args: { from: string; to: string; subject: string; text: string },
   ): Promise<{ draftId: string; messageId: string; threadId: string }> {
     const raw = buildPlainTextMime(args);
+    const body = (await sendJson<unknown, { id?: string; message?: { id?: string; threadId?: string } }>(
+      `${GMAIL_BASE}/users/me/drafts`,
+      "POST",
+      accessToken,
+      { message: { raw } },
+      this.fetchImpl,
+    )) ?? {};
+    return {
+      draftId: body.id ?? "",
+      messageId: body.message?.id ?? "",
+      threadId: body.message?.threadId ?? "",
+    };
+  }
+
+  /**
+   * Send a previously-built multipart/mixed MIME envelope via
+   * `users.messages.send`. `mimeBody` MUST already be the full RFC
+   * 2045 envelope (the MIME builder in
+   * `services/google-mutations/mime-builder.ts` is the only sanctioned
+   * producer). Encodes to base64url here so the wire request matches
+   * the existing `sendPlainText` shape; never logs body content.
+   * Requires `gmail.modify` (ADR-0030, inherits from ADR-0009 §1).
+   */
+  async sendMultipart(
+    accessToken: string,
+    args: {
+      from: string;
+      to: string;
+      subject: string;
+      mimeBody: string;
+      reply?: { threadId: string };
+    },
+  ): Promise<{ messageId: string; threadId: string }> {
+    void args.from;
+    void args.to;
+    void args.subject;
+    const raw = Buffer.from(args.mimeBody, "utf8")
+      .toString("base64")
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=+$/g, "");
+    const payload: { raw: string; threadId?: string } = { raw };
+    if (args.reply?.threadId) payload.threadId = args.reply.threadId;
+    const res = await this.fetchImpl(
+      `${GMAIL_BASE}/users/me/messages/send`,
+      {
+        method: "POST",
+        headers: {
+          ...authHeaders(accessToken),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      },
+    );
+    if (!res.ok) {
+      let code: string | null = null;
+      try {
+        const body = (await res.json()) as { error?: { status?: string } };
+        code = body?.error?.status ?? null;
+      } catch {
+        // ignore
+      }
+      throw new OAuthUpstreamError(res.status, code, `Gmail send ${res.status}`);
+    }
+    const body = (await res.json()) as { id?: string; threadId?: string };
+    return {
+      messageId: body.id ?? "",
+      threadId: body.threadId ?? "",
+    };
+  }
+
+  /**
+   * Create a draft from a hand-rolled multipart/mixed MIME envelope.
+   * Mirror of `sendMultipart` but targets `users.drafts.create`. The
+   * draft never auto-sends.
+   */
+  async createDraftMultipart(
+    accessToken: string,
+    args: { from: string; to: string; subject: string; mimeBody: string },
+  ): Promise<{ draftId: string; messageId: string; threadId: string }> {
+    void args.from;
+    void args.to;
+    void args.subject;
+    const raw = Buffer.from(args.mimeBody, "utf8")
+      .toString("base64")
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=+$/g, "");
     const body = (await sendJson<unknown, { id?: string; message?: { id?: string; threadId?: string } }>(
       `${GMAIL_BASE}/users/me/drafts`,
       "POST",
@@ -554,15 +688,23 @@ function decodeBase64UrlSafe(b64: string): string {
 }
 
 function extractPlainTextBody(part: GmailMessagePart | undefined): string {
-  if (!part) return "";
+  const parts: string[] = [];
+  collectPlainTextBodies(part, parts);
+  return parts.join("\n\n");
+}
+
+function collectPlainTextBodies(
+  part: GmailMessagePart | undefined,
+  out: string[],
+): void {
+  if (!part) return;
   if (part.mimeType === "text/plain" && part.body?.data) {
-    return decodeBase64UrlSafe(part.body.data);
+    const text = decodeBase64UrlSafe(part.body.data).trim();
+    if (text) out.push(text);
   }
   for (const sub of part.parts ?? []) {
-    const t = extractPlainTextBody(sub);
-    if (t) return t;
+    collectPlainTextBodies(sub, out);
   }
-  return "";
 }
 
 function collectAttachments(
@@ -822,9 +964,11 @@ interface DriveListResponse {
     id: string;
     name?: string;
     mimeType?: string;
+    parents?: string[];
     modifiedTime?: string;
     webViewLink?: string;
   }>;
+  nextPageToken?: string;
 }
 
 export interface DriveFileResource {
@@ -838,6 +982,16 @@ export interface DriveFileResource {
   webViewLink: string | null;
   md5Checksum: string | null;
   trashed: boolean;
+}
+
+export interface DriveMemoryEntry {
+  id: string;
+  name: string;
+  mimeType: string;
+  parents: string[];
+  modifiedAt: string;
+  webViewLink: string | null;
+  isFolder: boolean;
 }
 
 interface DriveApiFile {
@@ -1099,6 +1253,74 @@ export class DriveClient {
       webViewLink: f.webViewLink ?? null,
     }));
     return { items };
+  }
+
+  /** Full non-folder Drive file listing. */
+  async listAllFiles(accessToken: string): Promise<{ items: DriveFileSnippet[] }> {
+    const out: DriveFileSnippet[] = [];
+    let pageToken: string | null = null;
+    do {
+      const params = new URLSearchParams({
+        pageSize: "1000",
+        orderBy: "modifiedTime desc",
+        fields: "nextPageToken,files(id,name,mimeType,modifiedTime,webViewLink)",
+        q: "trashed = false and mimeType != 'application/vnd.google-apps.folder'",
+      });
+      if (pageToken) params.set("pageToken", pageToken);
+      const data = await getJson<DriveListResponse>(
+        `${DRIVE_BASE}/files?${params.toString()}`,
+        accessToken,
+        this.fetchImpl,
+      );
+      out.push(
+        ...(data.files ?? []).map<DriveFileSnippet>((f) => ({
+          id: f.id,
+          name: f.name ?? "(unnamed file)",
+          mimeType: f.mimeType ?? "application/octet-stream",
+          modifiedAt: f.modifiedTime ?? new Date(0).toISOString(),
+          webViewLink: f.webViewLink ?? null,
+        })),
+      );
+      pageToken = data.nextPageToken ?? null;
+    } while (pageToken);
+    return { items: out };
+  }
+
+  /**
+   * Memory-prioritization listing. Includes folders and parent ids so
+   * the service layer can resolve the small set of authorized Drive
+   * paths without indexing the entire corpus.
+   */
+  async listAllEntriesForMemory(accessToken: string): Promise<{ items: DriveMemoryEntry[] }> {
+    const out: DriveMemoryEntry[] = [];
+    let pageToken: string | null = null;
+    do {
+      const params = new URLSearchParams({
+        pageSize: "1000",
+        orderBy: "modifiedTime desc",
+        fields: "nextPageToken,files(id,name,mimeType,parents,modifiedTime,webViewLink)",
+        q: "trashed = false",
+      });
+      if (pageToken) params.set("pageToken", pageToken);
+      const data = await getJson<DriveListResponse>(
+        `${DRIVE_BASE}/files?${params.toString()}`,
+        accessToken,
+        this.fetchImpl,
+      );
+      out.push(
+        ...(data.files ?? []).map<DriveMemoryEntry>((f) => ({
+          id: f.id,
+          name: f.name ?? "(unnamed file)",
+          mimeType: f.mimeType ?? "application/octet-stream",
+          parents: f.parents ?? [],
+          modifiedAt: f.modifiedTime ?? new Date(0).toISOString(),
+          webViewLink: f.webViewLink ?? null,
+          isFolder: f.mimeType === "application/vnd.google-apps.folder",
+        })),
+      );
+      pageToken = data.nextPageToken ?? null;
+    } while (pageToken);
+    return { items: out };
   }
 
   /** Read a single file's metadata, including parents and size. */

@@ -16,6 +16,7 @@ export * from "./health-status.js";
 export * from "./integrations.js";
 export * from "./weather.js";
 export * from "./chat.js";
+export * from "./chat-focus.js";
 export * from "./voice.js";
 export * from "./approvals.js";
 export * from "./google.js";

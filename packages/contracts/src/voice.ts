@@ -43,3 +43,42 @@ export interface VoiceSpeakRequest {
   profileId?: string;
 }
 
+// ---------- Voice similarity gate (ADR-0031) -------------------------
+
+export interface VoiceCheckFeatures {
+  /** Browser-measured capture duration. Raw audio never leaves the browser. */
+  durationMs: number;
+  /** Input sample rate used while deriving the features. */
+  sampleRate: number;
+  /** 0..1 ratio of analysis windows with a stable voiced pitch. */
+  voicedRatio: number;
+  /** Mean fundamental frequency over voiced windows. */
+  meanPitchHz: number;
+  /** Standard deviation of fundamental frequency over voiced windows. */
+  pitchStdHz: number;
+  /** Mean spectral centroid over the sample. */
+  spectralCentroidHz: number;
+  /** Mean spectral rolloff point over the sample. */
+  spectralRolloffHz: number;
+  /** Root-mean-square loudness in dBFS. */
+  rmsDb: number;
+  /** Mean zero-crossing rate per sample. */
+  zeroCrossingRate: number;
+}
+
+export interface VoiceCheckRequest {
+  /** Minimized acoustic features derived locally from a short mic sample. */
+  features: VoiceCheckFeatures;
+  /** Voice profile id active in the frontend, e.g. waz.chill-toronto.v1. */
+  profileId?: string;
+}
+
+export interface VoiceCheckResponse {
+  passed: boolean;
+  /** 0..1 similarity score against Waz's active voice profile. */
+  score: number;
+  threshold: number;
+  reason: "passed" | "too-short" | "not-voice" | "low-score" | "invalid";
+  auditId: string;
+  message?: "Sorry, I only talk to Wasif";
+}

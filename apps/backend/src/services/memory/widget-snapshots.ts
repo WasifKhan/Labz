@@ -3,6 +3,7 @@ import { ValidationError } from "../../errors.js";
 
 import type { AuditLog } from "../audit.js";
 import { assertMemoryAllow } from "./_logger.js";
+import { auditAction } from "../permissions.js";
 
 /**
  * Last-known compact widget state (ADR-0021).
@@ -63,11 +64,9 @@ export class WidgetSnapshotService {
           "ON CONFLICT(key) DO UPDATE SET payload_json = excluded.payload_json, captured_at = excluded.captured_at",
       )
       .run(k, json, now);
-    this.audit.append({
+    auditAction(this.audit, {
       actor: ACTOR,
       actionClass: "waz.widget.snapshot.write",
-      riskClass: "low",
-      reversibility: "reversible",
       target: `widget-snapshot:${k}`,
       outcome: "success",
       detail: { op: "set", payloadBytes: json.length },

@@ -1,8 +1,18 @@
 # ADR-0020 — OpenAI TTS as Waz's neural-TTS provider
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0029](./0029-elevenlabs-default-tts.md) (2026-05-16)
 - **Date:** 2026-05-15
 - **Owner:** product-architect (authorized in-session by Wasif)
+
+> **Superseded.** The provider / model / voice defaults in this ADR
+> are no longer authoritative — Waz's default neural-TTS path is
+> [ADR-0029](./0029-elevenlabs-default-tts.md) (ElevenLabs via
+> auto-detect, OpenAI as the explicit fallback). Everything else in
+> this ADR — route shape (`POST /api/voice/speak`), audit posture,
+> risk class (`waz.voice.speak`), startup readiness gate,
+> no-cloned-voice rule, no-background-TTS rule — carries forward
+> unchanged. Read this ADR for the *why* behind the voice surface;
+> read ADR-0029 for what runs today.
 
 ## Context
 

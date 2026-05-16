@@ -151,6 +151,39 @@ the Task Execution agent's authorized-classes list at
 | `google.contacts.contact.modify`                      | Medium   | Reversible                          | No             |
 | `google.contacts.contact.delete`                      | High     | Irreversible                        | **Yes**        |
 
+### Gmail attachment-stage action class (ADR-0030)
+
+Authorized by
+[`../adr/0030-gmail-attachments.md`](../adr/0030-gmail-attachments.md).
+The upload endpoint terminates inside the Waz backend and never
+touches Google; it stages user-supplied bytes in process memory
+under an opaque per-session handle that the send /
+draft-create prepare legs later reference by id. The action class
+is local-only — no external mutation, no Google API call — but
+its existence widens the trust boundary the codebase carries
+(user-uploaded bytes crossing into the outbound Gmail mutation
+surface), which is why it gets its own audit entry and a
+medium-risk classification rather than low. Consent for the
+outbound send is still gated by the parent `google.gmail.send.execute`
+fresh approval whose approval card shows each attachment's
+`filename`, `contentType`, `size`, and `sha256Prefix` verbatim
+(ADR-0030 §3.3).
+
+| Action class                            | Class  | Reversibility                            | Fresh approval |
+|-----------------------------------------|--------|------------------------------------------|----------------|
+| `google.gmail.attachment.stage`         | Medium | Reversible (handle expiry / cancel)      | No             |
+
+The `google.gmail.send.prepare` and
+`google.gmail.draft.prepare-create` action classes retain their
+existing risk classification (medium, no fresh approval) — ADR-
+0030 widens their **payload** shape with `attachments?: string[]`
+but does not change the gate. Likewise
+`google.gmail.send.execute` (high, fresh approval) and
+`google.gmail.draft.create` (medium, no fresh approval) keep their
+existing fresh-approval posture unchanged; the approval payload
+now additionally includes each attachment's `filename`,
+`contentType`, `size`, and `sha256Prefix`.
+
 ### CAPTCHA-solver action class (ADR-0019 Band A)
 
 Authorized by
@@ -185,6 +218,29 @@ Guardrails encoded in code (`apps/backend/src/services/captcha/solver.ts`):
 
 A solver failure on any path falls back to the existing
 `needs_user_action` short-circuit for the apply.
+
+### Voice action classes (ADR-0020, ADR-0032)
+
+Voice output is authorized by
+[`ADR-0020`](../adr/0020-openai-tts-voice-agent.md), with provider
+defaults superseded by
+[`ADR-0029`](../adr/0029-elevenlabs-default-tts.md). Spoken-input
+verification is authorized by
+[`ADR-0032`](../adr/0032-voice-similarity-gate.md).
+
+`waz.voice.verify` is intentionally narrow: the browser derives a
+short-lived feature vector locally and sends only rounded acoustic
+features to the backend. Raw microphone audio, waveform samples,
+recognized transcript audio, and reusable voiceprints are not stored
+or sent to a third-party verifier. This keeps the implemented action
+low-risk. A future speaker-enrollment store or third-party biometric
+verification provider would be Sensitive-class and requires a new ADR
+and risk reclassification.
+
+| Action class         | Class | Reversibility | Fresh approval |
+|----------------------|-------|---------------|----------------|
+| `waz.voice.speak`    | Low   | Reversible    | No             |
+| `waz.voice.verify`   | Low   | Reversible    | No             |
 
 ### Preferences action classes (ADR-0015)
 

@@ -21,9 +21,24 @@ const GmailMessageRenderer = lazy(() =>
     default: m.GmailMessageRenderer,
   })),
 );
+const GmailComposeRenderer = lazy(() =>
+  import("./renderers/GmailComposeRenderer").then((m) => ({
+    default: m.GmailComposeRenderer,
+  })),
+);
 const CalendarEventRenderer = lazy(() =>
   import("./renderers/CalendarEventRenderer").then((m) => ({
     default: m.CalendarEventRenderer,
+  })),
+);
+const CalendarUpcomingRenderer = lazy(() =>
+  import("./renderers/CalendarUpcomingRenderer").then((m) => ({
+    default: m.CalendarUpcomingRenderer,
+  })),
+);
+const MemorySearchRenderer = lazy(() =>
+  import("./renderers/MemorySearchRenderer").then((m) => ({
+    default: m.MemorySearchRenderer,
   })),
 );
 const DriveFileRenderer = lazy(() =>
@@ -87,14 +102,30 @@ function pickRenderer(selection: FocusSelection) {
   switch (selection.kind) {
     case "gmail-message":
       return <GmailMessageRenderer messageId={selection.id} />;
+    case "gmail-compose":
+      return <GmailComposeRenderer initial={selection.initial} />;
     case "calendar-event":
       return <CalendarEventRenderer eventId={selection.id} />;
+    case "calendar-upcoming":
+      return (
+        <CalendarUpcomingRenderer
+          events={selection.payload.events}
+          limit={selection.payload.limit}
+          fetchedAt={selection.payload.fetchedAt}
+        />
+      );
     case "drive-file":
       return <DriveFileRenderer fileId={selection.id} />;
     case "drive-browse":
       return <DriveBrowseRenderer />;
     case "job":
-      return <JobRenderer canonicalId={selection.id} job={selection.payload ?? null} />;
+      return (
+        <JobRenderer
+          canonicalId={selection.id}
+          job={selection.payload ?? null}
+          expectApplicationRun={selection.expectApplicationRun === true}
+        />
+      );
     case "jobs-history":
       return <JobsHistoryRenderer />;
     case "bank-account":
@@ -111,6 +142,14 @@ function pickRenderer(selection: FocusSelection) {
       return (
         <SocialRenderer
           platform={selection.payload?.platform ?? (selection.id as "instagram" | "x" | "youtube")}
+        />
+      );
+    case "memory-search":
+      return (
+        <MemorySearchRenderer
+          query={selection.payload.query}
+          scope={selection.payload.scope}
+          hits={selection.payload.hits}
         />
       );
   }

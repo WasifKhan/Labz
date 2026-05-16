@@ -12,7 +12,6 @@ import type {
 } from "@waz/contracts";
 
 import type { AppConfig } from "../config.js";
-import { ForbiddenError } from "../errors.js";
 import {
   MockBankingProvider,
   PlaidProvider,
@@ -23,7 +22,7 @@ import {
 } from "../providers/banking/index.js";
 
 import type { AuditLog } from "./audit.js";
-import { authorize } from "./permissions.js";
+import { assertAllow, auditAction } from "./permissions.js";
 
 /**
  * Banking integration service — CIBC visibility via a Plaid/Flinks-
@@ -195,11 +194,9 @@ export class BankingService {
       const accounts = result.accounts.map((a) =>
         toPublicAccount(this.provider!.id, a),
       );
-      this.audit.append({
+      auditAction(this.audit, {
         actor: "backend.services.banking",
         actionClass: "banking.accounts.read",
-        riskClass: "low",
-        reversibility: "reversible",
         target: `banking:${this.providerId()}:accounts`,
         outcome: "success",
         detail: { count: accounts.length, note: result.fetchNote },
@@ -212,11 +209,9 @@ export class BankingService {
     } catch (err) {
       const safe = classifyError(err);
       this.lastError = safe;
-      this.audit.append({
+      auditAction(this.audit, {
         actor: "backend.services.banking",
         actionClass: "banking.accounts.read",
-        riskClass: "low",
-        reversibility: "reversible",
         target: `banking:${this.providerId()}:accounts`,
         outcome: "failure",
         detail: { errorType: safe.type },
@@ -256,11 +251,9 @@ export class BankingService {
         // Transactions are a soft requirement — surface the card
         // without recent purchases when they fail.
         const safe = classifyError(err);
-        this.audit.append({
+        auditAction(this.audit, {
           actor: "backend.services.banking",
           actionClass: "banking.transactions.read.recent",
-          riskClass: "low",
-          reversibility: "reversible",
           target: `banking:${this.providerId()}:transactions`,
           outcome: "failure",
           detail: { errorType: safe.type },
@@ -290,11 +283,9 @@ export class BankingService {
         this.lastSuccessfulSync,
       );
 
-      this.audit.append({
+      auditAction(this.audit, {
         actor: "backend.services.banking",
         actionClass: "banking.summary.read",
-        riskClass: "low",
-        reversibility: "reversible",
         target: `banking:${this.providerId()}:summary`,
         outcome: "success",
         detail: {
@@ -321,11 +312,9 @@ export class BankingService {
     } catch (err) {
       const safe = classifyError(err);
       this.lastError = safe;
-      this.audit.append({
+      auditAction(this.audit, {
         actor: "backend.services.banking",
         actionClass: "banking.summary.read",
-        riskClass: "low",
-        reversibility: "reversible",
         target: `banking:${this.providerId()}:summary`,
         outcome: "failure",
         detail: { errorType: safe.type },
@@ -363,11 +352,9 @@ export class BankingService {
         accs.accounts,
         windowDays,
       );
-      this.audit.append({
+      auditAction(this.audit, {
         actor: "backend.services.banking",
         actionClass: "banking.transactions.read.recent",
-        riskClass: "low",
-        reversibility: "reversible",
         target: `banking:${this.providerId()}:transactions`,
         outcome: "success",
         detail: { count: tx.transactions.length, windowDays },
@@ -380,11 +367,9 @@ export class BankingService {
       };
     } catch (err) {
       const safe = classifyError(err);
-      this.audit.append({
+      auditAction(this.audit, {
         actor: "backend.services.banking",
         actionClass: "banking.transactions.read.recent",
-        riskClass: "low",
-        reversibility: "reversible",
         target: `banking:${this.providerId()}:transactions`,
         outcome: "failure",
         detail: { errorType: safe.type },
@@ -455,11 +440,9 @@ export class BankingService {
   }
 
   private auditHealth(h: BankingHealth): void {
-    this.audit.append({
+    auditAction(this.audit, {
       actor: "backend.services.banking",
       actionClass: "banking.providers.health",
-      riskClass: "low",
-      reversibility: "reversible",
       target: `banking:${h.provider}:health`,
       outcome: h.configuration === "ready" && h.authenticated ? "success" : "partial",
       detail: {
@@ -472,10 +455,10 @@ export class BankingService {
   }
 
   private allow(actionClass: string): void {
-    const outcome = authorize({ kind: "user", id: "wasif" }, actionClass);
-    if (outcome.decision === "deny") {
-      throw new ForbiddenError(`Action "${actionClass}" denied: ${outcome.reason}`);
-    }
+    assertAllow(actionClass, {
+      onNonAllow: "forbidden-on-deny",
+      messageStyle: "plain",
+    });
   }
 }
 

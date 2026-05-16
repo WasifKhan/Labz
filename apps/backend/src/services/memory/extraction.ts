@@ -1,7 +1,7 @@
 import type { LlmProvider } from "../../providers/openai.js";
 
 import type { AuditLog } from "../audit.js";
-import { authorize } from "../permissions.js";
+import { auditAction, authorize } from "../permissions.js";
 
 import type { MemoryStoreService, MemoryUpsertInput } from "./store.js";
 
@@ -86,11 +86,9 @@ export class MemoryExtractionService {
       }
     }
 
-    this.audit.append({
+    auditAction(this.audit, {
       actor: ACTOR,
       actionClass: "waz.memory.extract",
-      riskClass: "low",
-      reversibility: "reversible",
       target: `conversation:${input.sessionId}`,
       outcome: "success",
       detail: {

@@ -6,7 +6,9 @@ amended by [`ADR-0010`](../adr/0010-one-click-job-apply.md),
 extended by [`ADR-0016`](../adr/0016-profile-aware-job-ranking.md)
 (profile-aware ranking + multi-board fan-out), and further
 extended by [`ADR-0017`](../adr/0017-jobs-real-provider-post.md)
-(real third-party POST authorized across all supported providers).
+(real third-party POST authorized across all supported providers) and
+[`ADR-0018`](../adr/0018-jobs-browser-apply.md) (Puppeteer browser
+driver authorized for supported postings when live mode is enabled).
 
 ---
 
@@ -15,9 +17,11 @@ extended by [`ADR-0017`](../adr/0017-jobs-real-provider-post.md)
 Give Waz a one-click apply surface across the three job boards Wasif
 most often encounters (Greenhouse, Lever, Ashby). The home page
 renders a single cross-board-deduplicated list; clicking Apply on a
-row stages a durable, audit-logged application package. The actual
-third-party POST stays code-level §12-deferred until a future
-per-provider+account ADR authorises a specific pairing.
+row creates a durable, audit-logged application attempt. In fixture
+mode (`JOB_BOARDS_LIVE=false`) the submit step is preview-only and no
+third-party traffic is issued. In live mode (`JOB_BOARDS_LIVE=true`)
+the apply flow may use the ADR-0017 wire-submit path or the ADR-0018
+browser-driver path, both under the `jobs.application.*` carve-out.
 
 Consumers (current and planned):
 
@@ -41,6 +45,13 @@ Consumers (current and planned):
   Gated globally by `JOB_BOARDS_LIVE=true`. Audited on every attempt.
   Transitions the package to `submitted` or `submission-failed`
   according to the wire result.
+- **Headless-browser form fills against supported postings
+  ([`ADR-0018`](../adr/0018-jobs-browser-apply.md)).** Gated globally
+  by `JOB_BOARDS_LIVE=true`, constrained by provider host allowlists,
+  never captures credentials, and short-circuits to
+  `needs_user_action` on login / MFA or unsupported challenge unless
+  the ADR-0019 Band A CAPTCHA solver path is separately enabled and
+  allowlisted.
 
 **Still blocked at code level**:
 
@@ -48,9 +59,8 @@ Consumers (current and planned):
   Ashby admin GraphQL). These require stored credentials and a
   secrets-backend ADR ([`ADR-0001`](../adr/0001-decisions-deferred.md) §6)
   before any code may touch them.
-- Headless-browser form fills against postings that do not expose
-  an embedding-style POST endpoint. Out of scope for ADR-0017; a
-  follow-up ADR would be required.
+- Browser automation against hosts outside the provider allowlist, or
+  any browser flow that requires credential capture.
 
 ## 3. Declared scopes
 

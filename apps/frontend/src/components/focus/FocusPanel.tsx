@@ -50,6 +50,10 @@ function describeKind(kind: string): string {
       return "Gmail message";
     case "calendar-event":
       return "Calendar event";
+    case "calendar-upcoming":
+      return "Upcoming events";
+    case "memory-search":
+      return "Memory";
     case "drive-file":
       return "Drive file";
     case "job":

@@ -332,12 +332,20 @@ export function GoogleRails({ status }: GoogleRailsProps) {
         count={countOf(gmail)}
         state={panelStateOf(gmail)}
         headerExtra={
-          <InboxTabs
-            active={inboxTab}
-            onChange={setInboxTab}
-            disabled={!connected}
-            unreadCount={unreadCount}
-          />
+          <>
+            <InboxTabs
+              active={inboxTab}
+              onChange={setInboxTab}
+              disabled={!connected}
+              unreadCount={unreadCount}
+            />
+            <ComposeButton
+              connected={connected}
+              onCompose={() =>
+                toggleFocus({ kind: "gmail-compose", id: "new" })
+              }
+            />
+          </>
         }
       >
         <GmailList
@@ -559,6 +567,33 @@ function InboxTabs({
         );
       })}
     </div>
+  );
+}
+
+/**
+ * Compose entry point. Lives in the Inbox rail header so it sits next
+ * to the All / Unread tabs. Disabled (with an explanatory title) when
+ * Google is not connected — the composer routes through Gmail send,
+ * so a disconnected state would only produce a transient error.
+ */
+function ComposeButton({
+  connected,
+  onCompose,
+}: {
+  connected: boolean;
+  onCompose: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="rail-compose"
+      onClick={connected ? onCompose : undefined}
+      disabled={!connected}
+      aria-disabled={!connected}
+      title={connected ? "Compose new email" : "Connect Google to compose"}
+    >
+      Compose
+    </button>
   );
 }
 

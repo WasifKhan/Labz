@@ -26,7 +26,7 @@ import {
 } from "../providers/phone/index.js";
 
 import type { AuditLog } from "./audit.js";
-import { authorize, type Principal } from "./permissions.js";
+import { assertAllow, auditAction } from "./permissions.js";
 
 const MESSAGES_HARD_CAP = 50;
 const SEND_BODY_HARD_CAP = 1600; // Standard SMS carrier limit.
@@ -306,11 +306,9 @@ export class PhoneService {
       receivedAt: now(),
       read: true,
     };
-    const entry = this.audit.append({
+    const entry = auditAction(this.audit, {
       actor: "user:wasif",
       actionClass: "phone.message.send",
-      riskClass: "low",
-      reversibility: "irreversible",
       target: `phone:${maskPhoneNumber(recipient)}`,
       outcome: result.state === "sent" || result.state === "queued"
         ? "success"
@@ -335,14 +333,11 @@ export class PhoneService {
   // ---- Internal -------------------------------------------------------
 
   private allow(actionClass: string): void {
-    const principal: Principal = { kind: "user", id: "wasif" };
-    const outcome = authorize(principal, actionClass);
-    if (outcome.decision !== "allow") {
-      throw new ForbiddenError(outcome.reason ?? "Action denied.", {
-        actionClass,
-        decision: outcome.decision,
-      });
-    }
+    assertAllow(actionClass, {
+      onNonAllow: "forbidden-on-non-allow",
+      messageStyle: "reason-with-details",
+      fallbackMessage: "Action denied.",
+    });
   }
 
   private async describeStatus(): Promise<PhoneProviderStatus> {
@@ -377,11 +372,9 @@ export class PhoneService {
     outcome: "ok" | "empty" | "error" | "not-configured",
     detail: Record<string, unknown>,
   ): void {
-    this.audit.append({
+    auditAction(this.audit, {
       actor: "user:wasif",
       actionClass,
-      riskClass: "low",
-      reversibility: "reversible",
       target: `phone:${this.provider?.id ?? "none"}`,
       outcome: outcome === "ok" || outcome === "empty" ? "success" : "failure",
       detail,

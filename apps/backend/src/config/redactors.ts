@@ -34,6 +34,7 @@ export function redactGoogle(c: AppConfig["google"]): Record<string, unknown> {
     successRedirectUrl: c.successRedirectUrl,
     failureRedirectUrl: c.failureRedirectUrl,
     bootstrapRefreshTokenPresent: Boolean(c.bootstrapRefreshToken),
+    attachmentsLive: c.attachmentsLive,
   };
 }
 

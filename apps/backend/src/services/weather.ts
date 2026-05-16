@@ -9,7 +9,7 @@ import type { AppConfig } from "../config.js";
 import { ServiceUnavailableError, UpstreamError, ValidationError } from "../errors.js";
 
 import type { AuditLog } from "./audit.js";
-import { authorize, type Principal } from "./permissions.js";
+import { assertAllow, auditAction } from "./permissions.js";
 
 type Fetcher = (
   url: string,
@@ -172,14 +172,11 @@ export class WeatherService {
   }
 
   private allow(actionClass: string): void {
-    const principal: Principal = { kind: "user", id: "wasif" };
-    const outcome = authorize(principal, actionClass);
-    if (outcome.decision !== "allow") {
-      throw new ServiceUnavailableError(outcome.reason ?? "Weather read denied.", {
-        actionClass,
-        decision: outcome.decision,
-      });
-    }
+    assertAllow(actionClass, {
+      onNonAllow: "service-unavailable-on-non-allow",
+      messageStyle: "reason-with-details",
+      fallbackMessage: "Weather read denied.",
+    });
   }
 
   private note(
@@ -187,11 +184,9 @@ export class WeatherService {
     locationId: string,
     detail: Record<string, unknown>,
   ): void {
-    this.audit.append({
+    auditAction(this.audit, {
       actor: "user:wasif",
       actionClass: "weather.current.read",
-      riskClass: "low",
-      reversibility: "reversible",
       target: `weather:${locationId}`,
       outcome,
       detail,

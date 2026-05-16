@@ -26,7 +26,17 @@ lives here.
    contrast — every component, not "in a later pass".
 7. **Destructive UI actions** (delete, send, post, apply) surface an
    approval prompt that shows the actual payload. Never bypass an
-   approval gate "for development convenience".
+   approval gate "for development convenience". For Gmail sends
+   carrying attachments
+   ([ADR-0030 §3.3](../../docs/adr/0030-gmail-attachments.md)), the
+   approval payload renders each attachment's `filename` (NFC-
+   sanitized, control chars replaced with U+FFFD), `contentType`,
+   `size`, and 12-char `sha256Prefix` **verbatim** — never a
+   summary, never an opaque attachment count. The composer surface
+   itself is bound by the same rule; it is not authorised to bypass
+   the approval gate, and it must not display a sanitised filename
+   on the card while sending a different filename in the outbound
+   MIME header (ADR-0030 §3.3).
 8. **Attention discipline.** Alerts and briefings respect the
    monitoring spec; the UI is not a louder spam channel.
 9. **Waz-centered horizontal command center
@@ -52,9 +62,12 @@ lives here.
     broken on app load, render an explicit, named error state at
     the top of the home page. Do not let panels silently degrade
     into "not connected" pills as if that were normal.
-11. **Wasif-first copy.** UI strings refer to the user as Wasif
-    (or by configured display name) — never "the user", never
-    a generic SaaS pronoun.
+11. **AI-Wasif copy.** UI strings frame Waz as AI Wasif and the
+    user as real Wasif (or by configured display name) — never
+    "the user", never a generic SaaS pronoun, and never "your
+    assistant" as the primary identity. Good first-load phrasing:
+    "I'm Waz — AI Wasif" or "I'm here to help real Wasif move
+    faster." Keep the joke light.
 
 ## Allowed responsibilities
 

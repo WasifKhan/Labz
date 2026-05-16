@@ -44,6 +44,7 @@ export const FIXTURE_APPROVALS: Adr0009ApprovalView[] = [
       subject: "[FIXTURE] Re: project sync",
       body: "Hi Example Person,\n\nFollowing up on the agenda we discussed.\n\nThanks,\nWasif",
       bodyLength: 88,
+      attachments: [],
     },
   } satisfies Adr0009ApprovalView<"google.gmail.draft.create">,
 

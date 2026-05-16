@@ -15,13 +15,18 @@
 import type {
   ApprovalRequest,
   BankAccount,
+  CalendarEventSnippet,
   CanonicalJob,
+  MemoryHit,
+  MemoryScope,
   SocialPlatform,
 } from "@waz/contracts";
 
 export type FocusKind =
   | "gmail-message"
+  | "gmail-compose"
   | "calendar-event"
+  | "calendar-upcoming"
   | "drive-file"
   | "drive-browse"
   | "job"
@@ -31,7 +36,8 @@ export type FocusKind =
   | "profile"
   | "phone"
   | "health"
-  | "social";
+  | "social"
+  | "memory-search";
 
 /**
  * Selection envelope dispatched by module rails into the Focus Panel.
@@ -49,17 +55,54 @@ export type FocusKind =
  */
 export type FocusSelection =
   | { kind: "gmail-message"; id: string }
+  | {
+      kind: "gmail-compose";
+      id: "new";
+      /**
+       * Optional pre-fill for the composer when the focus selection
+       * is dispatched by the chat router. The renderer hydrates its
+       * to / subject / body state from this payload on first mount.
+       */
+      initial?: { to: string; subject: string; body: string };
+    }
   | { kind: "calendar-event"; id: string }
+  | {
+      kind: "calendar-upcoming";
+      /** Stable id for the dispatch — typically "next-<N>". */
+      id: string;
+      payload: {
+        events: CalendarEventSnippet[];
+        limit: number;
+        fetchedAt: string;
+      };
+    }
   | { kind: "drive-file"; id: string }
   | { kind: "drive-browse"; id: string }
-  | { kind: "job"; id: string; payload?: CanonicalJob }
+  | {
+      kind: "job";
+      id: string;
+      payload?: CanonicalJob;
+      /**
+       * Set by Apply entry points before the backend row necessarily
+       * exists. The Focus Panel uses this as a short-lived signal to
+       * poll for the durable ApplicationRecord and switch into the
+       * execution workspace as soon as progress is persisted.
+       */
+      expectApplicationRun?: boolean;
+    }
   | { kind: "jobs-history"; id: string }
   | { kind: "bank-account"; id: string; payload?: BankAccount }
   | { kind: "approval"; id: string; payload?: ApprovalRequest }
   | { kind: "profile"; id: string }
   | { kind: "phone"; id: string }
   | { kind: "health"; id: string }
-  | { kind: "social"; id: string; payload?: { platform: SocialPlatform } };
+  | { kind: "social"; id: string; payload?: { platform: SocialPlatform } }
+  | {
+      kind: "memory-search";
+      /** Stable id for the dispatch — the query string itself. */
+      id: string;
+      payload: { query: string; scope: MemoryScope; hits: MemoryHit[] };
+    };
 
 /** The active focus, or null when the Focus Panel is in its idle state. */
 export type FocusState = FocusSelection | null;

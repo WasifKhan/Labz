@@ -23,26 +23,52 @@ the runtime.
      ADR-0015** with modify-mode + standing-preference injection;
      no new consumer added) — Gmail reply draft generation via the
      `LlmProvider` interface.
-   - `/api/voice/speak` (ADR-0020) — neural-TTS voice synthesis via
-     `OpenAiSpeechProvider`. Distinct provider class on a distinct
-     OpenAI surface (`audio.speech.create`), not the
-     `LlmProvider` seam.
+   - `/api/voice/speak` (ADR-0020, **superseded by ADR-0029** —
+     default flipped to ElevenLabs via auto-detect; OpenAI is now
+     the explicit fallback). Served by whichever `SpeechProvider`
+     implementation the config resolver picks:
+     `ElevenLabsSpeechProvider` (default when `ELEVENLABS_API_KEY` is
+     set or `WAZ_TTS_PROVIDER=elevenlabs`) or `OpenAiSpeechProvider`
+     (otherwise, or when `WAZ_TTS_PROVIDER=openai`). The OpenAI path
+     consumes a distinct OpenAI surface (`audio.speech.create`), not
+     the `LlmProvider` seam; the ElevenLabs path consumes its own
+     vendor API. No silent cross-provider fallback at request time —
+     a misconfigured provider returns 503 and Web Speech takes over
+     on the frontend.
    - `MemoryStoreService` + `EmbeddingBackfillService` (ADR-0023)
      — semantic memory retrieval via `OpenAiEmbeddingProvider`
      on `embeddings.create`. Fourth distinct provider class. No
      route embeds user input directly; every call routes through
      `MemoryStoreService.ensureEmbedding()` /
      `EmbeddingBackfillService.run()`.
+   - `ChatRouterService` (ADR pending) — two-pass chat router
+     (`services/chat-router/`). Pass 1 is a structured-JSON
+     classifier call via the same `LlmProvider` seam used by
+     `/api/chat`; pass 2 is the existing foundation chat call,
+     enriched with the router's `assistantHint`. The classifier
+     never produces user-facing text and emits AT MOST ONE
+     deterministic tool selection (gmail.compose preview,
+     calendar.upcoming read, memory.search). Identity resolution
+     ("self" → `config.applicant.email`) is server-side; the
+     classifier never sees the resolved address. The router never
+     sends, deletes, posts, or writes external state — Gmail send
+     still routes through the ADR-0006 fresh-per-call approval
+     card. `waz.chat.route` (low risk, no fresh approval) and
+     each tool's underlying action class are listed in the
+     permissions catalog.
 
    No other code path may import the OpenAI SDK or instantiate
    `OpenAiProvider` / `OpenAiSpeechProvider` /
-   `OpenAiEmbeddingProvider`. The two chat-completion paths
-   consume the `LlmProvider` interface (swap point for chat); the
-   TTS path is the only consumer of `OpenAiSpeechProvider` (swap
-   point when a `SpeechProvider` interface is introduced); the
-   embeddings path is the only consumer of
-   `OpenAiEmbeddingProvider`. Adding a fifth consumer requires a
-   new ADR.
+   `OpenAiEmbeddingProvider`, and no other code path may instantiate
+   `ElevenLabsSpeechProvider`. The three chat-completion paths
+   (`/api/chat`, `/api/google/gmail/draft-suggest`, and the chat
+   router's pass-1 classifier) consume the `LlmProvider` interface
+   (swap point for chat); the TTS path is the only consumer of
+   `OpenAiSpeechProvider` and `ElevenLabsSpeechProvider`, both
+   behind the `SpeechProvider` interface (swap point for voice);
+   the embeddings path is the only consumer of
+   `OpenAiEmbeddingProvider`. Adding a new authorised consumer or a
+   third speech provider requires a new ADR.
 3. **Every action runs through `services/permissions.ts:authorize`.**
    Action ids that aren't in the catalog throw — that is the
    intended behavior. Adding an action means adding a descriptor
@@ -68,13 +94,17 @@ the runtime.
    A code path that can skip audit is a bug.
 7. **No secrets in code, env-checked-in files, logs, or error
    responses.** Secrets are fetched via the runtime's Identity agent.
-8. **Wasif-first identity
+8. **AI-Wasif identity
    ([ADR-0007](../../docs/adr/0007-wasif-first-identity.md)).** The
-   backend has one principal: Wasif. Pronouns in user-authored text
-   resolve to Wasif. The chat system prompt is built per-request so
-   it carries the current identity record (display name + primary
-   email from `config.applicant`) and the current Google connection
-   state. Static prompts that omit identity are a regression.
+   backend has one principal: real Wasif. Waz is AI Wasif; "Waz" is
+   the casual name for AI Wasif (ADR-0031). Pronouns and shared-
+   context phrases in user-authored text ("I", "me", "my", "we",
+   "our", "Wasif", "AI Wasif", "Waz") resolve through that identity
+   frame. The chat system prompt is built per-request so it carries
+   the current identity record (display name + primary email from
+   `config.applicant`), direct identity examples, and the current
+   Google connection state. Static prompts that omit identity are a
+   regression.
 9. **Missing-integration ≠ missing-fact.** A personal-fact request
    that needs an integration must return a structured *cannot-
    resolve* reason (`not-configured` / `not-connected` /
@@ -89,6 +119,37 @@ the runtime.
     Gmail/Drive memory failures must remain visible in readiness;
     chat must not silently answer personal questions from generic
     absence when those sources are empty or unavailable.
+11. **Google services are split by surface (ADR-0027).**
+    `src/services/google.ts` and `src/services/google-mutations.ts`
+    are import-compatible re-export shims. Read implementation lives
+    under `src/services/google/` (`identity`, `oauth`, `gmail-read`,
+    `calendar-read`, `drive-read`); mutation implementation lives
+    under `src/services/google-mutations/` (`gmail-send`,
+    `calendar-mutations`, `drive-permissions`, `docs-edits`,
+    `contacts-mutations`, shared `helpers`). Preserve the public
+    facade method names and the shared identity cache when editing
+    these surfaces.
+12. **Gmail send + draft-create may now carry user-supplied
+    attachments
+    ([ADR-0030](../../docs/adr/0030-gmail-attachments.md)).** Both
+    `GmailPrepareSendRequest` and `GmailDraftCreateRequest` accept
+    `attachments?: string[]` — opaque handle ids minted by `POST
+    /api/google/gmail/attachment/upload` (multipart, one file per
+    request). The handle store is process-memory only, scoped to the
+    session, and gated by `WAZ_GMAIL_ATTACHMENTS_LIVE` (default
+    `false` — both the upload endpoint and the `attachments` field
+    return `403 attachments_not_authorized` when off). The MIME
+    builder is the only consumer of the handle store; no internal
+    service may mint a handle or hand bytes directly to the send
+    path (ADR-0030 §3.1 single-path invariant, §7a). No new
+    consumer of the LLM provider is added — this is a Gmail / MIME-
+    builder change only. The §5 audit-shape table in ADR-0030 spells
+    out the per-attachment metadata (`handleId`, `filename`,
+    `contentType`, `size`, `sha256`) that the prepare and execute
+    legs persist, satisfying rule #4 ("every external action appends
+    an audit entry"). Caps (§1, §4), the MIME allowlist (§2), and
+    the boot-time `assertGmailAttachmentInvariants` check (§9.1) are
+    enforced unconditionally when the flag is on.
 
 ## Allowed responsibilities
 

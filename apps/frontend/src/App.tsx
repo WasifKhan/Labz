@@ -1,6 +1,7 @@
-// Top-level component. Owns the ADR-0022 auth gate and gates the
-// command center behind the startup voice validation. Everything
-// else lives in `components/home/`.
+// Top-level component. Owns the ADR-0022 auth gate. Startup voice is
+// attempted automatically after auth admits the command center; it
+// never blocks the visual UI. Everything else lives in
+// `components/home/`.
 
 import { StartupVoiceGate } from "./components/StartupVoiceGate";
 import { useAuth } from "./lib/auth";

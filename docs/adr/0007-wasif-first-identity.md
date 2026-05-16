@@ -22,6 +22,11 @@ configured Google account would give it that access.
 This ADR fixes the identity model and pronoun resolution so future
 code and prompts stop treating the speaker as an anonymous user.
 
+ADR-0031 strengthens this rule: Waz is AI Wasif, and "Waz" is the
+casual name for AI Wasif. This ADR remains the canonical base for
+single-user pronoun resolution and missing-integration semantics;
+ADR-0031 is the canonical product identity layer on top.
+
 [ADR-0001](./0001-decisions-deferred.md) item #5 deferred "identity
 model beyond single-user (Wasif)." This ADR does **not** un-defer
 multi-device or multi-user — both remain open. It only formalizes
@@ -35,8 +40,10 @@ and the UI.
    tenant model. Any code that branches on "which user" is a bug.
 
 2. **Pronouns spoken by the user resolve to Wasif.** When the user
-   types "I", "me", "my", "myself", or "mine", agents and prompts
-   interpret these as references to Wasif. Examples:
+   types "I", "me", "my", "myself", "mine", "we", "us", or
+   "our", agents and prompts interpret these through the AI-Wasif
+   frame: the human speaker is real Wasif and Waz is AI Wasif.
+   Examples:
 
    | User says                        | Resolves to                                  |
    |----------------------------------|----------------------------------------------|
@@ -45,6 +52,7 @@ and the UI.
    | "what's on my calendar?"         | "what's on Wasif's connected calendar?"      |
    | "look through my drive"          | "search Wasif's connected Google Drive"      |
    | "what did I do yesterday?"       | "review Wasif's recent activity"             |
+   | "where did we go to high school?"| "search Wasif's education/life memory"       |
 
 3. **Identity facts come from a single source.** The personal
    identity record (display name, primary email, etc.) is loaded
@@ -96,8 +104,9 @@ and the UI.
   before falling back to the LLM.
 - **Chat system prompt** is built per-request to embed:
   - Wasif's display name and primary email (from configuration).
+  - Waz's AI-Wasif identity doctrine and direct identity examples.
   - The current Google connection state and enabled surfaces.
-  - Pronoun-resolution rule above.
+  - Pronoun-resolution and shared-context rules above.
   The prompt continues to forbid taking external action without an
   approval gate (root CLAUDE.md §5.2 / §12).
 - **`/api/status`** gains a `personal` layer that reports

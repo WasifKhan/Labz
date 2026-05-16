@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type {
+  GmailAttachmentPreviewEntry,
   GmailPrepareSendRequest,
   GmailPrepareSendResponse,
   GmailRecipientSuggestion,
@@ -22,7 +23,11 @@ import {
 
 import type { ApprovalsService } from "./approvals.js";
 import type { AuditLog } from "./audit.js";
-import { authorize } from "./permissions.js";
+import type { AttachmentStageService } from "./google-mutations/attachment-stage.js";
+import { AttachmentStageError } from "./google-mutations/attachment-stage.js";
+import { parseHandleIds } from "./google-mutations/handle-ids.js";
+import { buildMultipartMime } from "./google-mutations/mime-builder.js";
+import { assertAllow, authorize } from "./permissions.js";
 
 /**
  * Gmail send service — ADR-0006.
@@ -56,6 +61,8 @@ interface InternalDraft extends GmailSendDraft {
   consumedAt: string | null;
   /** Reply threading context — passed through to Gmail at send time. */
   reply: GmailReplyContext | null;
+  /** ADR-0030 — handle ids the prepare leg bound to this draft. */
+  attachmentHandleIds: string[];
 }
 
 export interface GmailSendDependencies {
@@ -66,6 +73,10 @@ export interface GmailSendDependencies {
   audit: AuditLog;
   /** Best-effort identity getter; reuses GoogleService's cache when possible. */
   resolveSenderEmail: () => Promise<string | null>;
+  /** ADR-0030 — attachment staging service. Null when no upload route is mounted. */
+  attachmentStage: AttachmentStageService | null;
+  /** ADR-0030 — true iff `WAZ_GMAIL_ATTACHMENTS_LIVE=true`. */
+  attachmentsLive: boolean;
 }
 
 export class GmailSendService {
@@ -215,6 +226,12 @@ export class GmailSendService {
       ? ["Subject was empty; a default was applied."]
       : [];
 
+    // ADR-0030 — bind any handle ids the request carries. Refuses when
+    // the kill-switch is off; surfaces the same 403 the upload endpoint
+    // returns (`attachments_not_authorized`).
+    const handleIds = parseHandleIds(input.attachments);
+    const attachmentPreviews = this.bindAttachments(handleIds);
+
     const draftId = `gmsend-${randomUUID()}`;
     const reply = input.replyTo ?? null;
     const intent = reply
@@ -232,6 +249,7 @@ export class GmailSendService {
         subject,
         text: validation.text,
         replyThreadId: reply?.threadId ?? null,
+        attachments: attachmentPreviews,
       }),
     });
     const now = new Date().toISOString();
@@ -249,6 +267,13 @@ export class GmailSendService {
         subjectLength: subject.length,
         bodyLength: validation.text.length,
         reply: reply ? { threadId: reply.threadId } : null,
+        attachmentCount: handleIds.length,
+        // ADR-0030 §5 amendment 11 — per-attachment audit row carries
+        // handleId + full sha256 only; never the bytes or filename.
+        attachments: handleIds.map((id) => ({
+          handleId: id,
+          sha256: this.deps.attachmentStage?.peekDigest(id) ?? null,
+        })),
         // The body itself is NEVER recorded here.
       },
     });
@@ -269,8 +294,10 @@ export class GmailSendService {
       providerMessageId: null,
       failureReason: null,
       threadId: reply?.threadId ?? null,
+      attachments: attachmentPreviews,
       consumedAt: null,
       reply,
+      attachmentHandleIds: handleIds,
     };
     this.drafts.set(draftId, draft);
 
@@ -279,6 +306,17 @@ export class GmailSendService {
       warnings: [...validation.warnings, ...subjectWarnings],
       timestamp: now,
     };
+  }
+
+  private bindAttachments(handleIds: readonly string[]): GmailAttachmentPreviewEntry[] {
+    if (handleIds.length === 0) return [];
+    if (!this.deps.attachmentsLive || !this.deps.attachmentStage) {
+      throw new AttachmentStageError(
+        "attachments_not_authorized",
+        "Gmail attachments are not authorized in this deployment (WAZ_GMAIL_ATTACHMENTS_LIVE=false).",
+      );
+    }
+    return this.deps.attachmentStage.bind(handleIds);
   }
 
   // ---- Execute send -------------------------------------------------
@@ -331,8 +369,19 @@ export class GmailSendService {
         target: `google:gmail:send:${draft.to}`,
         outcome: approval.state === "denied" ? "denied" : "timed-out",
         approvalId,
-        detail: { draftId, approvalState: approval.state },
+        detail: {
+          draftId,
+          approvalState: approval.state,
+          attachmentCount: draft.attachmentHandleIds.length,
+        },
       });
+      // ADR-0030 §4 — handles bound to a denied / expired approval are
+      // destroyed immediately rather than leaking until the hard TTL.
+      if (this.deps.attachmentStage) {
+        for (const id of draft.attachmentHandleIds) {
+          this.deps.attachmentStage.destroy(id);
+        }
+      }
       const updated = this.transition(draft, {
         state: "approval-denied",
         lastTransitionAuditId: entry.id,
@@ -364,22 +413,61 @@ export class GmailSendService {
     // Mark consumed BEFORE the call so a failure cannot be re-tried
     // against the same approval (high-risk: one approval, one attempt).
     draft.consumedAt = new Date().toISOString();
+    // ADR-0030 — resolve handles, build the multipart envelope. On any
+    // failure path below we still destroy the handles to honour the
+    // zero-fill semantics.
+    let consumedHandles: ReturnType<NonNullable<typeof this.deps.attachmentStage>["consume"]> = [];
+    const releaseHandles = () => {
+      if (!this.deps.attachmentStage) return;
+      for (const h of consumedHandles) this.deps.attachmentStage.destroy(h.handleId);
+    };
     try {
-      const result = await this.deps.gmail.sendPlainText(tokens.accessToken, {
-        from: draft.from,
-        to: draft.to,
-        subject: draft.subject,
-        text: draft.body,
-        ...(draft.reply
-          ? {
-              reply: {
-                threadId: draft.reply.threadId,
-                inReplyToMessageId: draft.reply.inReplyToMessageId,
-                references: draft.reply.references,
-              },
-            }
-          : {}),
-      });
+      if (draft.attachmentHandleIds.length > 0) {
+        if (!this.deps.attachmentStage || !this.deps.attachmentsLive) {
+          throw new AttachmentStageError(
+            "attachments_not_authorized",
+            "Gmail attachments are not authorized in this deployment.",
+          );
+        }
+        consumedHandles = this.deps.attachmentStage.consume(draft.attachmentHandleIds);
+      }
+      const result =
+        consumedHandles.length === 0
+          ? await this.deps.gmail.sendPlainText(tokens.accessToken, {
+              from: draft.from,
+              to: draft.to,
+              subject: draft.subject,
+              text: draft.body,
+              ...(draft.reply
+                ? {
+                    reply: {
+                      threadId: draft.reply.threadId,
+                      inReplyToMessageId: draft.reply.inReplyToMessageId,
+                      references: draft.reply.references,
+                    },
+                  }
+                : {}),
+            })
+          : await this.deps.gmail.sendMultipart(tokens.accessToken, {
+              from: draft.from,
+              to: draft.to,
+              subject: draft.subject,
+              mimeBody: buildMultipartMime({
+                from: draft.from,
+                to: draft.to,
+                subject: draft.subject,
+                textBody: draft.body,
+                attachments: consumedHandles.map((h) => ({
+                  filename: h.filename,
+                  contentType: h.contentType,
+                  bytes: h.bytes,
+                  sha256: h.sha256,
+                })),
+                inReplyTo: draft.reply?.inReplyToMessageId,
+                references: draft.reply?.references ?? draft.reply?.inReplyToMessageId,
+              }),
+              ...(draft.reply ? { reply: { threadId: draft.reply.threadId } } : {}),
+            });
       const entry = this.deps.audit.append({
         actor: "backend.services.gmail.send",
         actionClass: "google.gmail.send.execute",
@@ -393,8 +481,20 @@ export class GmailSendService {
           subjectLength: draft.subject.length,
           bodyLength: draft.bodyLength,
           providerMessageId: result.messageId || null,
+          attachmentCount: consumedHandles.length,
+          // ADR-0030 §5 amendment 11 — full metadata per attachment
+          // on the execute leg so the five-event chain joins cleanly
+          // back to the stage entry.
+          attachments: consumedHandles.map((h) => ({
+            handleId: h.handleId,
+            filename: h.filename,
+            contentType: h.contentType,
+            size: h.size,
+            sha256: h.sha256,
+          })),
         },
       });
+      releaseHandles();
       const updated = this.transition(draft, {
         state: "sent",
         providerMessageId: result.messageId || null,
@@ -436,8 +536,17 @@ export class GmailSendService {
         detail: {
           draftId,
           error: summary,
+          attachmentCount: consumedHandles.length,
+          attachments: consumedHandles.map((h) => ({
+            handleId: h.handleId,
+            filename: h.filename,
+            contentType: h.contentType,
+            size: h.size,
+            sha256: h.sha256,
+          })),
         },
       });
+      releaseHandles();
       const updated = this.transition(draft, {
         state: "failed",
         failureReason: summary,
@@ -540,11 +649,12 @@ export class GmailSendService {
   }
 
   private allow(actionClass: string): void {
-    const outcome = authorize({ kind: "user", id: "wasif" }, actionClass);
-    if (outcome.decision === "deny") {
-      throw new ForbiddenError(`Action "${actionClass}" denied: ${outcome.reason}`);
-    }
-    // 'require-approval' is fine; the prepare/send flow issues approvals explicitly.
+    // 'require-approval' is tolerated; the prepare/send flow issues
+    // approvals explicitly.
+    assertAllow(actionClass, {
+      onNonAllow: "forbidden-on-deny",
+      messageStyle: "plain",
+    });
   }
 
   private enforceRateLimit(): void {
@@ -576,9 +686,15 @@ export class GmailSendService {
 
 function toPublic(draft: InternalDraft): GmailSendDraft {
   // Strip internal-only fields; clients don't need them.
-  const { consumedAt: _consumedAt, reply: _reply, ...rest } = draft;
+  const {
+    consumedAt: _consumedAt,
+    reply: _reply,
+    attachmentHandleIds: _handles,
+    ...rest
+  } = draft;
   void _consumedAt;
   void _reply;
+  void _handles;
   return rest;
 }
 
@@ -628,6 +744,7 @@ function buildApprovalPreview(args: {
   subject: string;
   text: string;
   replyThreadId?: string | null;
+  attachments?: GmailAttachmentPreviewEntry[];
 }): string {
   const bodyPreview = args.text.length > 800
     ? `${args.text.slice(0, 800)}\n…(${args.text.length - 800} more chars)`
@@ -638,6 +755,12 @@ function buildApprovalPreview(args: {
     `Subject: ${args.subject}`,
   ];
   if (args.replyThreadId) lines.push(`In-Thread: ${args.replyThreadId}`);
+  if (args.attachments && args.attachments.length > 0) {
+    lines.push("", `Attachments (${args.attachments.length}):`);
+    for (const a of args.attachments) {
+      lines.push(`  ${a.filename} · ${a.contentType} · ${a.size} B · sha256:${a.sha256Prefix}`);
+    }
+  }
   lines.push("", bodyPreview);
   return lines.join("\n");
 }

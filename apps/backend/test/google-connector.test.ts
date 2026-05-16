@@ -325,6 +325,60 @@ describe("GmailClient (mocked fetch)", () => {
     assert.equal(items[0]?.fromAddress, "bob@example.test");
   });
 
+  it("paginates full-corpus memory listing and includes spam/trash", async () => {
+    const requestedUrls: string[] = [];
+    const f = (((url: string | URL | Request) => {
+      const s = String(url);
+      requestedUrls.push(s);
+      if (s.includes("/users/me/messages?") && !s.includes("pageToken=")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              nextPageToken: "next-page",
+              messages: [{ id: "m1", threadId: "t1" }],
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      if (s.includes("/users/me/messages?") && s.includes("pageToken=next-page")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ messages: [{ id: "m2", threadId: "t2" }] }),
+            { status: 200 },
+          ),
+        );
+      }
+      const id = s.includes("/m1") ? "m1" : "m2";
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            id,
+            threadId: id === "m1" ? "t1" : "t2",
+            internalDate: "1700000000000",
+            snippet: "memory",
+            labelIds: [],
+            payload: {
+              headers: [{ name: "From", value: "memory@example.test" }],
+            },
+          }),
+          { status: 200 },
+        ),
+      );
+    }) as unknown) as typeof fetch;
+
+    const client = new GmailClient({ fetchImpl: f });
+    const { items, partialFailures } = await client.listAllForMemory("at");
+
+    assert.equal(items.length, 2);
+    assert.equal(partialFailures, 0);
+    assert.ok(
+      requestedUrls
+        .filter((u) => u.includes("/users/me/messages?"))
+        .every((u) => u.includes("includeSpamTrash=true")),
+    );
+  });
+
   it("decodes attachment bytes from base64url via users.messages.attachments.get", async () => {
     const payload = Buffer.from("PDF-stub", "utf8");
     const base64url = payload

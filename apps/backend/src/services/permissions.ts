@@ -1,4 +1,11 @@
-import type { Reversibility, RiskClass } from "@waz/contracts";
+import type { AuditEntry, AuditOutcome, Reversibility, RiskClass } from "@waz/contracts";
+
+import {
+  ForbiddenError,
+  ServiceUnavailableError,
+} from "../errors.js";
+
+import type { AuditLog } from "./audit.js";
 
 /**
  * Permission / risk-classification.
@@ -55,6 +62,18 @@ const CATALOG: Record<string, ActionDescriptor> = {
       "no external actions, no account access.",
     requiresFreshApproval: false,
   },
+  "waz.chat.route": {
+    actionClass: "waz.chat.route",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Two-pass chat router: a classifier LLM call selects at most one " +
+      "structured tool (email.compose preview, calendar.upcoming read, " +
+      "memory.search). Tool execution is delegated to the tool's own " +
+      "action class; the router itself never sends, deletes, posts, or " +
+      "writes external state.",
+    requiresFreshApproval: false,
+  },
   "waz.voice.speak": {
     actionClass: "waz.voice.speak",
     riskClass: "low",
@@ -63,6 +82,16 @@ const CATALOG: Record<string, ActionDescriptor> = {
       "Synthesize a short utterance via the configured neural-TTS " +
       "provider (OpenAI TTS, ADR-0020). Reads a text string, returns " +
       "audio bytes; modifies no external state.",
+    requiresFreshApproval: false,
+  },
+  "waz.voice.verify": {
+    actionClass: "waz.voice.verify",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Score minimized browser-derived acoustic features against Waz's " +
+      "active voice profile before admitting voice input. Raw microphone " +
+      "audio never leaves the browser and no biometric template is stored.",
     requiresFreshApproval: false,
   },
   "waz.approvals.list": {
@@ -187,8 +216,25 @@ const CATALOG: Record<string, ActionDescriptor> = {
     description:
       "Send a previously-prepared plain-text Gmail message from the " +
       "connected account. ADR-0006 authorizes this surface; approval is " +
-      "fresh per send — standing approvals are not allowed.",
+      "fresh per send — standing approvals are not allowed. ADR-0030 " +
+      "widens the payload to carry user-supplied file attachments " +
+      "without changing the fresh-approval requirement.",
     requiresFreshApproval: true,
+  },
+  // ADR-0030 §3.1 / §8 — local-only attachment staging surface.
+  // Medium-risk because user-supplied bytes cross the trust boundary
+  // into process memory, but no external state is mutated; the handle
+  // expires on a hard TTL or is consumed by a later prepare/execute.
+  "google.gmail.attachment.stage": {
+    actionClass: "google.gmail.attachment.stage",
+    riskClass: "medium",
+    reversibility: "reversible",
+    description:
+      "Stage user-uploaded attachment bytes for a future Gmail send " +
+      "or draft-create. Local-only: terminates inside the backend, " +
+      "never reaches Google. Audit metadata records filename, content " +
+      "type, size, and sha256 — never the bytes themselves.",
+    requiresFreshApproval: false,
   },
   "google.calendar.snippet.read": {
     actionClass: "google.calendar.snippet.read",
@@ -509,10 +555,11 @@ const CATALOG: Record<string, ActionDescriptor> = {
     reversibility: "irreversible",
     description:
       "One-click apply against a canonical job. Atomically claims the " +
-      "DB-unique application row, drives prepare + staged submit, and " +
-      "persists the durable outcome. Submission stays §12-deferred at " +
-      "code level until a future per-provider ADR authorizes a real " +
-      "POST. Low-risk per ADR-0010 — no fresh approval needed.",
+      "DB-unique application row, drives prepare + submit through the " +
+      "configured execution path, and persists the durable outcome. " +
+      "Live provider POSTs and browser submits are gated by " +
+      "JOB_BOARDS_LIVE and ADR-0017/0018. Low-risk per ADR-0010 — no " +
+      "fresh approval needed.",
     requiresFreshApproval: false,
   },
   "jobs.application.records.read": {
@@ -1098,4 +1145,133 @@ export function authorize(
     action,
     reason: `Action "${action.actionClass}" is ${action.riskClass}-risk and requires a fresh approval.`,
   };
+}
+
+/**
+ * Shared permission guard for service-layer call sites. Replaces the
+ * 8 nearly-identical `private allow(actionClass)` methods that used
+ * to live on each top-level service. Each variant preserved a
+ * slightly different thrown-class / message shape; the options here
+ * capture those differences so every call site keeps its exact
+ * behavior.
+ *
+ * `onNonAllow`:
+ *   - `"forbidden-on-deny"` — throw `ForbiddenError` only when
+ *     `decision === "deny"`. `require-approval` flows through
+ *     silently because the service handles approvals downstream
+ *     (banking, gmail-send, jobs).
+ *   - `"forbidden-on-non-allow"` — throw `ForbiddenError` whenever
+ *     `decision !== "allow"` (health, social, phone).
+ *   - `"service-unavailable-on-non-allow"` — throw
+ *     `ServiceUnavailableError` whenever `decision !== "allow"`
+ *     (preferences, weather).
+ *
+ * `messageStyle`:
+ *   - `"plain"` — `Action "<actionClass>" denied: <reason>`
+ *     (banking, gmail-send, jobs).
+ *   - `"reason-with-details"` — pass `outcome.reason` (or a fallback)
+ *     as the message and include `{ actionClass, decision }` as the
+ *     error details (health, social, phone, weather).
+ *   - `"prefix-with-details"` — pass `prefix` as the message and
+ *     include `{ actionClass, decision }` as the error details
+ *     (preferences uses this with a fixed prefix string).
+ */
+export type AssertAllowOptions =
+  | {
+      onNonAllow: "forbidden-on-deny";
+      messageStyle: "plain";
+    }
+  | {
+      onNonAllow: "forbidden-on-non-allow";
+      messageStyle: "reason-with-details";
+      /** Fallback message when `outcome.reason` is absent. */
+      fallbackMessage?: string;
+    }
+  | {
+      onNonAllow: "service-unavailable-on-non-allow";
+      messageStyle: "reason-with-details";
+      fallbackMessage?: string;
+    }
+  | {
+      onNonAllow: "service-unavailable-on-non-allow";
+      messageStyle: "prefix-with-details";
+      /** Fixed message; receives no template substitution. */
+      prefix: string;
+    };
+
+export function assertAllow(
+  actionClass: string,
+  opts: AssertAllowOptions,
+): void {
+  const outcome = authorize({ kind: "user", id: "wasif" }, actionClass);
+
+  // "forbidden-on-deny" only fires on hard deny; require-approval is
+  // tolerated (the caller handles approval downstream).
+  if (opts.onNonAllow === "forbidden-on-deny") {
+    if (outcome.decision === "deny") {
+      throw new ForbiddenError(
+        `Action "${actionClass}" denied: ${outcome.reason}`,
+      );
+    }
+    return;
+  }
+
+  // All other variants throw on every non-allow decision.
+  if (outcome.decision === "allow") return;
+
+  const details = { actionClass, decision: outcome.decision };
+
+  if (opts.onNonAllow === "forbidden-on-non-allow") {
+    const message =
+      ("reason" in outcome ? outcome.reason : null) ??
+      opts.fallbackMessage ??
+      "Action denied.";
+    throw new ForbiddenError(message, details);
+  }
+
+  if (opts.messageStyle === "prefix-with-details") {
+    throw new ServiceUnavailableError(opts.prefix, details);
+  }
+
+  const message =
+    ("reason" in outcome ? outcome.reason : null) ??
+    opts.fallbackMessage ??
+    "Action denied.";
+  throw new ServiceUnavailableError(message, details);
+}
+
+/**
+ * Append an audit entry with `riskClass` and `reversibility`
+ * derived from the action catalog. Replaces the boilerplate of
+ * repeating those two fields at every `audit.append()` call site —
+ * which means a catalog change can never silently desync from an
+ * audit emitter.
+ *
+ * Use for sites where `actionClass` is a registered catalog entry.
+ * Sites that emit a derived action class (e.g. `<action>.prepare`,
+ * `<action>.execute`) keep using `audit.append()` directly with the
+ * parent descriptor's classification.
+ */
+export function auditAction(
+  audit: AuditLog,
+  input: {
+    actor: string;
+    actionClass: string;
+    target: string;
+    outcome: AuditOutcome;
+    approvalId?: string;
+    detail?: Record<string, unknown>;
+  },
+): AuditEntry {
+  const action = describeAction(input.actionClass);
+  return audit.append({
+    actor: input.actor,
+    actionClass: input.actionClass,
+    riskClass: action.riskClass,
+    reversibility: action.reversibility,
+    target: input.target,
+    outcome: input.outcome,
+    approvalId: input.approvalId,
+    detail: input.detail,
+  });
 }

@@ -9,7 +9,6 @@ import type {
 } from "@waz/contracts";
 
 import type { AppConfig } from "../config.js";
-import { ForbiddenError } from "../errors.js";
 import {
   AppleHealthProvider,
   FitbitProvider,
@@ -20,7 +19,7 @@ import {
 } from "../providers/health/index.js";
 
 import type { AuditLog } from "./audit.js";
-import { authorize, type Principal } from "./permissions.js";
+import { assertAllow, auditAction } from "./permissions.js";
 
 const WORKOUTS_HARD_CAP = 20;
 
@@ -213,14 +212,11 @@ export class HealthService {
   // ---- Internal -------------------------------------------------------
 
   private allow(actionClass: string): void {
-    const principal: Principal = { kind: "user", id: "wasif" };
-    const outcome = authorize(principal, actionClass);
-    if (outcome.decision !== "allow") {
-      throw new ForbiddenError(outcome.reason ?? "Action denied.", {
-        actionClass,
-        decision: outcome.decision,
-      });
-    }
+    assertAllow(actionClass, {
+      onNonAllow: "forbidden-on-non-allow",
+      messageStyle: "reason-with-details",
+      fallbackMessage: "Action denied.",
+    });
   }
 
   private async describeStatus(): Promise<HealthProviderStatus> {
@@ -256,11 +252,9 @@ export class HealthService {
     outcome: "ok" | "error" | "not-configured",
     detail: Record<string, unknown>,
   ): void {
-    this.audit.append({
+    auditAction(this.audit, {
       actor: "user:wasif",
       actionClass,
-      riskClass: "low",
-      reversibility: "reversible",
       target: `health:${this.provider?.id ?? "none"}`,
       outcome: outcome === "ok" ? "success" : "failure",
       detail,

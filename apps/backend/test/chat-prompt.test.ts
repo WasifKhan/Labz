@@ -5,6 +5,7 @@ import {
   buildChatSystemPrompt,
   describeChatPromptContext,
 } from "../src/services/chat.system-prompt.js";
+import { directIdentityReply } from "../src/services/identity.js";
 import type { PersonalContextSource, PersonalContextStatus } from "@waz/contracts";
 
 function source(
@@ -39,14 +40,26 @@ function personalStatus(partial: Partial<PersonalContextStatus> = {}): PersonalC
 describe("buildChatSystemPrompt — Wasif-first identity (ADR-0007)", () => {
   it("embeds the configured display name and primary email", () => {
     const prompt = buildChatSystemPrompt(describeChatPromptContext(personalStatus()));
-    assert.match(prompt, /Wasif K's persistent personal AI delegate/);
+    assert.match(prompt, /Waz — AI Wasif/);
+    assert.match(prompt, /persistent AI version of Wasif K/);
     assert.match(prompt, /primary email is wasif@example\.invalid/);
   });
 
-  it("instructs the model to resolve 'I / me / my' as Wasif", () => {
+  it("instructs the model to resolve first-person and shared pronouns as Wasif context", () => {
     const prompt = buildChatSystemPrompt(describeChatPromptContext(personalStatus()));
     assert.match(prompt, /interpret those as references to Wasif K/);
+    assert.match(prompt, /"we", "us", or "our"/);
     assert.match(prompt, /"When am I born\?" is a question about Wasif K's date of birth/);
+    assert.match(prompt, /Which high school did we go to/);
+  });
+
+  it("embeds the AI Wasif identity doctrine and direct identity examples", () => {
+    const prompt = buildChatSystemPrompt(describeChatPromptContext(personalStatus()));
+    assert.match(prompt, /Waz is AI Wasif/);
+    assert.match(prompt, /The human user is real Wasif/);
+    assert.match(prompt, /What.?s my name\? -> Wasif\./);
+    assert.match(prompt, /Who are you\? -> I.m Waz . AI Wasif/);
+    assert.match(prompt, /Can you tell me what to do\? -> I can suggest/);
   });
 
   it("lists configured personal-data sources with their state", () => {
@@ -102,7 +115,32 @@ describe("buildChatSystemPrompt — Wasif-first identity (ADR-0007)", () => {
         personalStatus({ displayName: null, primaryEmail: null, identityLoaded: false }),
       ),
     );
-    assert.match(prompt, /Wasif's persistent personal AI delegate/);
+    assert.match(prompt, /persistent AI version of Wasif/);
     assert.doesNotMatch(prompt, /undefined|null/);
+  });
+});
+
+describe("directIdentityReply — AI Wasif conversation invariants", () => {
+  const cases: Array<[string, RegExp]> = [
+    ["What's my name?", /^Wasif\.$/],
+    ["What's your name?", /^Waz\.$/],
+    ["Who are you?", /I'm Waz — AI Wasif\./],
+    ["Who am I?", /real Wasif/],
+    ["Who are we?", /real Wasif.*Waz.*AI Wasif/],
+    ["Why do you sound like me?", /AI version/],
+    ["Are you Wasif?", /AI version.*real Wasif/],
+    ["Are you me?", /AI version.*real Wasif/],
+    ["Can you tell me what to do?", /can't command real Wasif/],
+    ["Who is the real Wasif?", /You are.*AI Wasif/],
+  ];
+
+  for (const [prompt, expected] of cases) {
+    it(`answers ${prompt}`, () => {
+      assert.match(directIdentityReply(prompt) ?? "", expected);
+    });
+  }
+
+  it("does not intercept memory-backed shared-context questions", () => {
+    assert.equal(directIdentityReply("Which high school did we go to?"), null);
   });
 });

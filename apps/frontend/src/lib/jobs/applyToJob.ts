@@ -70,7 +70,12 @@ export function useApplyToJob(): UseApplyToJobValue {
     ): Promise<ApplicationRecord | null> => {
       const openCenterWidget = options.openCenterWidget !== false;
       if (openCenterWidget) {
-        setFocus({ kind: "job", id: job.id, payload: job });
+        setFocus({
+          kind: "job",
+          id: job.id,
+          payload: job,
+          expectApplicationRun: true,
+        });
       }
       setBusyById((prev) => {
         const next = new Set(prev);

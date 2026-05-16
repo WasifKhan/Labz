@@ -205,6 +205,81 @@ function isLoopbackHost(host: string): boolean {
 }
 
 /**
+ * ADR-0030 §9.1 — refuse to boot with `WAZ_GMAIL_ATTACHMENTS_LIVE=true`
+ * on a misconfigured system. The check is conservative: when the
+ * feature flag is off we never refuse to start.
+ *
+ *   (a) The persisted Google OAuth token must grant `gmail.modify`.
+ *       Without it, every send attempt would 403 anyway.
+ *   (b) The audit-log sink must be healthy at boot — ADR-0030 expands
+ *       the audit shape and a non-functional sink at start would
+ *       silently lose stage / send rows.
+ *   (c) Node's max-old-space-size must be ≥ 512 MB. A 100 MB live
+ *       attachment cap + multipart base64 expansion can spike memory
+ *       above smaller heaps; the boot floor is a documented safety
+ *       margin (ADR-0030 §4 "Node heap floor").
+ *
+ * `currentScopes` and `auditHealthy` are dependencies the boot caller
+ * resolves before this runs — kept out of the function so `config.ts`
+ * stays free of the audit-log and token-store imports.
+ */
+export function assertGmailAttachmentInvariants(
+  config: AppConfig,
+  deps: {
+    currentScopes: string[] | null;
+    auditHealthy: boolean;
+  },
+): void {
+  if (!config.google.attachmentsLive) return;
+  const errors: string[] = [];
+
+  const GMAIL_MODIFY = "https://www.googleapis.com/auth/gmail.modify";
+  const scopes = deps.currentScopes ?? [];
+  if (deps.currentScopes !== null && !scopes.includes(GMAIL_MODIFY)) {
+    errors.push(
+      `Stored Google token does not grant ${GMAIL_MODIFY}; re-run consent before enabling WAZ_GMAIL_ATTACHMENTS_LIVE.`,
+    );
+  }
+  if (!deps.auditHealthy) {
+    errors.push("Audit-log sink is not healthy; refusing to enable attachments until it is.");
+  }
+
+  const heapBytes = nodeMaxOldSpaceBytes();
+  if (heapBytes !== null && heapBytes < 512 * 1024 * 1024) {
+    errors.push(
+      `Node --max-old-space-size is ${Math.round(heapBytes / (1024 * 1024))} MB; ADR-0030 §4 requires >= 512 MB when WAZ_GMAIL_ATTACHMENTS_LIVE=true.`,
+    );
+  }
+
+  if (errors.length > 0) {
+    throw new Error(
+      `Refused to start with WAZ_GMAIL_ATTACHMENTS_LIVE=true:\n  - ${errors.join("\n  - ")}`,
+    );
+  }
+}
+
+function nodeMaxOldSpaceBytes(): number | null {
+  const opts = process.env.NODE_OPTIONS ?? "";
+  const explicit = process.execArgv.find((a) => a.startsWith("--max-old-space-size"));
+  const fromArgv = explicit ? extractMaxOldSpaceMb(explicit) : null;
+  const fromEnv = extractMaxOldSpaceMb(opts);
+  const mb = fromArgv ?? fromEnv;
+  if (mb === null) {
+    // Default V8 heap on a 64-bit host is well above 512 MB; absence of
+    // the explicit flag is not a failure.
+    return null;
+  }
+  return mb * 1024 * 1024;
+}
+
+function extractMaxOldSpaceMb(value: string): number | null {
+  const m = value.match(/--max-old-space-size[= ](\d+)/);
+  if (!m || !m[1]) return null;
+  const v = Number.parseInt(m[1], 10);
+  return Number.isFinite(v) ? v : null;
+}
+
+/**
  * Boot-time check called by `buildServer`. Refuses to start with an
  * unsafe production configuration. The error message is loud and
  * specific so the operator can fix the missing env vars without

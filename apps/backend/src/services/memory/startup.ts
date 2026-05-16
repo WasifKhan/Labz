@@ -26,14 +26,14 @@ import type { PersonalContextBootstrapService } from "./context-bootstrap.js";
  *   - Durable memory records (ranked by salience + recency).
  *   - The most-recent conversation sessions + a short excerpt each.
  *   - Open project/theme records — surfaced as "open threads".
- *   - Drive truth + diary summaries (from `memory_sources`).
+ *   - Prioritized Drive + diary summaries (from `memory_sources`).
  *   - Widget snapshots (jobs / banking / etc., when written).
  *
  * Hard rules:
  *   - Read-only. No external API calls live in this service; every
- *     source is the local SQLite store. The Drive sync is run
- *     separately (manually via the route, or by a future scheduled
- *     job) so startup doesn't block on Drive latency.
+ *     source is the local SQLite store. The server awaits the first
+ *     personal-context bootstrap before becoming ready; later startup
+ *     bundles reuse the local store.
  *   - Returns gracefully degraded data when a source is missing —
  *     never throws. The frontend uses the empty-arrays signal to
  *     skip the corresponding UI block.
@@ -58,9 +58,6 @@ export class StartupContextService {
     this.allow("waz.context.startup");
     const identity = this.personalContext.identity();
     const notes: string[] = [];
-    if (this.contextBootstrap) {
-      void this.contextBootstrap.start("startup-endpoint").catch(() => undefined);
-    }
 
     // Durable memory: top N by salience + recency.
     const durableMemory: MemoryRecord[] = safe(() =>
@@ -92,16 +89,19 @@ export class StartupContextService {
       .slice(0, 6)
       .map((r) => ({ key: r.key, content: r.content, updatedAt: r.updatedAt }));
 
-    // Drive truth + diary summaries.
+    // Prioritized Drive + diary summaries.
     const driveTruth: MemorySourceSummary[] =
       safe(() => [
+        ...this.memoryStore
+          .listSourcesByKind("drive-corpus")
+          .filter((s) => s.externalId !== "__connection__"),
         ...this.memoryStore.listSourcesByKind("truth-objective"),
         ...this.memoryStore.listSourcesByKind("truth-subjective"),
         ...this.memoryStore.listSourcesByKind("diary"),
       ]) ?? [];
     if (driveTruth.length === 0) {
       notes.push(
-        "Drive truth/diary summaries are not yet populated. Configure the folder ids and run /api/memory/sync-drive.",
+        "Google Drive memory is not yet populated. Connect Drive and run /api/memory/sync-drive.",
       );
     }
 

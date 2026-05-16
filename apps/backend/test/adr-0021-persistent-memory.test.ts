@@ -13,6 +13,8 @@ import { ConversationService } from "../src/services/memory/conversation.js";
 import { MemoryStoreService } from "../src/services/memory/store.js";
 import { MemoryExtractionService } from "../src/services/memory/extraction.js";
 import { GmailMemorySyncService } from "../src/services/memory/gmail-sync.js";
+import { DriveTruthSyncService } from "../src/services/memory/drive-sync.js";
+import { PersonalContextBootstrapService } from "../src/services/memory/context-bootstrap.js";
 import { PersonalContextService } from "../src/services/personal-context.js";
 import { FoundationChatService } from "../src/services/chat.js";
 import { describeAction } from "../src/services/permissions.js";
@@ -142,7 +144,8 @@ describe("GmailMemorySyncService", () => {
     db.close();
   });
 
-  it("indexes usable Gmail body content into durable memory", async () => {
+  it("indexes usable Gmail body content into durable memory chunks", async () => {
+    const longBody = `${"context before ".repeat(320)}Mia is Wasif's close friend from Drive-era notes.`;
     const svc = new GmailMemorySyncService(
       {
         listGmailMessagesForMemory: async () => ({
@@ -157,7 +160,7 @@ describe("GmailMemorySyncService", () => {
               subject: "Dinner plan",
               receivedAt: "2026-05-15T12:00:00.000Z",
               snippet: "Korean BBQ at 7",
-              bodyText: "Let's do Korean BBQ at 7 near Yonge tonight.",
+              bodyText: longBody,
             },
           ],
         }),
@@ -168,17 +171,62 @@ describe("GmailMemorySyncService", () => {
     );
 
     const out = await svc.sync();
-    assert.equal(out.recordsTouched, 1);
+    assert.ok(out.recordsTouched > 1);
     assert.equal(out.sources[0]!.state, "ready");
 
     const retrieved = store.retrieve({
-      keywords: ["korean", "dinner"],
+      keywords: ["mia", "friend"],
       includeRecent: false,
       limit: 5,
     });
-    assert.equal(retrieved.length, 1);
+    assert.ok(retrieved.length >= 1);
     assert.equal(retrieved[0]!.source, "gmail");
-    assert.match(retrieved[0]!.content, /Korean BBQ at 7/);
+    assert.match(retrieved.map((r) => r.content).join("\n"), /Mia is Wasif's close friend/);
+  });
+
+  it("removes stale Gmail chunks when a message re-indexes shorter", async () => {
+    let body = `${"stalephrase ".repeat(320)}Mia was mentioned in an older long body.`;
+    let receivedAt = "2026-05-15T12:00:00.000Z";
+    const svc = new GmailMemorySyncService(
+      {
+        listGmailMessagesForMemory: async () => ({
+          state: "ok" as const,
+          partialFailures: 0,
+          items: [
+            {
+              id: "msg-stale",
+              threadId: "thread-stale",
+              fromName: "Aiza",
+              fromAddress: "aiza@example.invalid",
+              subject: "Changing note",
+              receivedAt,
+              snippet: "changing",
+              bodyText: body,
+            },
+          ],
+        }),
+      },
+      store,
+      audit,
+      { maxRecordChars: 1_200 },
+    );
+
+    await svc.sync();
+    assert.ok(
+      store.retrieve({ keywords: ["stalephrase"], includeRecent: false, limit: 5 }).length > 0,
+    );
+
+    body = "Mia current only.";
+    receivedAt = "2026-05-15T12:01:00.000Z";
+    await svc.sync();
+
+    const stale = store
+      .list()
+      .filter((r) => r.key?.startsWith("gmail.msg-stale.chunk."))
+      .map((r) => r.content)
+      .join("\n");
+    assert.doesNotMatch(stale, /stalephrase/);
+    assert.match(stale, /Mia current only/);
   });
 
   it("records a recoverable source state when Gmail is not configured", async () => {
@@ -199,6 +247,254 @@ describe("GmailMemorySyncService", () => {
     const source = store.getSource("gmail", "__connection__");
     assert.equal(source?.externalRevision, "not-configured");
     assert.match(source?.error ?? "", /not configured/i);
+  });
+});
+
+// ---------------- Prioritized Drive memory sync ---------------------------
+
+describe("DriveTruthSyncService — prioritized Drive corpus", () => {
+  let db: DatabaseHandle;
+  let audit: InMemoryAuditLog;
+  let store: MemoryStoreService;
+
+  before(() => {
+    db = openDatabase(":memory:");
+    audit = new InMemoryAuditLog(200);
+    store = new MemoryStoreService(db, audit);
+  });
+  after(() => {
+    db.close();
+  });
+
+  it("indexes only the named priority Drive paths and keeps core docs high-salience", async () => {
+    const longText = `${"profile context ".repeat(320)}Mia is Wasif's robotics friend.`;
+    const svc = new DriveTruthSyncService(
+      baseConfig(),
+      {
+        listAllDriveFilesForMemory: async () => ({
+          state: "ok" as const,
+          items: [
+            {
+              id: "folder-diary",
+              name: "Diary",
+              mimeType: "application/vnd.google-apps.folder",
+              modifiedAt: "2026-05-16T00:00:00.000Z",
+              parents: [],
+              isFolder: true,
+            },
+            {
+              id: "drive-file-1",
+              name: "people.md",
+              mimeType: "text/markdown",
+              modifiedAt: "2026-05-16T00:00:00.000Z",
+              parents: ["folder-diary"],
+              isFolder: false,
+            },
+            {
+              id: "drive-file-ignored",
+              name: "random.md",
+              mimeType: "text/markdown",
+              modifiedAt: "2026-05-16T00:00:00.000Z",
+              parents: [],
+              isFolder: false,
+            },
+            {
+              id: "folder-professional",
+              name: "Professional Life",
+              mimeType: "application/vnd.google-apps.folder",
+              modifiedAt: "2026-05-16T00:00:00.000Z",
+              parents: [],
+              isFolder: true,
+            },
+            {
+              id: "professional-direct",
+              name: "career.md",
+              mimeType: "text/markdown",
+              modifiedAt: "2026-05-16T00:00:00.000Z",
+              parents: ["folder-professional"],
+              isFolder: false,
+            },
+            {
+              id: "folder-professional-nested",
+              name: "Nested",
+              mimeType: "application/vnd.google-apps.folder",
+              modifiedAt: "2026-05-16T00:00:00.000Z",
+              parents: ["folder-professional"],
+              isFolder: true,
+            },
+            {
+              id: "professional-nested",
+              name: "nested.md",
+              mimeType: "text/markdown",
+              modifiedAt: "2026-05-16T00:00:00.000Z",
+              parents: ["folder-professional-nested"],
+              isFolder: false,
+            },
+          ],
+        }),
+        fetchDriveTextForMemory: async (id: string) => ({
+          text: id === "professional-direct"
+            ? "Professional Life direct file: Wasif wants senior AI product work."
+            : id === "drive-file-ignored" || id === "professional-nested"
+            ? "This ignored file should never be fetched or indexed."
+            : longText,
+          truncated: false,
+          byteSize: Buffer.byteLength(longText, "utf8"),
+        }),
+      } as never,
+      store,
+      audit,
+      null,
+    );
+
+    const out = await svc.sync();
+    const corpus = out.folders.find((f) => f.kind === "drive-corpus");
+    assert.equal(corpus?.state, "ok");
+    assert.ok(out.recordsTouched > 1);
+    assert.match(corpus?.reason ?? "", /Matched 2 priority files from 7 Drive entries/);
+
+    const retrieved = store.retrieve({
+      keywords: ["mia", "robotics"],
+      includeRecent: false,
+      limit: 5,
+    });
+    assert.ok(retrieved.length >= 1);
+    assert.equal(retrieved[0]!.source, "diary");
+    assert.equal(retrieved[0]!.salience, 100);
+    assert.match(retrieved.map((r) => r.content).join("\n"), /Mia is Wasif's robotics friend/);
+    assert.match(
+      store.retrieve({ keywords: ["senior", "product"], includeRecent: false, limit: 5 })
+        .map((r) => r.content)
+        .join("\n"),
+      /senior AI product work/,
+    );
+    assert.doesNotMatch(
+      store.list().map((r) => r.content).join("\n"),
+      /ignored file should never be fetched/,
+    );
+  });
+});
+
+// ---------------- Personal context bootstrap -----------------------------
+
+describe("PersonalContextBootstrapService", () => {
+  it("starts Gmail and Drive syncs in parallel and reports source-level loading", async () => {
+    const db = openDatabase(":memory:");
+    const audit = new InMemoryAuditLog(200);
+    const store = new MemoryStoreService(db, audit);
+    const events: string[] = [];
+    let releaseGmail!: () => void;
+    const gmailCanFinish = new Promise<void>((resolve) => {
+      releaseGmail = resolve;
+    });
+    let driveStarted!: () => void;
+    const driveDidStart = new Promise<void>((resolve) => {
+      driveStarted = resolve;
+    });
+
+    const svc = new PersonalContextBootstrapService(
+      baseConfig(),
+      {
+        sync: async () => {
+          events.push("gmail:start");
+          await gmailCanFinish;
+          events.push("gmail:finish");
+          return {
+            generatedAt: "2026-05-16T00:00:00.000Z",
+            recordsTouched: 1,
+            sources: [],
+          };
+        },
+      } as never,
+      {
+        sync: async () => {
+          events.push("drive:start");
+          driveStarted();
+          store.upsertSource({
+            kind: "drive-corpus",
+            externalId: "drive-file-1",
+            externalModifiedAt: "2026-05-16T00:00:00.000Z",
+            label: "Drive note",
+            summary: "Drive indexed before Gmail finished.",
+            error: null,
+          });
+          store.upsert({
+            kind: "note",
+            key: "drive.corpus.drive-file-1.chunk.1",
+            content: "Drive indexed before Gmail finished.",
+            source: "drive",
+            sourceLabel: "Google Drive · Drive note",
+          });
+          events.push("drive:finish");
+          return {
+            folders: [],
+            recordsTouched: 1,
+            generatedAt: "2026-05-16T00:00:00.000Z",
+          };
+        },
+      } as never,
+      store,
+      audit,
+    );
+
+    const outPromise = svc.start("test");
+    await driveDidStart;
+    assert.deepEqual(events.slice(0, 2), ["gmail:start", "drive:start"]);
+
+    await Promise.resolve();
+    const loading = svc.readiness();
+    assert.equal(loading.find((s) => s.id === "gmail")?.state, "loading");
+    assert.equal(loading.find((s) => s.id === "drive")?.state, "ready");
+
+    releaseGmail();
+    const out = await outPromise;
+    assert.equal(out.recordsTouched, 2);
+    assert.deepEqual(events, ["gmail:start", "drive:start", "drive:finish", "gmail:finish"]);
+    db.close();
+  });
+
+  it("does not re-run the full Google bootstrap after a completed first pass unless forced", async () => {
+    const db = openDatabase(":memory:");
+    const audit = new InMemoryAuditLog(200);
+    const store = new MemoryStoreService(db, audit);
+    let gmailRuns = 0;
+    let driveRuns = 0;
+
+    const svc = new PersonalContextBootstrapService(
+      baseConfig(),
+      {
+        sync: async () => {
+          gmailRuns++;
+          return {
+            generatedAt: "2026-05-16T00:00:00.000Z",
+            recordsTouched: 0,
+            sources: [],
+          };
+        },
+      } as never,
+      {
+        sync: async () => {
+          driveRuns++;
+          return {
+            folders: [],
+            recordsTouched: 0,
+            generatedAt: "2026-05-16T00:00:00.000Z",
+          };
+        },
+      } as never,
+      store,
+      audit,
+    );
+
+    await svc.start("server-ready");
+    await svc.start("chat");
+    assert.equal(gmailRuns, 1);
+    assert.equal(driveRuns, 1);
+
+    await svc.syncNow("api");
+    assert.equal(gmailRuns, 2);
+    assert.equal(driveRuns, 2);
+    db.close();
   });
 });
 
@@ -346,6 +642,46 @@ describe("MemoryStoreService — upsert / retrieve / delete", () => {
 // ---------------- Chat prompt memory retrieval ---------------------------
 
 describe("FoundationChatService — personal memory injection", () => {
+  it("answers direct identity questions locally as AI Wasif, even without an LLM", async () => {
+    const db = openDatabase(":memory:");
+    const audit = new InMemoryAuditLog(200);
+    const conversation = new ConversationService(db, audit, 365);
+    const store = new MemoryStoreService(db, audit);
+    let providerCalls = 0;
+    const provider: LlmProvider = {
+      id: "test-llm",
+      isConfigured: () => false,
+      complete: async () => {
+        providerCalls++;
+        return { model: "test-model", content: "should not be called" };
+      },
+    };
+    const personalContext = new PersonalContextService(
+      baseConfig(),
+      { status: async () => ({ state: "not-configured" as const, reason: "not configured" }) } as never,
+    );
+    const chat = new FoundationChatService({
+      config: baseConfig(),
+      provider,
+      audit,
+      personalContext,
+      conversation,
+      memoryStore: store,
+      memoryExtraction: null,
+      sessionSummarizer: null,
+      contextBootstrap: null,
+    });
+
+    const out = await chat.send({ prompt: "Who are you?", sessionId: "identity-session" });
+    assert.equal(providerCalls, 0);
+    assert.equal(out.content, "I'm Waz — AI Wasif.");
+    assert.equal(out.memoryUsed, 0);
+    const messages = conversation.sessionMessages(out.sessionId);
+    assert.equal(messages[0]?.role, "user");
+    assert.equal(messages[1]?.role, "assistant");
+    db.close();
+  });
+
   it("injects diary-backed relationship memory for a short-name identity question", async () => {
     const db = openDatabase(":memory:");
     const audit = new InMemoryAuditLog(200);
@@ -420,6 +756,76 @@ describe("FoundationChatService — personal memory injection", () => {
     assert.match(provider.seenSystemPrompt, /Mia is Wasif's close friend/);
     assert.ok(out.memoryUsed >= 1);
     assert.match(out.content, /Mia is Wasif's close friend/);
+    db.close();
+  });
+
+  it("treats 'we' life-history questions as Wasif memory lookups", async () => {
+    const db = openDatabase(":memory:");
+    const audit = new InMemoryAuditLog(200);
+    const conversation = new ConversationService(db, audit, 365);
+    const store = new MemoryStoreService(db, audit);
+    const provider: LlmProvider & { seenSystemPrompt: string } = {
+      id: "test-llm",
+      seenSystemPrompt: "",
+      isConfigured: () => true,
+      complete: async (input) => {
+        provider.seenSystemPrompt = input.systemPrompt;
+        return {
+          model: input.model,
+          content: input.systemPrompt.includes("Northlake High")
+            ? "We went to Northlake High."
+            : "No school memory used.",
+        };
+      },
+    };
+    const cfg = baseConfig({
+      llm: {
+        ...baseConfig().llm,
+        openaiConfigured: true,
+      },
+    });
+    const personalContext = new PersonalContextService(
+      cfg,
+      {
+        status: async () => ({
+          state: "ready" as const,
+          configured: true,
+          connected: true,
+          scopes: ["drive.read"],
+          enabledSurfaces: ["drive"],
+          identityEmail: "wasif@example.invalid",
+          reason: "ready",
+        }),
+      } as never,
+    );
+    const chat = new FoundationChatService({
+      config: cfg,
+      provider,
+      audit,
+      personalContext,
+      conversation,
+      memoryStore: store,
+      memoryExtraction: null,
+      sessionSummarizer: null,
+      contextBootstrap: null,
+    });
+
+    store.upsert({
+      kind: "fact",
+      key: "education.high-school",
+      content: "Wasif went to Northlake High. Fixture-only invented school.",
+      source: "user",
+      sourceLabel: "test fixture",
+      salience: 90,
+    });
+
+    const out = await chat.send({
+      prompt: "Which high school did we go to?",
+      sessionId: "we-memory-session",
+    });
+    assert.match(provider.seenSystemPrompt, /Northlake High/);
+    assert.match(out.content, /We went to Northlake High/);
+    assert.ok(out.memoryUsed >= 1);
     db.close();
   });
 
@@ -570,6 +976,7 @@ describe("FoundationChatService — personal memory injection", () => {
 
     const out = await chat.send({ prompt: "Who is Mia?", sessionId: "empty-session" });
     assert.equal(providerCalls, 0);
+    assert.match(out.content, /I don't have that memory loaded yet/i);
     assert.match(out.content, /memory sources are not fully available/i);
     assert.match(out.content, /Gmail is available, but no records are indexed yet/i);
     assert.equal(out.memoryUsed, 0);
@@ -653,6 +1060,7 @@ describe("GET /api/context/startup", () => {
       recentConversations: unknown[];
       driveTruth: unknown[];
       widgetSnapshots: unknown[];
+      sourceReadiness: Array<{ id: string; state: string; reason: string }>;
       notes: string[];
     };
     assert.equal(body.identity.displayName, "Wasif Tester");
@@ -660,6 +1068,13 @@ describe("GET /api/context/startup", () => {
     assert.deepEqual(body.recentConversations, []);
     assert.deepEqual(body.driveTruth, []);
     assert.deepEqual(body.widgetSnapshots, []);
+    assert.equal(
+      body.sourceReadiness.some((s) => s.state === "loading"),
+      false,
+      "startup readiness should wait for the first personal-context bootstrap pass",
+    );
+    assert.equal(body.sourceReadiness.find((s) => s.id === "gmail")?.state, "not-configured");
+    assert.equal(body.sourceReadiness.find((s) => s.id === "drive")?.state, "not-configured");
     assert.ok(Array.isArray(body.notes));
   });
 });
@@ -722,14 +1137,14 @@ describe("POST /api/memory/sync-drive", () => {
     await app.close();
   });
 
-  it("reports every folder as not-configured when no env ids are set", async () => {
+  it("reports the prioritized Drive corpus as not-configured when Google is unavailable", async () => {
     const res = await app.inject({ method: "POST", url: "/api/memory/sync-drive" });
     assert.equal(res.statusCode, 200);
     const body = res.json() as {
       folders: Array<{ kind: string; state: string }>;
       recordsTouched: number;
     };
-    assert.equal(body.folders.length, 3);
+    assert.equal(body.folders.length, 1);
     for (const f of body.folders) {
       assert.equal(f.state, "not-configured");
     }

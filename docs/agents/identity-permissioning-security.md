@@ -10,7 +10,8 @@ No other agent reaches outside Waz without consulting it.
 
 **In scope**
 
-- User identity and session model (initially single-user: Wasif).
+- User identity and session model (single-user: real Wasif; Waz is AI
+  Wasif per ADR-0031).
 - Account-connection lifecycle (connect, authorize, refresh, revoke).
 - Scoped-permission enforcement for every integration.
 - Secrets storage interface (the *interface*, not the backend — backend
@@ -32,6 +33,10 @@ No other agent reaches outside Waz without consulting it.
 ## 3. Responsibilities
 
 - **Authenticate** Wasif to Waz.
+- **Preserve the control hierarchy.** Real Wasif is the human
+  authority. Waz / AI Wasif may act only through authorized,
+  risk-classified, audited pathways and must not treat internal
+  identity as permission to impersonate Wasif externally.
 - **Authorize** every cross-agent and cross-system request against the
   current set of permissions.
 - **Manage account connections** through scoped OAuth (or equivalent

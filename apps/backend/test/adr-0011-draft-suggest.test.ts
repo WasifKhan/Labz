@@ -124,7 +124,8 @@ describe("Draft system prompt (gmail-draft.system-prompt)", () => {
       originalBody: "Want to grab lunch on Friday?",
       userHint: "",
     });
-    assert.match(prompt, /You are Waz, Wasif's personal AI delegate/);
+    assert.match(prompt, /You are Waz — AI Wasif/);
+    assert.match(prompt, /real Wasif will review before sending/);
     assert.match(prompt, /Subject: Lunch\?/);
     assert.match(prompt, /lunch on Friday/);
     assert.match(prompt, /placeholder/i);

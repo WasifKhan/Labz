@@ -79,6 +79,41 @@ export interface AppConfig {
     openaiTtsTimeoutMs: number;
     /** Hard server-side cap on per-call text length. */
     openaiTtsMaxInputChars: number;
+    /**
+     * Active TTS provider for /api/voice/speak. Auto-detected from
+     * the configured credentials — ElevenLabs is preferred when
+     * `ELEVENLABS_API_KEY` is set (the more expressive catalog, better
+     * at the casual, conversational register Waz aims for), otherwise
+     * the resolver falls back to OpenAI. Set `WAZ_TTS_PROVIDER=openai`
+     * or `=elevenlabs` to force a specific provider. When the selected
+     * provider's key is missing, the service stays disabled (503) — we
+     * don't silently fall back across providers.
+     */
+    ttsProvider: "openai" | "elevenlabs";
+    /** ElevenLabs API key. Read server-side only, never logged. */
+    elevenLabsApiKey: string | null;
+    /**
+     * Default ElevenLabs model. `eleven_multilingual_v2` is the
+     * stable expressive model; `eleven_v3` (alpha) is more emotive
+     * and accepts inline audio tags. Override per env when iterating.
+     */
+    elevenLabsModel: string;
+    /**
+     * Default ElevenLabs voice id. `nPczCjzI2devNBz1zQrb` is "Brian"
+     * — a smooth, casual male voice that reads as a laid-back young-
+     * adult NA register (closest catalog match to Waz's direction).
+     */
+    elevenLabsVoiceId: string;
+    /** Request timeout in ms for the ElevenLabs TTS endpoint. */
+    elevenLabsTimeoutMs: number;
+    /** 0..1; lower = more variation. */
+    elevenLabsStability: number;
+    /** 0..1; how closely to match the source voice character. */
+    elevenLabsSimilarityBoost: number;
+    /** 0..1; expressiveness — higher reads more emotive. */
+    elevenLabsStyle: number;
+    /** Speaker-boost flag — slightly higher fidelity at low cost. */
+    elevenLabsSpeakerBoost: boolean;
   };
   google: {
     /** True iff client id + secret + redirect URI are present. */
@@ -97,6 +132,16 @@ export interface AppConfig {
     successRedirectUrl: string;
     /** Where the browser should land after a failed OAuth callback. */
     failureRedirectUrl: string;
+    /**
+     * Gmail-attachment kill switch (ADR-0030 §9). Default `false`.
+     * When `false`, the upload endpoint and any prepare body carrying
+     * `attachments[]` return `403 attachments_not_authorized`. The
+     * existing no-attachment send / draft-create flow is unchanged.
+     * When `true`, `assertGmailAttachmentInvariants()` runs at boot
+     * (heap floor, scope, audit-sink) and refuses to start on
+     * misconfiguration.
+     */
+    attachmentsLive: boolean;
   };
   audit: {
     /** Max entries the in-memory ring buffer retains. */

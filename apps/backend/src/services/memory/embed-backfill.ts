@@ -3,6 +3,7 @@ import type { MemoryEmbedBackfillResponse } from "@waz/contracts";
 import type { AuditLog } from "../audit.js";
 import { assertMemoryAllow } from "./_logger.js";
 import type { MemoryStoreService } from "./store.js";
+import { auditAction } from "../permissions.js";
 
 /**
  * Embedding backfill (ADR-0023).
@@ -53,11 +54,9 @@ export class EmbeddingBackfillService {
         errors++;
       }
     }
-    this.audit.append({
+    auditAction(this.audit, {
       actor: ACTOR,
       actionClass: "waz.memory.embed.backfill",
-      riskClass: "low",
-      reversibility: "reversible",
       target: "memory:embed-backfill",
       outcome: "success",
       detail: {

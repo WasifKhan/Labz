@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import type { GoogleStatusResponse } from "@waz/contracts";
 
 import { CommandProvider } from "./command/context";
-import { FocusProvider } from "./focus/context";
+import { FocusProvider, useFocus } from "./focus/context";
 import {
   GoogleRails,
   InboxRefreshProvider,
@@ -441,6 +441,81 @@ describe("GoogleRails — mark-as-read inline action", () => {
     });
     await flush();
     expect(row!.classList.contains("gw-row-active")).toBe(false);
+  });
+});
+
+describe("GoogleRails — compose entry point", () => {
+  it("renders a Compose button in the Inbox header when connected", async () => {
+    scenario = { allItems: 4, unreadItems: 3 };
+    renderRails();
+    await flush();
+    const compose = container.querySelector<HTMLButtonElement>(".rail-compose");
+    expect(compose).not.toBeNull();
+    expect(compose!.disabled).toBe(false);
+  });
+
+  it("opens the gmail-compose focus selection when clicked", async () => {
+    scenario = { allItems: 4, unreadItems: 3 };
+    let focusValue: ReturnType<typeof useFocus> | null = null;
+    function FocusProbe() {
+      focusValue = useFocus();
+      return null;
+    }
+    act(() => {
+      root.render(
+        <FocusProvider>
+          <CommandProvider>
+            <InboxRefreshProvider>
+              <GoogleRails status={connectedStatus()} />
+              <FocusProbe />
+            </InboxRefreshProvider>
+          </CommandProvider>
+        </FocusProvider>,
+      );
+    });
+    await flush();
+    const compose = container.querySelector<HTMLButtonElement>(".rail-compose");
+    expect(compose).not.toBeNull();
+    act(() => {
+      compose!.click();
+    });
+    await flush();
+    expect(focusValue).not.toBeNull();
+    expect(focusValue!.focus).toEqual({ kind: "gmail-compose", id: "new" });
+  });
+
+  it("disables Compose when Google is not connected", async () => {
+    scenario = { allItems: 0, unreadItems: 0 };
+    const disconnectedStatus = {
+      state: "ok" as const,
+      value: {
+        state: "disconnected" as const,
+        reason: "Google is not connected.",
+        scopes: [],
+        requestedScopes: [],
+        surfaces: [],
+        identity: null,
+        connectedAt: null,
+        timestamp: new Date().toISOString(),
+      },
+    };
+    act(() => {
+      root.render(
+        <FocusProvider>
+          <CommandProvider>
+            <InboxRefreshProvider>
+              <GoogleRails status={disconnectedStatus} />
+            </InboxRefreshProvider>
+          </CommandProvider>
+        </FocusProvider>,
+      );
+    });
+    await flush();
+    const compose = container.querySelector<HTMLButtonElement>(".rail-compose");
+    expect(compose).not.toBeNull();
+    expect(compose!.disabled).toBe(true);
+    expect(compose!.getAttribute("aria-disabled")).toBe("true");
+    expect(compose!.title).toMatch(/Connect Google/);
   });
 });
 

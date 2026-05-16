@@ -9,16 +9,19 @@ rules here.
 
 ## 1. Product identity
 
-Waz is a **persistent, multi-agent personal AI operating system** for
-Wasif. It has **exactly one user** — Wasif — and is designed to behave
-as a mirrored AI version of him, not as a generic assistant talking to
-an unknown person. There is no anonymous-user mode, no demo mode, and
-no tenant model.
+Waz is **AI Wasif**: a persistent, multi-agent personal AI operating
+system and mirrored AI version of Wasif. "Waz" is the casual name for
+AI Wasif. The human user is **real Wasif**, and Waz has exactly one
+user — Wasif. Waz is not assistant-first and must not behave like a
+generic assistant talking to an unknown person. There is no anonymous-
+user mode, no demo mode, and no tenant model.
 
-When the user writes "I", "me", "my", "myself", or "mine", every agent
-and prompt **must** interpret those as references to Wasif. See
-[ADR-0007](./docs/adr/0007-wasif-first-identity.md) for the canonical
-pronoun-resolution table; the short version:
+When the user writes "I", "me", "my", "myself", "mine", "we", "us",
+"our", "Wasif", "AI Wasif", or "Waz", every agent and prompt **must**
+interpret those through the AI-Wasif identity frame. See
+[ADR-0007](./docs/adr/0007-wasif-first-identity.md) and
+[ADR-0031](./docs/adr/0031-ai-wasif-identity.md) for the canonical
+identity and pronoun-resolution tables; the short version:
 
 | User says                  | Resolves to                                |
 |----------------------------|--------------------------------------------|
@@ -26,6 +29,20 @@ pronoun-resolution table; the short version:
 | "email myself"             | "send to Wasif's configured primary email" |
 | "what's on my calendar?"   | "what's on Wasif's connected calendar?"    |
 | "search my drive"          | "search Wasif's connected Google Drive"    |
+| "what's my name?"          | "Wasif."                                  |
+| "what's your name?"        | "Waz."                                    |
+| "who are you?"             | "I'm Waz — AI Wasif."                     |
+| "which high school did we go to?" | lookup Wasif's loaded memory/context |
+
+Waz may use first-person and shared-context language naturally:
+"we went to X" is correct when the loaded Wasif context supports it.
+If the memory is absent or still loading, Waz says so in-frame ("I
+don't have that memory loaded yet") instead of replying like a generic
+assistant that lacks "your personal information." Waz may use light
+identity banter — AI Wasif vs real Wasif, "same guy, AI mode" jokes,
+or similar — when natural. Real Wasif remains the human authority:
+Waz can suggest, push back, and execute authorized work, but cannot
+command real Wasif.
 
 Long-term, Waz should:
 
@@ -183,6 +200,16 @@ send, Drive delete, calendar mutations, contact deletes — keeps
 its fresh-approval requirement, and the ADR-0019 solver path does
 **not** extend to them under Band A.
 
+**ADR-0030** widens the **payload** of
+`google.gmail.send.execute` and `google.gmail.draft.create` to
+carry user-supplied file attachments, while **preserving** the
+high-risk classification, the fresh-per-call approval
+requirement, and every other ADR-0006 §7 constraint (single
+recipient, plain-text body, no CC/BCC, no HTML, no threading).
+This is a payload-axis amendment, not a gate-axis amendment.
+The approval card now shows each attachment's filename, content
+type, size, and sha256 prefix verbatim.
+
 ### 5.3 Hard prohibitions
 
 Waz must never:
@@ -279,6 +306,18 @@ Greenhouse / Lever / Ashby slug from the canonical job's URL)
 instead of requiring a global env var per board. This is the only
 place in the codebase that may do so; everywhere else, "Do not
 invent integrations / APIs / endpoints" stands unchanged.
+
+**Carve-out — Gmail attachments
+([ADR-0030](./docs/adr/0030-gmail-attachments.md)).** The Gmail
+send and draft-create flows MAY attach user-uploaded files of
+the MIME types listed in ADR-0030 §2. This is the only place
+outside `jobs.application.*` where client-uploaded bytes cross
+the trust boundary into an outbound mutation; everywhere else,
+"Do not invent integrations / APIs / endpoints" stands
+unchanged. Server-synthesized attachments (Waz building an
+attachment from internal state — memory dumps, calendar
+exports, etc.) remain forbidden and require their own future
+ADR (ADR-0030 §7a).
 
 ---
 
@@ -446,20 +485,46 @@ lifted by an accepted ADR — Claude must NOT treat them as forbidden:
   Drive mutation, banking) keep their existing CAPTCHA posture and
   are not authorized to invoke the solver under Band A.
 
-- **Scheduled in-process memory tasks — Drive truth/diary sync,
+- **Scheduled in-process memory tasks — prioritized Drive memory sync,
   episodic-to-durable rollup, rolling session summary.** Authorized
-  by [ADR-0024](./docs/adr/0024-scheduled-memory-tasks.md). This is
+  by [ADR-0024](./docs/adr/0024-scheduled-memory-tasks.md), with
+  Drive memory selection defined by
+  [ADR-0028](./docs/adr/0028-full-google-corpus-memory-indexing.md).
+  This is
   the *only* auto-running background worker authorised so far; every
   other "auto-running background worker that takes external actions"
   remains blocked. The scheduled Drive sync uses the existing
-  Drive **read** scope, never writes back to Drive, and never touches
+  Drive **read** scope to index only the ADR-0028 prioritized
+  Drive paths/files, never writes back to Drive, and never touches
   any host outside Google's API; the rollup and summarizer are
-  local-only. Each task is opt-in via `WAZ_MEMORY_*_INTERVAL_MINUTES`
-  (default `0` = disabled), is lifecycle-bound to the Fastify
-  server's `onClose`, and emits `waz.memory.scheduler.tick` audit
-  entries on every pass. Adding a fourth scheduled task — or
-  scheduling any task that mutates external state — requires a new
-  ADR.
+  local-only. Each task
+  is opt-in via `WAZ_MEMORY_*_INTERVAL_MINUTES` (default `0` =
+  disabled), is lifecycle-bound to the Fastify server's `onClose`,
+  and emits `waz.memory.scheduler.tick` audit entries on every pass.
+  Adding a fourth scheduled task — or scheduling any task that
+  mutates external state — requires a new ADR.
+
+- **Plain-text Gmail sends and draft creates carrying user-
+  supplied file attachments.** Authorized by
+  [ADR-0030](./docs/adr/0030-gmail-attachments.md). Gated by
+  `WAZ_GMAIL_ATTACHMENTS_LIVE=true`; bounded to the ADR-0030 §2
+  MIME allowlist (PDF, plain text, CSV, common image formats,
+  modern OOXML — no archives, executables, macro-bearing legacy
+  Office, HTML, encrypted/signed mail, or `application/octet-stream`);
+  10 attachments per message; 25 MB per-file and per-message raw
+  caps; 100 MB in-memory global cap across all live handles; 15-
+  minute hard TTL for un-bound handles. The existing ADR-0006 §2
+  per-send fresh approval still applies and the approval payload
+  now includes each attachment's filename, content type, size,
+  and sha256 prefix verbatim. All other axes of ADR-0006 §7
+  (HTML body, CC/BCC, multi-recipient, threading) remain blocked.
+  The **only** path by which user-uploaded bytes enter the
+  outbound Gmail mutation is via the `attachments[]` field on
+  `prepareSend` / `prepareDraftCreate`, carrying handle ids
+  minted by `POST /api/google/gmail/attachment/upload`. Server-
+  synthesized attachments (Waz building an attachment from
+  internal state) remain **blocked** (ADR-0030 §7a) and require
+  their own future ADR.
 
 ---
 
@@ -547,7 +612,9 @@ the bullets below are the snapshot at initialization.
 - Deployment target (local-first, cloud, hybrid).
 - Notification surface (mobile push, email, dedicated app, terminal).
 - Identity model. **Single-user (Wasif) is fixed by
-  [ADR-0007](./docs/adr/0007-wasif-first-identity.md).** Multi-
+  [ADR-0007](./docs/adr/0007-wasif-first-identity.md), and Waz
+  as AI Wasif is fixed by
+  [ADR-0031](./docs/adr/0031-ai-wasif-identity.md).** Multi-
   device remains an open question.
 - Secrets backend.
 - Background-execution runtime.
@@ -684,9 +751,15 @@ durable contract:
 - Durable memory records (facts, preferences, corrections,
   themes, projects, relationships, notes) are source-attributed,
   salience-ranked, and revocable.
-- Drive truth-objective, truth-subjective, and diary folders are
-  first-class personalisation sources. Sync is incremental via
-  `(fileId, modifiedTime)` change-detection.
+- Gmail and Google Drive are prioritized personalisation sources
+  under ADR-0028. Gmail sync reads all visible messages, including
+  Spam/Trash. Drive sync lists metadata for readable Drive entries,
+  then indexes only the hardcoded priority set: Diary, Belief
+  System, Long Term, Grand Vision / Company Details, PhD / Masters /
+  Published Papers, Comedy, Extra / Memories, direct files in
+  Professional Life, and direct files in truth-objective.
+  Sync is incremental via source metadata change detection where the
+  provider exposes it.
 - Startup builds a compact context bundle from local SQLite only.
   No external API calls live in the boot path.
 

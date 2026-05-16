@@ -157,11 +157,16 @@ export function WazHome() {
               </ErrorBoundary>
             </aside>
 
-            {/* Center column: persistent Waz header above the Focus
-                Panel. Waz is never displaced — opened content fills
-                the panel under the header. There is no "Back to
-                Waz". */}
+            {/* Center column: Focus Panel on top, persistent Waz
+                header (text + speech command bar) pinned beneath it.
+                The Focus Panel is `flex: 1` so it claims the column
+                height; the header is `flex: 0 0 auto` so it stays
+                fixed at the bottom as opened content fills the
+                panel above. There is no "Back to Waz". */}
             <div className="waz-focus" aria-label="Waz workspace">
+              <ErrorBoundary label="Focus panel">
+                <FocusPanel />
+              </ErrorBoundary>
               <ErrorBoundary label="Waz header">
                 <WazHeader
                   state={wazState}
@@ -169,9 +174,6 @@ export function WazHome() {
                   disabled={backendDown}
                   greeting={greeting}
                 />
-              </ErrorBoundary>
-              <ErrorBoundary label="Focus panel">
-                <FocusPanel />
               </ErrorBoundary>
               {devMode ? <StatePicker value={wazState} onChange={setWazState} /> : null}
             </div>

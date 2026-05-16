@@ -1,4 +1,4 @@
-import type { ChatResponse } from "@waz/contracts";
+import type { ChatResponse, FocusCard } from "@waz/contracts";
 
 import type { AppConfig } from "../config.js";
 import { ServiceUnavailableError, ValidationError } from "../errors.js";
@@ -10,13 +10,15 @@ import {
   describeChatPromptContext,
   FOUNDATION_TEST_SYSTEM_PROMPT_ID,
 } from "./chat.system-prompt.js";
+import type { ChatRouterService } from "./chat-router/index.js";
+import { directIdentityReply } from "./identity.js";
 import type { PersonalContextService } from "./personal-context.js";
 import type { ConversationService } from "./memory/conversation.js";
 import type { MemoryExtractionService } from "./memory/extraction.js";
 import type { MemoryStoreService } from "./memory/store.js";
 import type { SessionSummarizerService } from "./memory/summarizer.js";
 import type { PersonalContextBootstrapService } from "./memory/context-bootstrap.js";
-import { authorize } from "./permissions.js";
+import { auditAction, authorize } from "./permissions.js";
 
 const MAX_PROMPT_CHARS = 4_000;
 const ACTION_CLASS = "waz.chat.test";
@@ -70,6 +72,14 @@ export interface FoundationChatServiceDeps {
   memoryExtraction: MemoryExtractionService | null;
   sessionSummarizer?: SessionSummarizerService | null;
   contextBootstrap?: PersonalContextBootstrapService | null;
+  /**
+   * Two-pass chat router (optional). When configured, runs in
+   * parallel-ish with memory retrieval to gather a structured tool
+   * result (Gmail compose preview, calendar upcoming, memory search)
+   * that the frontend renders in the Focus Panel. Failures here are
+   * non-fatal — chat reply still goes through.
+   */
+  chatRouter?: ChatRouterService | null;
 }
 
 export class FoundationChatService implements ChatService {
@@ -82,6 +92,7 @@ export class FoundationChatService implements ChatService {
   private readonly memoryExtraction: MemoryExtractionService | null;
   private readonly sessionSummarizer: SessionSummarizerService | null;
   private readonly contextBootstrap: PersonalContextBootstrapService | null;
+  private readonly chatRouter: ChatRouterService | null;
 
   constructor(deps: FoundationChatServiceDeps) {
     this.config = deps.config;
@@ -93,6 +104,7 @@ export class FoundationChatService implements ChatService {
     this.memoryExtraction = deps.memoryExtraction;
     this.sessionSummarizer = deps.sessionSummarizer ?? null;
     this.contextBootstrap = deps.contextBootstrap ?? null;
+    this.chatRouter = deps.chatRouter ?? null;
   }
 
   async send(input: ChatSendInput): Promise<ChatResponse> {
@@ -106,13 +118,6 @@ export class FoundationChatService implements ChatService {
         { maxChars: MAX_PROMPT_CHARS, actual: prompt.length },
       );
     }
-    if (!this.provider.isConfigured()) {
-      throw new ServiceUnavailableError(
-        "LLM provider not configured. Set OPENAI_API_KEY to enable /api/chat.",
-        { provider: this.provider.id },
-      );
-    }
-
     // Risk-classify — root CLAUDE.md §5.2 / docs/risk-model.
     const outcome = authorize({ kind: "user", id: "wasif" }, ACTION_CLASS);
     if (outcome.decision !== "allow") {
@@ -125,6 +130,14 @@ export class FoundationChatService implements ChatService {
     const model = input.modelOverride?.trim() || this.config.llm.openaiModel;
     const surface = input.surface?.trim() || "chat";
     const start = Date.now();
+    const identityReply = directIdentityReply(prompt);
+
+    if (!identityReply && !this.provider.isConfigured()) {
+      throw new ServiceUnavailableError(
+        "LLM provider not configured. Set OPENAI_API_KEY to enable /api/chat.",
+        { provider: this.provider.id },
+      );
+    }
 
     // 1) Persist the user turn before calling the LLM so the
     //    conversation log survives even if the LLM call fails.
@@ -135,6 +148,24 @@ export class FoundationChatService implements ChatService {
       surface,
     });
     const sessionId = userAppend.session.id;
+
+    if (identityReply) {
+      return this.persistLocalReply({
+        action,
+        model,
+        prompt,
+        response: identityReply,
+        sessionId,
+        surface,
+        userMessageId: userAppend.message.id,
+        retrievedCount: 0,
+        historyCount: 0,
+        start,
+        target: `identity:${model}`,
+        outcome: "success",
+        diagnostic: "direct-identity",
+      });
+    }
 
     const isPersonalContextQuestion = looksLikePersonalContextQuestion(prompt);
 
@@ -172,6 +203,21 @@ export class FoundationChatService implements ChatService {
         .slice(0, -1), // drop the user turn we just appended (it's `userPrompt`)
     ) ?? [];
 
+    // 3.5) Two-pass chat router (pass-1 classifier + deterministic
+    //      handler). Runs after memory retrieval — failures here are
+    //      non-fatal, the chat reply still goes through.
+    const routerOutput = this.chatRouter
+      ? await safeAsync(() =>
+          this.chatRouter!.route({
+            prompt,
+            model,
+            timeoutMs: this.config.llm.openaiTimeoutMs,
+          }),
+        )
+      : null;
+    const routerFocus: FocusCard | null = routerOutput?.focus ?? null;
+    const routerHint: string = routerOutput?.assistantHint ?? "";
+
     // 4) Build the per-request system prompt.
     const personal = await this.personalContext.describe();
     const preferences = this.personalContext.listPreferences();
@@ -186,13 +232,16 @@ export class FoundationChatService implements ChatService {
       this.contextBootstrap?.readiness() ?? [],
       retrieved.length,
     );
+    const routerBlock = routerHint
+      ? `Focus Panel side-effect this turn:\n${routerHint}`
+      : "";
     const contextDiagnostic = contextDiagnosticForPersonalQuestion(
       isPersonalContextQuestion,
       this.contextBootstrap?.readiness() ?? [],
       retrieved.length,
     );
     if (contextDiagnostic) {
-      return this.persistDiagnosticReply({
+      return this.persistLocalReply({
         action,
         model,
         prompt,
@@ -203,6 +252,9 @@ export class FoundationChatService implements ChatService {
         retrievedCount: retrieved.length,
         historyCount: historyMessages.length,
         start,
+        target: `context:${model}`,
+        outcome: "partial",
+        diagnostic: "personal-context-not-ready",
       });
     }
     const systemPrompt = [
@@ -211,6 +263,7 @@ export class FoundationChatService implements ChatService {
       memoryBlock,
       historyBlock,
       sessionSummaryBlock,
+      routerBlock,
     ]
       .filter((s) => s.length > 0)
       .join("\n\n");
@@ -225,11 +278,9 @@ export class FoundationChatService implements ChatService {
         timeoutMs: this.config.llm.openaiTimeoutMs,
       });
     } catch (err) {
-      this.audit.append({
+      auditAction(this.audit, {
         actor: "backend.services.chat",
         actionClass: action.actionClass,
-        riskClass: action.riskClass,
-        reversibility: action.reversibility,
         target: `${this.provider.id}:${model}`,
         outcome: "failure",
         detail: {
@@ -280,11 +331,9 @@ export class FoundationChatService implements ChatService {
     }
 
     // 6) Audit + opportunistic prune.
-    const auditEntry = this.audit.append({
+    const auditEntry = auditAction(this.audit, {
       actor: "backend.services.chat",
       actionClass: action.actionClass,
-      riskClass: action.riskClass,
-      reversibility: action.reversibility,
       target: `${this.provider.id}:${result.model}`,
       outcome: "success",
       detail: {
@@ -328,10 +377,11 @@ export class FoundationChatService implements ChatService {
       userMessageId: userAppend.message.id,
       assistantMessageId: assistantAppend.message.id,
       memoryUsed: retrieved.length,
+      ...(routerFocus ? { focus: routerFocus } : {}),
     };
   }
 
-  private persistDiagnosticReply(input: {
+  private persistLocalReply(input: {
     action: ReturnType<typeof authorize>["action"];
     model: string;
     prompt: string;
@@ -342,6 +392,9 @@ export class FoundationChatService implements ChatService {
     retrievedCount: number;
     historyCount: number;
     start: number;
+    target: string;
+    outcome: "success" | "partial";
+    diagnostic: string;
   }): ChatResponse {
     const assistantAppend = this.conversation.append({
       sessionId: input.sessionId,
@@ -350,13 +403,11 @@ export class FoundationChatService implements ChatService {
       surface: input.surface,
     });
     const latencyMs = Date.now() - input.start;
-    const auditEntry = this.audit.append({
+    const auditEntry = auditAction(this.audit, {
       actor: "backend.services.chat",
       actionClass: input.action.actionClass,
-      riskClass: input.action.riskClass,
-      reversibility: input.action.reversibility,
-      target: `context:${input.model}`,
-      outcome: "partial",
+      target: input.target,
+      outcome: input.outcome,
       detail: {
         systemPromptId: FOUNDATION_TEST_SYSTEM_PROMPT_ID,
         promptChars: input.prompt.length,
@@ -372,7 +423,7 @@ export class FoundationChatService implements ChatService {
           indexedRecords: s.indexedRecords,
         })) ?? [],
         historyMessages: input.historyCount,
-        diagnostic: "personal-context-not-ready",
+        diagnostic: input.diagnostic,
       },
     });
     return {
@@ -460,7 +511,7 @@ function extractKeywords(prompt: string): string[] {
 function looksLikePersonalContextQuestion(prompt: string): boolean {
   const text = prompt.trim().toLowerCase();
   if (!text) return false;
-  if (/\b(my|me|i|wasif|diary|memory|remember|relationship|friend|family|mom|dad|sister|brother|partner|wife|girlfriend|boyfriend)\b/.test(text)) {
+  if (/\b(my|me|i|we|us|our|ours|wasif|diary|memory|remember|relationship|friend|family|mom|dad|sister|brother|partner|wife|girlfriend|boyfriend|school|college|university|priority|priorities|care|working|worked)\b/.test(text)) {
     return true;
   }
   if (/\b(who|what)\s+(do|did)\s+i\s+(know|meet|mention|talk)\b/.test(text)) {
@@ -502,7 +553,7 @@ function contextDiagnosticForPersonalQuestion(
     .map((s) => `${s.label}: ${s.reason || s.state}`)
     .slice(0, 3)
     .join("; ");
-  return `I can't resolve that from Wasif's personal context yet because the memory sources are not fully available: ${details}. I'm not treating this as an unknown fact.`;
+  return `I don't have that memory loaded yet because Wasif's memory sources are not fully available: ${details}. I'm not treating this as an unknown fact.`;
 }
 
 const STOPWORDS = new Set([

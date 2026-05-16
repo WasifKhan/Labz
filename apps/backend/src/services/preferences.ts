@@ -4,10 +4,10 @@ import type {
 } from "@waz/contracts";
 
 import type { DatabaseHandle } from "../db/index.js";
-import { ServiceUnavailableError, ValidationError } from "../errors.js";
+import { ValidationError } from "../errors.js";
 
 import type { AuditAppendInput, AuditLog } from "./audit.js";
-import { authorize } from "./permissions.js";
+import { assertAllow } from "./permissions.js";
 
 /**
  * Durable user-preferences service (ADR-0015).
@@ -183,13 +183,11 @@ export class SqlitePreferencesService implements PreferencesService {
   }
 
   private allow(actionClass: string): void {
-    const outcome = authorize({ kind: "user", id: "wasif" }, actionClass);
-    if (outcome.decision !== "allow") {
-      throw new ServiceUnavailableError(
-        "Preferences action no longer authorized at low-risk tier.",
-        { actionClass, decision: outcome.decision },
-      );
-    }
+    assertAllow(actionClass, {
+      onNonAllow: "service-unavailable-on-non-allow",
+      messageStyle: "prefix-with-details",
+      prefix: "Preferences action no longer authorized at low-risk tier.",
+    });
   }
 
   private appendAudit(input: AuditAppendInput) {

@@ -33,10 +33,10 @@ import type { RunnerInputs, ValidationProbe } from "./application-runner.js";
  *     normalized company name OR the message body cannot lie about
  *     the operator's own address.
  *
- * If Gmail is not connected, the validator returns `deferred` — the
- * UI shows "Submission staged" honestly. If Gmail is connected but no
- * matching message is found, the validator returns `unverified` —
- * "Submitted but unverified."
+ * If Gmail is not connected, the validator returns `deferred` —
+ * the UI shows that verification is unavailable. If Gmail is
+ * connected but no matching message is found, the validator returns
+ * `unverified` — "Submitted but unverified."
  *
  * Read-only by design: the validator never sends, drafts, labels, or
  * modifies anything. It calls `listRecentInbox` with a tight `q`
@@ -67,8 +67,7 @@ const CHANNELS_GMAIL_DISCONNECTED: ApplicationValidationChannel[] = [
 ];
 
 const DEFERRED_REASON =
-  "Wire-level submission is §12-deferred (ADR-0010). The runner staged " +
-  "every field above but did not POST to the provider.";
+  "Gmail confirmation lookup is unavailable; submission verification is deferred.";
 
 /**
  * Build a `ValidationProbe` that uses the given GoogleService to

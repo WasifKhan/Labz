@@ -447,7 +447,8 @@ export type JobApplicationStatus =
  *                     operator override).
  *   packaging       — building the provider-shaped application package.
  *   submitting      — staging the submission with the audit log.
- *   submitted       — terminal positive: submission staged (§12-deferred).
+ *   submitted       — terminal positive: submission reached the
+ *                     configured apply path.
  *   needs_review    — terminal: backend cannot proceed without operator help.
  *   failed          — terminal negative.
  *   uncertain       — terminal: backend can neither confirm nor deny.
@@ -485,7 +486,7 @@ export type ApplicationProgressStatus =
   | "pending"
   /** Step was reached and produced a terminal failure. */
   | "failed"
-  /** Step was intentionally bypassed (e.g. §12-deferred submit). */
+  /** Step was intentionally bypassed. */
   | "skipped"
   /** Step needs Wasif to provide input before it can proceed. */
   | "requires_user_input"
@@ -550,8 +551,8 @@ export type ApplicationStepDetail =
  *                    application id).
  *   - `unverified` — submission staged but no confirmation evidence
  *                    yet. UI says "Submitted but unverified."
- *   - `deferred`   — wire-level POST is §12-deferred at code level;
- *                    no real network traffic was issued.
+ *   - `deferred`   — a verification channel was unavailable; the UI
+ *                    must not claim confirmation.
  *   - `failed`     — execution produced a terminal error.
  *   - `unsupported`— validator unable to run (e.g. Gmail not connected).
  */
@@ -921,4 +922,3 @@ export interface CandidatePackageResponse {
     | "live";             // future authorized provider+account pairing
   timestamp: string;
 }
-

@@ -155,11 +155,14 @@ every entry per §2 above.
 
 | Action class                                          | Required (in addition to §2 common fields)                                                          | Forbidden                                                                                                |
 |-------------------------------------------------------|------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------|
-| `google.gmail.draft.create`                           | Recipient address, subject, body length, draft id                                                    | Body text                                                                                                |
+| `google.gmail.attachment.stage` *(ADR-0030)*          | `handleId`, `filename` (NFC-sanitized), `contentType` (canonicalized), `size`, `sha256`. Outcome is `success` or one of `mime-blocked`, `oversize`, `capacity`, `handle-expired`. The `handleId` is the **forensic join key** into the `prepare` / `execute` legs that later consume it — joining stage → prepare → execute on `handleId` proves the bytes hashed at stage are the bytes that went out on the wire. | Raw bytes; any decoded preview text or rendered image                                                    |
+| `google.gmail.send.prepare` *(ADR-0030)*              | `attachmentCount`, and per attachment `{ handleId, sha256 }`. This is the load-bearing audit-chain binding from ADR-0030 §5 — without it, the five-event chain (§7 above) has a silent prepare leg for any send that carries attachments. The execute leg's per-attachment `sha256` must match the prepare leg's by `handleId`. | Raw bytes; filename / contentType (redundant with the stage row, joinable via `handleId`)                |
+| `google.gmail.draft.prepare-create` *(ADR-0030)*      | As `google.gmail.send.prepare`: `attachmentCount`, and per attachment `{ handleId, sha256 }`.        | Raw bytes; filename / contentType (redundant with the stage row, joinable via `handleId`)                |
+| `google.gmail.draft.create`                           | Recipient address, subject, body length, draft id. **Per ADR-0030**, when attachments are present: `attachmentCount`, and per attachment `{ handleId, filename, contentType, size, sha256 }`. | Body text; attachment bytes; per-attachment content preview                                              |
 | `google.gmail.message.modify-labels`                  | Message id, labels-added list, labels-removed list                                                   | Body, snippet, subject                                                                                   |
 | `google.gmail.message.trash`                          | Message id, thread id                                                                                | Body, snippet, subject                                                                                   |
 | `google.gmail.message.delete`                         | Message id, thread id, before-content SHA-256                                                        | Body, snippet, subject                                                                                   |
-| `google.gmail.send.execute`                           | Recipient address, subject, body length (per ADR-0006 §6)                                            | Body text, attachments, headers beyond From/To/Subject                                                   |
+| `google.gmail.send.execute`                           | Recipient address, subject, body length (per ADR-0006 §6). **Per ADR-0030**, when attachments are present: `attachmentCount`, and per attachment `{ handleId, filename, contentType, size, sha256 }`. | Body text, attachment bytes, per-attachment content preview, headers beyond From/To/Subject              |
 | `google.calendar.event.create`                        | Event id, calendar id, before-hash (`null`), after-hash, structural summary                          | Attendee email addresses, event description text, location detail beyond structural-summary flag         |
 | `google.calendar.event.modify`                        | Event id, calendar id, before-hash, after-hash, structural summary (`{field: changed | unchanged}`) | Attendee email addresses, description / location diff text                                               |
 | `google.calendar.event.modify.shared`                 | As `event.modify` **plus** attendee-count delta, externally-visible-change flag = true               | Attendee email addresses, description / location diff text                                               |
@@ -205,6 +208,20 @@ This canonicalization is the contract. Per-payload-type extensions
 (Calendar event JSON normalization, Doc content rendering, Drive
 binary streams) remain open per §9 below; the JSON-key-sorted rule
 is the floor.
+
+### 8.3 Voice verification audit records
+
+`waz.voice.verify` (ADR-0032) records only minimized acoustic feature
+metadata derived in the browser. Required fields: `score`,
+`threshold`, `reason`, `profileId`, `durationMs`, `sampleRate`,
+`voicedRatio`, `meanPitchHz`, `pitchStdHz`,
+`spectralCentroidHz`, `spectralRolloffHz`, `rmsDb`,
+`zeroCrossingRate`, and `rawAudioStored=false`.
+
+Forbidden fields: raw audio bytes, waveform samples, microphone
+chunks, reusable voiceprints, enrollment templates, and recognized
+transcript content. Failed checks use `outcome: "denied"` and are
+still audit records.
 
 ## 9. Open questions
 

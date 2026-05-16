@@ -8,6 +8,7 @@ import {
   noopBackgroundLogger,
 } from "./_logger.js";
 import type { MemoryStoreService } from "./store.js";
+import { auditAction } from "../permissions.js";
 
 const ACTOR = "backend.services.memory.gmail-sync";
 const SOURCE_KIND = "gmail";
@@ -23,6 +24,7 @@ export class GmailMemorySyncService {
     private readonly store: MemoryStoreService,
     private readonly audit: AuditLog,
     private readonly options: {
+      /** @deprecated Gmail corpus sync is intentionally uncapped. */
       maxMessages?: number;
       maxRecordChars?: number;
     } = {},
@@ -32,10 +34,11 @@ export class GmailMemorySyncService {
   async sync(): Promise<PersonalContextSyncResponse> {
     this.allow("waz.memory.gmail-sync");
     const startedAt = Date.now();
-    const limit = Math.max(1, Math.min(25, Math.trunc(this.options.maxMessages ?? 10)));
-    this.log.info({ source: SOURCE_KIND, limit }, "memory.gmail-sync.start");
+    this.log.info({ source: SOURCE_KIND, mode: "all" }, "memory.gmail-sync.start");
 
-    const listed = await this.google.listGmailMessagesForMemory(limit);
+    const listed = await this.google.listGmailMessagesForMemory(
+      Number.POSITIVE_INFINITY,
+    );
     if (listed.state !== "ok") {
       this.store.upsertSource({
         kind: SOURCE_KIND,
@@ -45,11 +48,9 @@ export class GmailMemorySyncService {
         summary: listed.reason,
         error: listed.reason,
       });
-      this.audit.append({
+      auditAction(this.audit, {
         actor: ACTOR,
         actionClass: "waz.memory.gmail-sync",
-        riskClass: "low",
-        reversibility: "reversible",
         target: "gmail:memory",
         outcome: "failure",
         detail: {
@@ -100,7 +101,8 @@ export class GmailMemorySyncService {
         continue;
       }
       try {
-        const content = formatGmailMemory(message, this.options.maxRecordChars ?? 1_200);
+        const content = formatGmailMemory(message);
+        const chunks = chunkText(content, 3_900);
         this.store.upsertSource({
           kind: SOURCE_KIND,
           externalId: message.id,
@@ -111,16 +113,25 @@ export class GmailMemorySyncService {
           byteSize: Buffer.byteLength(message.bodyText || message.snippet || "", "utf8"),
           error: null,
         });
-        this.store.upsert({
-          kind: "note",
-          key: `gmail.${message.id}`,
-          content,
-          source: "gmail",
-          sourceLabel: `Gmail · ${message.subject || "(no subject)"}`,
-          salience: 50,
+        const keys = chunks.map((_, index) => `gmail.${message.id}.chunk.${index + 1}`);
+        chunks.forEach((chunk, index) => {
+          this.store.upsert({
+            kind: "note",
+            key: keys[index]!,
+            content: chunks.length > 1
+              ? `[chunk ${index + 1}/${chunks.length}] ${chunk}`
+              : chunk,
+            source: "gmail",
+            sourceLabel: `Gmail · ${message.subject || "(no subject)"}`,
+            salience: 50,
+          });
         });
+        this.store.deleteKeyedRecordsByPrefixExcept(
+          `gmail.${message.id}.chunk.`,
+          keys,
+        );
         processed++;
-        recordsTouched++;
+        recordsTouched += chunks.length;
       } catch (err) {
         errors++;
         this.store.upsertSource({
@@ -142,13 +153,11 @@ export class GmailMemorySyncService {
       state === "ready"
         ? `Indexed ${processed}, skipped ${skipped} unchanged.`
         : state === "empty"
-          ? "Gmail is connected, but no recent messages were discovered."
+          ? "Gmail is connected, but no messages were discovered."
           : `Indexed ${processed}, skipped ${skipped}, failed ${errors}.`;
-    this.audit.append({
+    auditAction(this.audit, {
       actor: ACTOR,
       actionClass: "waz.memory.gmail-sync",
-      riskClass: "low",
-      reversibility: "reversible",
       target: "gmail:memory",
       outcome: errors > 0 ? "partial" : "success",
       detail: {
@@ -196,16 +205,14 @@ function formatGmailMemory(
     snippet: string;
     bodyText: string;
   },
-  maxChars: number,
 ): string {
   const body = (message.bodyText || message.snippet || "").replace(/\s+/g, " ").trim();
-  const text = [
+  return [
     `Email from ${message.fromName || message.fromAddress || "unknown sender"} <${message.fromAddress}>`,
     `received ${message.receivedAt}`,
     `subject "${message.subject || "(no subject)"}"`,
     body ? `body: ${body}` : "body: (empty)",
   ].join("; ");
-  return text.length > maxChars ? `${text.slice(0, Math.max(0, maxChars - 1))}…` : text;
 }
 
 function summariseGmailSource(message: {
@@ -225,4 +232,14 @@ function latestProcessedAt(sources: Array<{ processedAt: string }>): string | nu
     .sort()
     .at(-1);
   return first ?? null;
+}
+
+function chunkText(text: string, maxChars: number): string[] {
+  const trimmed = text.trim();
+  if (!trimmed) return [];
+  const chunks: string[] = [];
+  for (let i = 0; i < trimmed.length; i += maxChars) {
+    chunks.push(trimmed.slice(i, i + maxChars));
+  }
+  return chunks;
 }

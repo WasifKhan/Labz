@@ -85,7 +85,32 @@ columns is at
 - Gmail mutations (ADR-0006 + ADR-0009): `google.gmail.send.prepare`,
   `google.gmail.send.execute`, `google.gmail.draft.create`,
   `google.gmail.message.modify-labels`, `google.gmail.message.trash`,
-  `google.gmail.message.delete`.
+  `google.gmail.message.delete`. **Per
+  [`ADR-0030`](../adr/0030-gmail-attachments.md)**, the
+  `gmail.send` (`send.prepare` + `send.execute`) and
+  `gmail.draft.create` handlers may now carry user-supplied file
+  attachments — the prepare-leg payload accepts `attachments?:
+  string[]` of handle ids minted by `POST
+  /api/google/gmail/attachment/upload`. The existing fresh-
+  approval gate on `google.gmail.send.execute` and the existing
+  approval gate on `google.gmail.draft.create` fire unchanged;
+  the approval card additionally shows each attachment's
+  `filename`, `contentType`, `size`, and `sha256Prefix` verbatim
+  (ADR-0030 §3.3). The agent MUST refuse to invoke either action
+  with attachments when `WAZ_GMAIL_ATTACHMENTS_LIVE=false` —
+  both the upload endpoint and the `attachments` field return
+  `403 attachments_not_authorized` in that posture, and the
+  agent surfaces the refusal rather than retrying without the
+  attachments. The new local-only action class
+  `google.gmail.attachment.stage` (medium-risk, no approval
+  gate) is **not** invokable by this agent on its own — handle
+  minting is the upload endpoint's single-path responsibility
+  (ADR-0030 §3.1 / §7a). **Server-synthesized attachments — the
+  agent reaching for memory / calendar / drive / banking state
+  and attaching the result directly — remain forbidden
+  (ADR-0030 §7a).** Only bytes uploaded by Wasif through the
+  upload endpoint may be attached; future widening requires its
+  own ADR.
 - Calendar mutations (ADR-0009): `google.calendar.event.create`,
   `google.calendar.event.modify` (attendees `= {self}`),
   `google.calendar.event.modify.shared` (any non-Wasif attendee),

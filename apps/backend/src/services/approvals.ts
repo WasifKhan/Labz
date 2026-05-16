@@ -6,6 +6,8 @@ import type {
   RiskClass,
 } from "@waz/contracts";
 
+import { NotFoundError, ValidationError } from "../errors.js";
+
 import type { AuditLog } from "./audit.js";
 
 /**
@@ -132,11 +134,12 @@ export class InMemoryApprovalsService implements ApprovalsService {
     this.sweepExpired();
     const existing = this.byId.get(id);
     if (!existing) {
-      throw new Error(`approval ${id} not found`);
+      throw new NotFoundError(`approval ${id} not found`);
     }
     if (existing.state !== "pending") {
-      throw new Error(
+      throw new ValidationError(
         `approval ${id} is ${existing.state}; only pending approvals can be decided`,
+        { state: existing.state },
       );
     }
     const decided: ApprovalRequest = {

@@ -1,5 +1,5 @@
 import type { AuditLog } from "../audit.js";
-import { authorize } from "../permissions.js";
+import { auditAction, authorize } from "../permissions.js";
 
 import {
   type BackgroundLogger,
@@ -12,7 +12,7 @@ import type { SessionSummarizerService } from "./summarizer.js";
 /**
  * In-process scheduler for memory background tasks (ADR-0024).
  *
- * Three configurable intervals: Drive truth/diary sync, episodic
+ * Three configurable intervals: prioritized Drive sync, episodic
  * rollup, and rolling session summaries. Each is opt-in via env
  * var (default `0` = disabled). The scheduler is lifecycle-bound
  * to the Fastify server's `onClose` hook — there is no out-of-
@@ -94,11 +94,9 @@ export class MemoryScheduler {
         () => this.tickSessionSummary(),
       );
 
-      this.audit.append({
+      auditAction(this.audit, {
         actor: ACTOR,
         actionClass: "waz.memory.scheduler.tick",
-        riskClass: "low",
-        reversibility: "reversible",
         target: "memory:scheduler",
         outcome: "success",
         detail: {
@@ -143,11 +141,9 @@ export class MemoryScheduler {
 
   private async tickDriveSync(): Promise<void> {
     if (this.inFlight.drive) {
-      this.audit.append({
+      auditAction(this.audit, {
         actor: ACTOR,
         actionClass: "waz.memory.scheduler.tick",
-        riskClass: "low",
-        reversibility: "reversible",
         target: "memory:scheduler:drive-sync",
         outcome: "denied",
         detail: { op: "skip", reason: "in-flight" },
@@ -158,11 +154,9 @@ export class MemoryScheduler {
     const start = Date.now();
     try {
       const out = await this.driveSync.sync();
-      this.audit.append({
+      auditAction(this.audit, {
         actor: ACTOR,
         actionClass: "waz.memory.scheduler.tick",
-        riskClass: "low",
-        reversibility: "reversible",
         target: "memory:scheduler:drive-sync",
         outcome: "success",
         detail: {
@@ -173,11 +167,9 @@ export class MemoryScheduler {
         },
       });
     } catch (err) {
-      this.audit.append({
+      auditAction(this.audit, {
         actor: ACTOR,
         actionClass: "waz.memory.scheduler.tick",
-        riskClass: "low",
-        reversibility: "reversible",
         target: "memory:scheduler:drive-sync",
         outcome: "failure",
         detail: {
@@ -198,11 +190,9 @@ export class MemoryScheduler {
     const start = Date.now();
     try {
       const out = await this.rollup.run();
-      this.audit.append({
+      auditAction(this.audit, {
         actor: ACTOR,
         actionClass: "waz.memory.scheduler.tick",
-        riskClass: "low",
-        reversibility: "reversible",
         target: "memory:scheduler:rollup",
         outcome: "success",
         detail: {
@@ -214,11 +204,9 @@ export class MemoryScheduler {
         },
       });
     } catch (err) {
-      this.audit.append({
+      auditAction(this.audit, {
         actor: ACTOR,
         actionClass: "waz.memory.scheduler.tick",
-        riskClass: "low",
-        reversibility: "reversible",
         target: "memory:scheduler:rollup",
         outcome: "failure",
         detail: {
@@ -239,11 +227,9 @@ export class MemoryScheduler {
     const start = Date.now();
     try {
       const results = await this.summarizer.refreshRecent(5);
-      this.audit.append({
+      auditAction(this.audit, {
         actor: ACTOR,
         actionClass: "waz.memory.scheduler.tick",
-        riskClass: "low",
-        reversibility: "reversible",
         target: "memory:scheduler:session-summary",
         outcome: "success",
         detail: {
@@ -254,11 +240,9 @@ export class MemoryScheduler {
         },
       });
     } catch (err) {
-      this.audit.append({
+      auditAction(this.audit, {
         actor: ACTOR,
         actionClass: "waz.memory.scheduler.tick",
-        riskClass: "low",
-        reversibility: "reversible",
         target: "memory:scheduler:session-summary",
         outcome: "failure",
         detail: {

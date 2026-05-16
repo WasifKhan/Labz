@@ -9,10 +9,11 @@ the constitutional rule in
 ## 1. Why this exists
 
 The Waz home page is a **personal AI operating system surface**, not a
-SaaS dashboard. It is used in a maximized browser on a wide screen,
-the same way a user would treat a primary monitor. The product's
-spatial metaphor — Waz at the center, modules within reach — is the
-thing that makes Waz feel different from a webpage.
+SaaS dashboard. Waz is AI Wasif; the surface is where real Wasif works
+with his AI replica / delegate. It is used in a maximized browser on a
+wide screen, the same way a user would treat a primary monitor. The
+product's spatial metaphor — Waz at the center, modules within reach —
+is the thing that makes Waz feel different from a webpage.
 
 The rule below exists because the natural drift of a React app with
 many data sources is a long vertical feed (`<header>` + N panels in a
@@ -64,14 +65,19 @@ command surface. It contains:
   is parsed by `command/parser.ts` and routed by `WazHeader.dispatch()`.
 - **Voice mic button** — opt-in Web Speech API. Rendered only when the
   platform exposes `SpeechRecognition` / `webkitSpeechRecognition`.
+  On click, ADR-0032 runs a short local voice-similarity check in
+  parallel with recognition before the transcript can enter command
+  parsing or chat. ADR-0033 also starts passive recognition while the
+  command center is visible; only transcripts directly addressed to
+  Waz and shaped like prompts become candidates.
 - **Send button** — submits the current input.
 - **Reply line** (compact, optional) — surfaces chat responses,
   errors, and transient state hints (`thinking…`, `listening…`).
 
 The header does not carry helper microcopy ("Speak to Waz",
-"Ask Waz anything", "Press Enter to send", "Audio"). Waz is
-personal software for Wasif — the interface assumes he knows what
-the inputs do.
+"Ask Waz anything", "Press Enter to send", "Audio"). Waz is AI Wasif
+and personal software for real Wasif — the interface assumes he knows
+what the inputs do.
 
 ### Wakeup greeting
 
@@ -180,7 +186,8 @@ Three input modes share one dispatch path:
 | Mode               | Trigger                                  |
 |--------------------|------------------------------------------|
 | Typed text         | Type into the textarea, press Enter.     |
-| Voice (mic)        | Click the mic, speak, recognition fires. |
+| Voice (passive)    | Address Waz by name, speak a prompt, voice gate passes. |
+| Voice (mic)        | Click the mic, speak, voice gate passes, recognition fires. |
 | Programmatic       | `dispatch()` called internally.          |
 
 `command/parser.ts` produces a `CommandIntent`:
@@ -262,10 +269,14 @@ match.
 Voice is owned by the **Voice Agent** in
 `apps/frontend/src/lib/voice/`. It is the single source of truth for
 how Waz sounds — provider-agnostic profile + adapter pattern.
-**ADR-0020** pins OpenAI TTS (`POST /api/voice/speak`) as the active
-adapter via `ServerTtsAdapter`; Web Speech remains shipped as the
-silent fallback when the backend is unreachable, `OPENAI_API_KEY` is
-unset, or the operator forces `VITE_VOICE_ADAPTER=web-speech`.
+**ADR-0020** (superseded by **ADR-0029**) pins neural TTS
+(`POST /api/voice/speak`) as the active adapter via
+`ServerTtsAdapter`. The backend resolver picks the provider from
+credentials: **ElevenLabs** when `ELEVENLABS_API_KEY` is set (the
+default), **OpenAI** otherwise; `WAZ_TTS_PROVIDER=openai|elevenlabs`
+forces a specific provider. Web Speech remains shipped as the silent
+fallback when the backend is unreachable, the selected provider's
+key is unset, or the operator forces `VITE_VOICE_ADAPTER=web-speech`.
 
 Voice output is a required startup capability. Waz must not complete
 startup into the command center unless the practical playback path has
@@ -284,14 +295,20 @@ The agent's responsibilities:
   than a polished assistant or news-anchor, lightly playful with a
   small dry smile in the voice, no British / Australian accent, no
   theatrical energy, no celebrity imitation — defined in
-  `voice/profile.ts`, persona id `waz.chill-toronto.v1`). The
-  profile's `stylePrompt` is forwarded verbatim to OpenAI TTS as
-  the `instructions` field on `gpt-4o-mini-tts`, voice `ballad`
+  `voice/profile.ts`, persona id `waz.chill-toronto.v1`). On the
+  ElevenLabs path (default) the profile's `stylePrompt` is *not*
+  consumed — ElevenLabs has no `instructions` surface; tone is
+  shaped through voice id (`nPczCjzI2devNBz1zQrb` "Brian", a smooth
+  casual NA male read) and `voice_settings` (stability 0.4,
+  similarity_boost 0.75, style 0.6, speaker_boost true), all
+  overridable via the `ELEVENLABS_*` env block. On the OpenAI
+  fallback path the `stylePrompt` *is* forwarded verbatim as the
+  `instructions` field on `gpt-4o-mini-tts` with voice `ballad`
   (warmer, storyteller-style read), which is how the laid-back
-  young-adult delivery actually lands. Web Speech (the fallback)
-  has no equivalent surface — it ignores the prompt and reads
-  news-anchor by design; that's a documented degradation, not a
-  regression. The matching *written* tone lives on the backend in
+  young-adult delivery lands when the resolver picks OpenAI. Web
+  Speech (the deeper fallback) has no equivalent surface — it
+  ignores the prompt and reads news-anchor by design; that's a
+  documented degradation, not a regression. The matching *written* tone lives on the backend in
   `apps/backend/src/services/persona.ts` and is injected into the
   chat system prompt so the lines Waz writes (then speaks) carry
   the same casual / banter posture and the same hard guardrails
@@ -300,6 +317,14 @@ The agent's responsibilities:
   strip markdown, unwrap links, replace bare URLs, truncate within
   the profile's max utterance length.
 - Route the prepared utterance to the active `VoiceAdapter`.
+- Gate spoken input with `voice/check.ts`: capture a short microphone
+  sample, derive acoustic features locally, call `/api/voice/verify`,
+  and block the transcript unless the backend passes the similarity
+  check.
+- Run passive listening (`voice/passive.ts` + `WazHeader`) while the
+  command center is visible. Background speech is dropped locally
+  unless it starts with a Waz / AI Wasif wake phrase and the remaining
+  text looks like a command or question.
 - Validate startup voice by synthesizing and playing a short utterance
   through the active adapter before the main experience mounts.
 - Distinguish voice-ready, permission-needed, audio-blocked,
@@ -321,16 +346,33 @@ state changes — never narration:
 | `JobRenderer` apply failed                   | "That failed."         |
 | `WazHeader` chat reply (when TTS supported)  | the response, prepared |
 
-`ServerTtsAdapter` (ADR-0020, the default) `POST`s the prepared
-utterance and `styleDirectionFor(profile)` to `/api/voice/speak`,
-which forwards to OpenAI's `gpt-4o-mini-tts` with voice `ash` (closest
-public-catalog match to Waz's young-adult / chill / NA male direction
-— no cloned voices, no celebrity imitation). The backend returns
-binary audio (`audio/mpeg` by default); the adapter plays it via a
-single managed `HTMLAudioElement`. The `OPENAI_API_KEY` is read only
-in the backend; the browser never sees it. Every call is risk-classed
-`waz.voice.speak` (low / reversible) and audited; the audit detail
-stores metadata only — never the input text and never the audio.
+`ServerTtsAdapter` (ADR-0020 → ADR-0029, the default) `POST`s the
+prepared utterance and `styleDirectionFor(profile)` to
+`/api/voice/speak`. The backend resolver forwards to **ElevenLabs**
+(`eleven_multilingual_v2`, voice "Brian", default) or **OpenAI**
+(`gpt-4o-mini-tts`, voice `ballad`, fallback) — both are
+public-catalog voices; no cloned voices, no celebrity imitation. The
+backend returns binary audio (`audio/mpeg` by default); the adapter
+plays it via a single managed `HTMLAudioElement`. Each provider's API
+key is read only in the backend; the browser never sees either. Every
+call is risk-classed `waz.voice.speak` (low / reversible) and audited
+with `target` reflecting the provider actually called; the audit
+detail stores metadata only — never the input text and never the
+audio.
+
+Spoken input has two local gates (ADR-0032 + ADR-0033). `WazHeader`
+starts passive continuous recognition while the command center is
+mounted and visible, and it starts a one-shot recognition pass when
+the mic is clicked. Passive transcripts are filtered locally by
+`passiveVoiceCandidate()` before any backend call: non-addressed room
+conversation, incidental speech, and wake-word fragments are dropped.
+Candidate transcripts then run `verifyVoiceBeforeCommand()`. The
+browser derives a minimized feature vector locally; raw microphone
+audio never leaves the browser. The backend route `/api/voice/verify`
+scores the features against Waz's active voice profile, audits score /
+threshold / reason / rounded feature metadata, and returns a pass/fail
+verdict. If it fails, the transcript is not sent to command parsing or
+`/api/chat`; Waz responds only with `Sorry, I only talk to Wasif`.
 
 If the server adapter is unreachable (no backend / 503 / network
 down), the Voice Agent falls back to `WebSpeechAdapter`, which
@@ -403,15 +445,28 @@ The active selection lives in a single React context
 
 ```ts
 type FocusSelection =
-  | { kind: "gmail-message";  id: string }
-  | { kind: "calendar-event"; id: string }
-  | { kind: "drive-file";     id: string }
-  | { kind: "job";            id: string; payload?: CanonicalJob }
-  | { kind: "jobs-history";   id: string }
-  | { kind: "bank-account";   id: string; payload?: BankAccount }
-  | { kind: "approval";       id: string; payload?: ApprovalRequest }
-  | { kind: "profile";        id: string };
+  | { kind: "gmail-message";    id: string }
+  | { kind: "gmail-compose";    id: "new"; initial?: { to, subject, body } }
+  | { kind: "calendar-event";   id: string }
+  | { kind: "calendar-upcoming"; id: string; payload: { events, limit, fetchedAt } }
+  | { kind: "drive-file";       id: string }
+  | { kind: "job";              id: string; payload?: CanonicalJob }
+  | { kind: "jobs-history";     id: string }
+  | { kind: "bank-account";     id: string; payload?: BankAccount }
+  | { kind: "approval";         id: string; payload?: ApprovalRequest }
+  | { kind: "memory-search";    id: string; payload: { query, scope, hits } }
+  | { kind: "profile";          id: string };
 ```
+
+The `gmail-compose`, `calendar-upcoming`, and `memory-search` kinds
+are **chat-router-dispatched** (`apps/backend/src/services/chat-router/`).
+A two-pass chat router classifies the user's free-text prompt, runs
+the matching deterministic handler server-side (identity is resolved
+in `gmail-compose`; calendar / memory data is gathered), and returns
+a `FocusCard` on the chat response. `WazHeader.focusCardToSelection`
+maps that card onto a `FocusSelection`. Send (Gmail) still routes
+through the ADR-0006 fresh-per-call approval card; the chat router
+only previews.
 
 The `profile` kind is the one well-known singleton — the id is fixed
 (`wasif`) and the renderer reads identity / linked accounts / source

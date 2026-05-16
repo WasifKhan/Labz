@@ -17,17 +17,21 @@ import { ContentBlock, type StatusLogEntry } from "../content/ContentBlock";
  * fill, every step it has taken, and the post-submit validation
  * verdict are all on screen.
  *
- * Honesty rules (root `CLAUDE.md` §12 + ADR-0010):
+ * Honesty rules (root `CLAUDE.md` §12 + ADRs 0010, 0017, 0018):
  *
- *   - The "Click submit" step is always rendered as `skipped` with a
- *     note that says wire-level POST is §12-deferred. We do not
- *     animate a fake submit, and we never claim success without
- *     evidence from the validator.
+ *   - On the preview-only execution path the "Click submit" step
+ *     renders as `skipped`. The live wire-POST (ADR-0017) and
+ *     browser-driver (ADR-0018) paths render the actual submit
+ *     outcome. We do not animate a fake submit, and we never claim
+ *     success without evidence from the validator.
  *   - The validation summary is rendered as `verified` only when the
  *     backend's `validation.outcome === "verified"`. Every other
  *     outcome renders honestly:
  *       - `unverified` → "Submitted but unverified"
- *       - `deferred`   → "Submission deferred (§12)"
+ *       - `deferred`   → "Submission staged · verification
+ *                        unavailable" (fires whenever the Gmail-
+ *                        confirmation channel is unavailable; the
+ *                        copy is mode-agnostic by design)
  *       - `failed`     → "Validation failed"
  *       - `unsupported`→ "Validation unavailable"
  *
@@ -97,6 +101,8 @@ export function ApplicationExecutionView({
         ariaLabel="Execution log"
       />
 
+      <RequiredAction record={record} externalUrl={externalUrl} />
+
       <ValidationSummary
         validation={record.validation}
         statusReason={record.statusReason}
@@ -104,6 +110,62 @@ export function ApplicationExecutionView({
       />
     </section>
   );
+}
+
+function RequiredAction({
+  record,
+  externalUrl,
+}: {
+  record: ApplicationRecord;
+  externalUrl: string | null;
+}) {
+  if (
+    record.status !== "needs_user_action" &&
+    record.status !== "needs_user_review"
+  ) {
+    return null;
+  }
+  const blocker = latestUserActionStep(record.progressSteps);
+  const selector =
+    blocker?.detail?.kind === "browser" ? blocker.detail.selector : undefined;
+  const lines = [
+    record.statusReason,
+    blocker?.note,
+    selector ? `Selector: ${selector}` : null,
+    externalUrl ? `Posting: ${externalUrl}` : null,
+  ].filter((line): line is string => Boolean(line && line.trim().length > 0));
+  return (
+    <section className="focus-job-exec-action" aria-label="Required action">
+      <strong>
+        {record.status === "needs_user_action" ? "Action required" : "Review required"}
+      </strong>
+      {lines.length > 0 ? (
+        <ul className="focus-job-exec-validation-lines">
+          {lines.map((line, i) => (
+            <li key={i}>{line}</li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
+
+function latestUserActionStep(
+  steps: ApplicationProgressStep[],
+): ApplicationProgressStep | null {
+  for (let i = steps.length - 1; i >= 0; i -= 1) {
+    const step = steps[i];
+    if (!step) continue;
+    if (
+      step.status === "requires_user_input" ||
+      step.stage === "captcha_blocked" ||
+      step.stage === "auth_blocked" ||
+      step.stage === "needs_review"
+    ) {
+      return step;
+    }
+  }
+  return null;
 }
 
 function ValidationSummary({
@@ -215,7 +277,7 @@ function stateLabelFor(
 ): string {
   if (validation?.outcome === "verified") return "Verified";
   if (validation?.outcome === "unverified") return "Submitted, unverified";
-  if (validation?.outcome === "deferred") return "Submission deferred";
+  if (validation?.outcome === "deferred") return "Verification unavailable";
   if (validation?.outcome === "failed") return "Failed";
   if (validation?.outcome === "unsupported") return "Validation unavailable";
   if (status === "applying") return "Running";
@@ -239,7 +301,14 @@ function validationCopyFor(validation: ApplicationValidationResult | null): {
     case "unverified":
       return { copy: "Submitted but unverified", tone: "unverified" };
     case "deferred":
-      return { copy: "Submission staged (wire-level POST §12-deferred)", tone: "neutral" };
+      // `deferred` fires when the Gmail-confirmation validator can't
+      // run (Gmail not connected). In preview mode (no live wire
+      // POST) the submission really was staged-only; in live mode
+      // (ADR-0017/0018) the submission actually went out but no
+      // confirmation channel was available to verify it. The neutral
+      // copy below works for both — "verification unavailable" is
+      // strictly true either way.
+      return { copy: "Submission staged · verification unavailable", tone: "neutral" };
     case "failed":
       return { copy: "Validation failed", tone: "failed" };
     case "unsupported":

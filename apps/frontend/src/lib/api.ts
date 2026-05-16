@@ -65,6 +65,10 @@ import type {
   DriveFilePreviewResponse,
   DriveSnippetsResponse,
   ErrorEnvelope,
+  GmailAttachmentHandle,
+  GmailDraftCreateRequest,
+  GmailDraftExecuteResponse,
+  GmailDraftPrepareResponse,
   GmailDraftSuggestRequest,
   GmailDraftSuggestResponse,
   GmailMarkReadResponse,
@@ -75,6 +79,7 @@ import type {
   GmailSendRequest,
   GmailSendResponse,
   GmailSnippetsResponse,
+  GoogleMutationExecuteRequest,
   GoogleAuthUrlResponse,
   GoogleDisconnectResponse,
   GoogleStatusResponse,
@@ -92,6 +97,8 @@ import type {
   StandingDismissRulesResponse,
   StatusResponse,
   UserPreferencesResponse,
+  VoiceCheckRequest,
+  VoiceCheckResponse,
 } from "@waz/contracts";
 
 export type Loadable<T> =
@@ -150,17 +157,22 @@ export function onUnauthorized(fn: UnauthorizedListener): () => void {
 
 async function request<T>(
   path: string,
-  init?: RequestInit,
+  init?: RequestInit & { multipart?: boolean },
 ): Promise<T> {
+  const { multipart, ...rest } = init ?? {};
+  // For multipart bodies the browser must pick the Content-Type so the
+  // multipart boundary is generated correctly; for everything else we
+  // default to application/json when a body is present.
+  const wantsJsonContentType = !multipart && Boolean(rest.body);
   const res = await fetch(buildUrl(path), {
-    ...init,
+    ...rest,
     // ADR-0022: cross-origin requests must carry the session cookie.
     // Same-origin requests treat `include` the same as `same-origin`.
     credentials: "include",
     headers: {
       Accept: "application/json",
-      ...(init?.body ? { "Content-Type": "application/json" } : {}),
-      ...(init?.headers ?? {}),
+      ...(wantsJsonContentType ? { "Content-Type": "application/json" } : {}),
+      ...(rest.headers ?? {}),
     },
   });
   if (!res.ok) {
@@ -208,6 +220,13 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  voice: {
+    verify: (body: VoiceCheckRequest) =>
+      request<VoiceCheckResponse>("/api/voice/verify", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+  },
   google: {
     status: () => request<GoogleStatusResponse>("/api/google/status"),
     authUrl: () => request<GoogleAuthUrlResponse>("/api/google/auth/url"),
@@ -267,6 +286,27 @@ export const api = {
       }),
     send: (body: GmailSendRequest) =>
       request<GmailSendResponse>("/api/google/gmail/send", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    // ADR-0030 §3.1 — multipart upload of a single attachment file.
+    // Returns an opaque handle the prepare body references; the bytes
+    // never enter any JSON request shape.
+    uploadAttachment: (file: File) => {
+      const form = new FormData();
+      form.append("file", file, file.name);
+      return request<GmailAttachmentHandle>(
+        "/api/google/gmail/attachment/upload",
+        { method: "POST", body: form, multipart: true },
+      );
+    },
+    prepareDraftCreate: (body: GmailDraftCreateRequest) =>
+      request<GmailDraftPrepareResponse>(
+        "/api/google/gmail/draft/create/prepare",
+        { method: "POST", body: JSON.stringify(body) },
+      ),
+    executeDraftCreate: (body: GoogleMutationExecuteRequest) =>
+      request<GmailDraftExecuteResponse>("/api/google/gmail/draft/create", {
         method: "POST",
         body: JSON.stringify(body),
       }),

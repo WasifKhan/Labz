@@ -114,7 +114,7 @@ export type GmailRecipientSuggestionsResponse =
 export interface GmailPrepareSendRequest {
   to: string;
   subject: string;
-  /** Plain-text body. HTML and attachments are out of scope per ADR-0006. */
+  /** Plain-text body. HTML stays out of scope per ADR-0006; attachments are widened by ADR-0030 below. */
   text: string;
   /**
    * Optional reply context. When present, the outgoing send attaches
@@ -123,6 +123,53 @@ export interface GmailPrepareSendRequest {
    * still apply.
    */
   replyTo?: GmailReplyContext;
+  /**
+   * ADR-0030 — attachment handle ids previously returned by
+   * `POST /api/google/gmail/attachment/upload`. Max 10. Each handle
+   * must belong to the current session and must not be expired.
+   * Out of scope per ADR-0006 §7: HTML body, CC, BCC, multi-recipient.
+   */
+  attachments?: string[];
+}
+
+// ---- Gmail attachments (ADR-0030) -----------------------------------
+
+/**
+ * Return shape of the `POST /api/google/gmail/attachment/upload`
+ * endpoint. The handle is opaque per-session and scoped to the
+ * single user; it never leaves the backend except as this id.
+ */
+export interface GmailAttachmentHandle {
+  /** Opaque per-session id; surfaced verbatim to /prepare-send. */
+  handleId: string;
+  /** Client-supplied filename, NFC-normalized and sanitized. */
+  filename: string;
+  /** Canonicalized; must be on the ADR-0030 §2 allowlist. */
+  contentType: string;
+  /** Bytes, post-decode. */
+  size: number;
+  /** Hex digest of the raw bytes. */
+  sha256: string;
+  /** ISO timestamp the upload completed. */
+  uploadedAt: string;
+  /** ISO timestamp the handle hard-expires at (ADR-0030 §4). */
+  expiresAt: string;
+}
+
+/**
+ * Metadata-only preview entry surfaced on prepare envelopes (send
+ * and draft-create) and the approval card. Preview entries MUST
+ * NOT carry a `bytes`, `base64`, `dataUrl`, or any other content-
+ * bearing field — the byte content lives in the upload-store map
+ * only and the approval surface never sees raw bytes (ADR-0030
+ * §3.2 / §3.3).
+ */
+export interface GmailAttachmentPreviewEntry {
+  filename: string;
+  contentType: string;
+  size: number;
+  /** First 12 hex chars of sha256, for the approval card. */
+  sha256Prefix: string;
 }
 
 export type GmailSendDraftState =
@@ -164,6 +211,11 @@ export interface GmailSendDraft {
   failureReason: string | null;
   /** Gmail thread id when this draft is a reply; null for a fresh send. */
   threadId: string | null;
+  /**
+   * ADR-0030 — metadata-only preview entries for every attachment
+   * the send carries. Empty array when no attachments are attached.
+   */
+  attachments: GmailAttachmentPreviewEntry[];
 }
 
 export interface GmailPrepareSendResponse {
@@ -256,6 +308,12 @@ export interface GmailDraftCreateRequest {
   to: string;
   subject: string;
   text: string;
+  /**
+   * ADR-0030 — attachment handle ids previously returned by
+   * `POST /api/google/gmail/attachment/upload`. Same shape and
+   * constraints as `GmailPrepareSendRequest.attachments`.
+   */
+  attachments?: string[];
 }
 
 export interface GmailDraftPreparePayload {
@@ -264,6 +322,11 @@ export interface GmailDraftPreparePayload {
   subject: string;
   body: string;
   bodyLength: number;
+  /**
+   * ADR-0030 — metadata-only preview entries for every attachment
+   * the draft will carry. Empty array when no attachments are bound.
+   */
+  attachments: GmailAttachmentPreviewEntry[];
 }
 
 export interface GmailDraftPrepareResponse {

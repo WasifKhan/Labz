@@ -19,15 +19,30 @@ export type StartupVoiceValidator = (
   opts?: StartupVoiceValidatorOptions,
 ) => Promise<StartupVoiceGateState>;
 
-const STARTUP_VALIDATION_TEXT = "Waz voice ready.";
+const STARTUP_VALIDATION_TEXT = "Hey, I'm here now.";
 
 let readyAdapterId: string | null = null;
+let validationInFlight: Promise<StartupVoiceGateState> | null = null;
 let validatorOverride: StartupVoiceValidator | null = null;
 
 export async function validateStartupVoice(
   opts: StartupVoiceValidatorOptions = {},
 ): Promise<StartupVoiceGateState> {
   if (readyAdapterId) return { status: "ready", adapterId: readyAdapterId };
+  if (validationInFlight) return validationInFlight;
+  validationInFlight = runStartupValidation(opts).finally(() => {
+    validationInFlight = null;
+  });
+  return validationInFlight;
+}
+
+export function startupVoiceReady(): boolean {
+  return Boolean(readyAdapterId);
+}
+
+async function runStartupValidation(
+  opts: StartupVoiceValidatorOptions,
+): Promise<StartupVoiceGateState> {
   if (validatorOverride) {
     const state = await validatorOverride(opts);
     if (state.status === "ready") readyAdapterId = state.adapterId;
@@ -44,6 +59,7 @@ export async function validateStartupVoice(
 
 export function __resetStartupVoiceForTests(): void {
   readyAdapterId = null;
+  validationInFlight = null;
   validatorOverride = null;
 }
 

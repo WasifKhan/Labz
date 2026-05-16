@@ -37,7 +37,7 @@ import type { JobProvider } from "../src/providers/jobs/index.js";
  *   2. Available list excludes already-applied jobs.
  *   3. Apply is idempotent at the DB layer; duplicate clicks → one row.
  *   4. Failed prerequisite (no resume) → durable needs_user_review.
- *   5. Backend submit step stays §12-deferred (root CLAUDE.md §12 floor).
+ *   5. Backend submit step uses the configured ADR-0017/0018 execution path.
  *   6. Applied state survives server restart (durable SQLite).
  *   7. Concurrent clicks resolve to a single record (UNIQUE constraint).
  *   8. Audit log captures discovery + apply attempts.
@@ -373,7 +373,7 @@ describe("POST /api/jobs/canonical/:id/apply — idempotency", () => {
       null,
       "ADR-0010: no approval is issued for the apply flow",
     );
-    assert.match(body.reason, /§12|defer|staged/);
+    assert.match(body.reason, /defer|unavailable|unverified|verified/i);
 
     // Progress trail is durable and terminates with the explicit
     // "submitted" step. The runner emits one row per provider field
@@ -382,7 +382,7 @@ describe("POST /api/jobs/canonical/:id/apply — idempotency", () => {
     //   - non-empty
     //   - opens with "preparing"
     //   - contains at least one of each milestone stage
-    //   - the wire-level submit step is `skipped` (§12-deferred)
+    //   - the preview submit step is `skipped` when live apply is disabled
     //   - terminates with the validation row (stage: "submitted")
     const steps = body.record.progressSteps;
     assert.ok(steps.length > 0, "progress trail must be persisted");
@@ -402,7 +402,7 @@ describe("POST /api/jobs/canonical/:id/apply — idempotency", () => {
     assert.equal(
       submitStep!.status,
       "skipped",
-      "wire-level submit is §12-deferred and must be 'skipped'",
+      "preview submit is skipped when live apply is disabled",
     );
     assert.equal(steps[steps.length - 1]!.stage, "submitted");
     // Every other step should be in a terminal status (passed/skipped/

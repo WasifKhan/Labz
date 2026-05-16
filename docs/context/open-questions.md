@@ -13,11 +13,12 @@ place (struck through or moved to a "resolved" section).
 
 ### Stack and runtime
 
-- **Implementation language for the runtime agents.** Partially
-  resolved for `apps/` by [`../adr/0002-foundation-stack.md`](../adr/0002-foundation-stack.md)
-  (Node + TS for the foundation backend and frontend). The runtime
-  agents under `runtime/` still need their own ADR — they may share
-  Node or move to a different language.
+- ~~**Implementation language for the runtime agents.**~~ Resolved
+  by [ADR-0026](../adr/0026-runtime-and-integrations-scaffold-disposition.md):
+  the runtime is hosted by `apps/backend/` (Node 20 + TS 5 per
+  ADR-0002). The `runtime/` directory remains a doc-only anchor.
+  Reviving a separate runtime process requires a new ADR superseding
+  ADR-0026.
 - **Persistence layer(s)** per memory layer (relational, document,
   graph, vector, mix). Partially staged by ADR-0002 (Postgres
   placeholder, no schema). The foundation slice now lives on
@@ -89,6 +90,11 @@ place (struck through or moved to a "resolved" section).
   Resolved by [`../adr/0007-wasif-first-identity.md`](../adr/0007-wasif-first-identity.md):
   "I / me / my" spoken by the user resolves to Wasif; missing
   required integrations are app-config errors, not "I don't know."
+- ~~AI-Wasif product identity.~~ Resolved by
+  [`../adr/0031-ai-wasif-identity.md`](../adr/0031-ai-wasif-identity.md):
+  Waz is AI Wasif, "Waz" is the casual name for AI Wasif, the human
+  user is real Wasif, and shared-context pronouns like "we / our" are
+  memory/context lookups.
 
 ## How to resolve a question
 
@@ -115,6 +121,10 @@ place (struck through or moved to a "resolved" section).
 - **Wasif-first identity model.** [ADR-0007](../adr/0007-wasif-first-identity.md)
   fixes pronoun resolution, the single-user posture, and the
   "missing integration ≠ missing fact" rule.
+- **AI-Wasif identity model.** [ADR-0031](../adr/0031-ai-wasif-identity.md)
+  fixes Waz as AI Wasif, real Wasif as the human authority,
+  identity-based banter boundaries, shared-context memory semantics,
+  and direct identity answer expectations.
 - **CIBC banking visibility foundation.** [ADR-0008](../adr/0008-banking-foundation.md)
   authorises read-only access via a Plaid/Flinks-style provider
   abstraction; money movement stays §12-blocked at the
@@ -126,6 +136,15 @@ place (struck through or moved to a "resolved" section).
   scope row, and resolves the bootstrap-token over-scoping finding
   (the existing `GOOGLE_REFRESH_TOKEN` is now within the authorized
   scope set).
+- **Runtime / integrations scaffold disposition.**
+  [ADR-0026](../adr/0026-runtime-and-integrations-scaffold-disposition.md)
+  retires the ADR-0001 plan to split the integration gateway and
+  five conceptual agents into a separate `runtime/` package. The
+  backend (`apps/backend/`) is the legitimate home for integration
+  seams, permissioning, audit, approvals, durable memory, and the
+  in-process scheduler. `runtime/`, `integrations/`,
+  `integrations/banking/`, and `integrations/google/` keep their
+  scoped READMEs as doc-only forwarding pointers.
 - **Automated CAPTCHA resolution (Band A — `jobs.application.*`
   only).** [ADR-0019](../adr/0019-automated-captcha-resolution.md)
   authorises a third-party CAPTCHA solver (2Captcha) for the

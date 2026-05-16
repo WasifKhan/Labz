@@ -1,5 +1,6 @@
 import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
 import cors from "@fastify/cors";
+import multipart from "@fastify/multipart";
 import sensible from "@fastify/sensible";
 import { randomUUID } from "node:crypto";
 
@@ -7,7 +8,9 @@ import { type AppConfig, loadConfig, redactConfig } from "./config.js";
 import { openDatabase } from "./db/index.js";
 import { AppError, toErrorEnvelope } from "./errors.js";
 import { OpenAiProvider } from "./providers/openai.js";
+import { ElevenLabsSpeechProvider } from "./providers/elevenlabs-speech.js";
 import { OpenAiSpeechProvider } from "./providers/openai-speech.js";
+import type { SpeechProvider } from "./providers/openai-speech.js";
 import { OpenAiEmbeddingProvider } from "./providers/openai-embeddings.js";
 import { registerHealthRoutes } from "./routes/health.js";
 import { registerHealthMetricsRoutes } from "./routes/health-metrics.js";
@@ -28,6 +31,7 @@ import { InMemoryApprovalsService, type ApprovalsService } from "./services/appr
 import { InMemoryAuditLog, type AuditLog } from "./services/audit.js";
 import { BankingService } from "./services/banking.js";
 import { FoundationChatService, type ChatService } from "./services/chat.js";
+import { ChatRouterService } from "./services/chat-router/index.js";
 import { GmailDraftSuggestService } from "./services/gmail-draft.js";
 import { GoogleService } from "./services/google.js";
 import { HealthService } from "./services/health.js";
@@ -66,9 +70,12 @@ import { registerContextRoutes } from "./routes/context.js";
 import { registerAuthRoutes } from "./routes/auth.js";
 import { AuthService } from "./services/auth/index.js";
 import {
+  assertGmailAttachmentInvariants,
   assertProductionAuthInvariants,
   registerSecurityHooks,
 } from "./middleware/security.js";
+import { AttachmentStageService } from "./services/google-mutations/attachment-stage.js";
+import { FileTokenStore } from "./providers/google/index.js";
 
 export interface BackendServices {
   audit: AuditLog;
@@ -114,6 +121,12 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
   assertProductionAuthInvariants(config);
 
   const app = Fastify({
+    // The startup personal-context bootstrap intentionally runs in
+    // Fastify's onReady lifecycle so the backend is not marked ready
+    // before the first Google memory pass has finished. That pass can
+    // take longer than Fastify's default 10s plugin timeout when Gmail
+    // or Drive has real work to do.
+    pluginTimeout: 300_000,
     // Generate / propagate request ids for log + audit correlation.
     genReqId: (req) =>
       (req.headers["x-request-id"] as string | undefined) ?? randomUUID(),
@@ -167,6 +180,21 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
     credentials: true,
   });
 
+  // ADR-0030 §3.1 — multipart body parser for the Gmail attachment
+  // upload route. Registered at root scope so it ships before any
+  // routes are wired and before `setErrorHandler` is set. Limits are
+  // conservative: one file part, 25 MB max — matches the §1 / §2 caps.
+  await app.register(multipart, {
+    limits: {
+      files: 1,
+      fileSize: 25 * 1024 * 1024,
+      fieldNameSize: 128,
+      fieldSize: 1024,
+      fields: 5,
+      headerPairs: 64,
+    },
+  });
+
   // ---- Services ----
   const db = openDatabase(config.database.sqlitePath);
   app.addHook("onClose", async () => {
@@ -184,13 +212,49 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
   // ADR-0020: third authorized OpenAI consumer — the voice agent's
   // TTS surface. Distinct provider class so the LlmProvider seam
   // remains chat-only, and so future SpeechProvider swaps are local
-  // to this slot.
-  const speechProvider = new OpenAiSpeechProvider(config.llm.openaiApiKey);
+  // to this slot. Provider is auto-detected from credentials
+  // (ElevenLabs preferred when its key is set); set
+  // `WAZ_TTS_PROVIDER=openai` to force the OpenAI path.
+  const speechProvider: SpeechProvider =
+    config.llm.ttsProvider === "elevenlabs"
+      ? new ElevenLabsSpeechProvider(config.llm.elevenLabsApiKey, {
+          stability: config.llm.elevenLabsStability,
+          similarityBoost: config.llm.elevenLabsSimilarityBoost,
+          style: config.llm.elevenLabsStyle,
+          useSpeakerBoost: config.llm.elevenLabsSpeakerBoost,
+        })
+      : new OpenAiSpeechProvider(config.llm.openaiApiKey);
   // ADR-0023 — fourth authorised OpenAI consumer (semantic memory
   // retrieval). The provider is only consumed by MemoryStoreService
   // and EmbeddingBackfillService; no route embeds user input directly.
   const embeddingProvider = new OpenAiEmbeddingProvider(config.llm.openaiApiKey);
-  const google = new GoogleService(config, audit, approvals);
+  // ADR-0030 — attachment staging service is created BEFORE GoogleService
+  // so the gmail-send + draft-create surfaces can resolve handle ids.
+  const attachmentStage = new AttachmentStageService({
+    audit,
+    liveFlag: () => config.google.attachmentsLive,
+  });
+  app.addHook("onClose", async () => {
+    attachmentStage.dispose();
+  });
+  const google = new GoogleService(config, audit, approvals, { attachmentStage });
+
+  if (config.google.attachmentsLive) {
+    // ADR-0030 §9.1 — refuse to start with the kill-switch on but the
+    // surrounding system unable to honour the contract.
+    let storedScopes: string[] | null = null;
+    try {
+      const store = new FileTokenStore(config.google.tokenPath);
+      const tokens = await store.load();
+      storedScopes = tokens?.scope ? tokens.scope.split(/\s+/).filter(Boolean) : [];
+    } catch {
+      storedScopes = [];
+    }
+    assertGmailAttachmentInvariants(config, {
+      currentScopes: storedScopes,
+      auditHealthy: typeof audit.append === "function",
+    });
+  }
   const preferences = new SqlitePreferencesService(db, audit);
   const personalContext = new PersonalContextService(config, google, preferences);
   // ADR-0021 — persistent multi-layer memory.
@@ -225,7 +289,6 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
     memoryStore,
     audit,
     {
-      maxMessages: 10,
       maxRecordChars: config.memory?.maxRecordChars ?? 1_200,
     },
     bgLogger,
@@ -286,6 +349,13 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
   app.addHook("onClose", async () => {
     memoryScheduler.stop();
   });
+  const chatRouter = new ChatRouterService({
+    config,
+    provider,
+    audit,
+    google,
+    memoryStore,
+  });
   const chat = new FoundationChatService({
     config,
     provider,
@@ -296,6 +366,7 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
     memoryExtraction,
     sessionSummarizer,
     contextBootstrap,
+    chatRouter,
   });
   // ADR-0011: second authorised LlmProvider consumer. The seam used here
   // is the same `LlmProvider` interface — no new SDK import.
@@ -368,9 +439,11 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
   // scheduler's own `start()` is idempotent and waits for the
   // configured startup delay before the first tick.
   app.addHook("onReady", async () => {
-    void contextBootstrap.start("server-ready").catch((err) => {
+    try {
+      await contextBootstrap.start("server-ready");
+    } catch (err) {
       app.log.error({ err }, "memory.context-bootstrap.failed");
-    });
+    }
     memoryScheduler.start();
   });
 

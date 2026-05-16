@@ -11,6 +11,7 @@ import { ValidationError } from "../../errors.js";
 
 import type { AuditLog } from "../audit.js";
 import { assertMemoryAllow } from "./_logger.js";
+import { auditAction } from "../permissions.js";
 
 /**
  * Persistent conversation log (ADR-0021).
@@ -169,11 +170,9 @@ export class ConversationService {
     });
     const messageId = tx();
 
-    this.audit.append({
+    auditAction(this.audit, {
       actor: ACTOR,
       actionClass: "waz.conversation.write",
-      riskClass: "low",
-      reversibility: "reversible",
       target: `conversation:${sessionId}`,
       outcome: "success",
       detail: {
@@ -200,11 +199,9 @@ export class ConversationService {
         "UPDATE conversation_sessions SET summary = ?, summary_updated_at = ? WHERE id = ?",
       )
       .run(summary, now, sessionId);
-    this.audit.append({
+    auditAction(this.audit, {
       actor: ACTOR,
       actionClass: "waz.conversation.write",
-      riskClass: "low",
-      reversibility: "reversible",
       target: `conversation:${sessionId}`,
       outcome: "success",
       detail: {
@@ -291,11 +288,9 @@ export class ConversationService {
       .run(cutoff);
     const removed = messages.changes;
     if (removed > 0) {
-      this.audit.append({
+      auditAction(this.audit, {
         actor: ACTOR,
         actionClass: "waz.conversation.write",
-        riskClass: "low",
-        reversibility: "reversible",
         target: "conversation:*",
         outcome: "success",
         detail: {

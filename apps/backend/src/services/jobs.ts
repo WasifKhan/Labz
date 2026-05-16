@@ -75,7 +75,7 @@ import {
   buildSeededProgress,
   failProgress,
 } from "./jobs/_progress.js";
-import { authorize } from "./permissions.js";
+import { assertAllow, authorize } from "./permissions.js";
 
 export { parseJobId } from "./jobs/_jobid.js";
 
@@ -998,9 +998,9 @@ export class JobsService {
    *      → durable `needs_user_review` row carrying the reason.
    *   4. Build the per-provider preparation input (primary sighting
    *      wins), prepare the package, atomically claim the durable row.
-   *   5. Stage the submission via `submitApplication` (no approval
-   *      gate per ADR-0010; the real third-party POST stays §12-
-   *      deferred at code level).
+   *   5. Run the configured execution path (preview when live mode is
+   *      off; ADR-0017 wire-submit / ADR-0018 browser-submit when live
+   *      mode is on). No approval gate per ADR-0010.
    *   6. Persist `status: "applied"` and return.
    */
   async applyCanonical(
@@ -1238,6 +1238,23 @@ export class JobsService {
         undefined,
       );
       const detail = await this.lookupDetailForRunner(primarySource.jobId);
+      const runnerLiveSteps: ApplicationProgressStep[] = [];
+      const persistRunnerStep = async (step: ApplicationProgressStep) => {
+        runnerLiveSteps.push(step);
+        const progressSteps = browserOutcome
+          ? [...browserOutcome.steps, ...runnerLiveSteps]
+          : runnerLiveSteps;
+        try {
+          this.attempts.update(claim.record.id, {
+            status: "applying",
+            progressSteps,
+          });
+        } catch {
+          // The final record update below writes the complete runner
+          // trail; a transient live-progress write failure must not
+          // abort the apply.
+        }
+      };
       const runner = await runApplication(
         {
           canonical,
@@ -1246,6 +1263,7 @@ export class JobsService {
           resume,
         },
         this.validationProbe(),
+        persistRunnerStep,
       );
       const mergedSteps = browserOutcome
         ? [...browserOutcome.steps, ...runner.steps]
@@ -1311,7 +1329,7 @@ export class JobsService {
   } {
     const reason =
       existing.status === "applied"
-        ? "Already applied (submission staged — §12-deferred)."
+        ? "Already applied."
         : existing.status === "failed"
           ? existing.statusReason ?? "Prior attempt failed."
           : existing.status === "needs_user_review"
@@ -1565,13 +1583,13 @@ export class JobsService {
   }
 
   private allow(actionClass: string): void {
-    const outcome = authorize({ kind: "user", id: "wasif" }, actionClass);
-    if (outcome.decision === "deny") {
-      throw new ForbiddenError(`Action "${actionClass}" denied: ${outcome.reason}`);
-    }
-    // 'require-approval' is fine here — the submission flow handles
-    // approvals explicitly. Listing/status/detail/prepare are low-risk
-    // and return 'allow'.
+    // 'require-approval' is tolerated here — the submission flow
+    // handles approvals explicitly. Listing/status/detail/prepare are
+    // low-risk and return 'allow'.
+    assertAllow(actionClass, {
+      onNonAllow: "forbidden-on-deny",
+      messageStyle: "plain",
+    });
   }
 
   private updatePackage(
@@ -1588,4 +1606,3 @@ export class JobsService {
     return next;
   }
 }
-

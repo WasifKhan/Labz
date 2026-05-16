@@ -6,7 +6,6 @@ import { createRoot, type Root } from "react-dom/client";
 import {
   __resetStartupVoiceForTests,
   __setStartupVoiceValidatorForTests,
-  type StartupVoiceGateState,
 } from "../lib/voice/startup";
 
 import { StartupVoiceGate } from "./StartupVoiceGate";
@@ -17,7 +16,6 @@ let container: HTMLElement;
 let root: Root;
 
 beforeEach(() => {
-  vi.useFakeTimers();
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -28,8 +26,6 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   __resetStartupVoiceForTests();
-  vi.clearAllTimers();
-  vi.useRealTimers();
 });
 
 function renderGate({ strict = false }: { strict?: boolean } = {}) {
@@ -50,24 +46,8 @@ async function flush() {
   });
 }
 
-async function passStartupGrace() {
-  await act(async () => {
-    vi.advanceTimersByTime(750);
-    await Promise.resolve();
-    await Promise.resolve();
-  });
-}
-
 describe("StartupVoiceGate", () => {
-  it("blocks the main experience while startup voice validation is pending", () => {
-    __setStartupVoiceValidatorForTests(() => new Promise(() => undefined));
-    renderGate();
-
-    expect(container.textContent).toMatch(/Starting Waz voice/);
-    expect(container.querySelector("[data-testid='main-experience']")).toBeNull();
-  });
-
-  it("waits for a short boot grace period before validating voice playback", async () => {
+  it("renders children immediately while starting voice validation", async () => {
     const validator = vi.fn(async () => ({
       status: "ready" as const,
       adapterId: "server-tts",
@@ -76,83 +56,70 @@ describe("StartupVoiceGate", () => {
     renderGate();
     await flush();
 
-    expect(validator).not.toHaveBeenCalled();
-    expect(container.querySelector("[data-testid='main-experience']")).toBeNull();
-
-    await passStartupGrace();
-
-    expect(validator).toHaveBeenCalledTimes(1);
     expect(container.querySelector("[data-testid='main-experience']")).not.toBeNull();
+    expect(validator).toHaveBeenCalledTimes(1);
+    expect(validator).toHaveBeenCalledWith(
+      expect.objectContaining({ userInitiated: false }),
+    );
   });
 
-  it("still validates once after the grace period under React StrictMode", async () => {
+  it("fires the startup announcement without waiting for a gesture", async () => {
+    const validator = vi.fn(async () => ({
+      status: "ready" as const,
+      adapterId: "server-tts",
+    }));
+    __setStartupVoiceValidatorForTests(validator);
+    renderGate();
+    await flush();
+
+    expect(validator).toHaveBeenCalledTimes(1);
+    expect(validator).toHaveBeenCalledWith(
+      expect.objectContaining({ userInitiated: false }),
+    );
+  });
+
+  it("coalesces repeated mounts through startup voice state", async () => {
+    const validator = vi.fn(async () => ({
+      status: "ready" as const,
+      adapterId: "server-tts",
+    }));
+    __setStartupVoiceValidatorForTests(validator);
+    renderGate();
+    await flush();
+
+    act(() => root.unmount());
+    container.remove();
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    renderGate();
+    await flush();
+
+    expect(validator).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the main experience mounted even when validation fails", async () => {
+    __setStartupVoiceValidatorForTests(async () => ({
+      status: "playback-failure",
+      adapterId: "server-tts",
+      message: "Waz received audio but could not play it.",
+    }));
+    renderGate();
+    await flush();
+
+    expect(container.querySelector("[data-testid='main-experience']")).not.toBeNull();
+    expect(container.textContent).not.toMatch(/Voice playback failed/);
+  });
+
+  it("attaches listeners cleanly under React StrictMode", async () => {
     const validator = vi.fn(async () => ({
       status: "ready" as const,
       adapterId: "server-tts",
     }));
     __setStartupVoiceValidatorForTests(validator);
     renderGate({ strict: true });
-
-    await passStartupGrace();
+    await flush();
 
     expect(validator).toHaveBeenCalledTimes(1);
-    expect(container.querySelector("[data-testid='main-experience']")).not.toBeNull();
-  });
-
-  it("opens the main experience only after voice validates as ready", async () => {
-    __setStartupVoiceValidatorForTests(async () => ({
-      status: "ready",
-      adapterId: "server-tts",
-    }));
-    renderGate();
-    await passStartupGrace();
-
-    expect(container.querySelector("[data-testid='main-experience']")).not.toBeNull();
-  });
-
-  it("shows an explicit enable action when audio is blocked until user interaction", async () => {
-    const states: StartupVoiceGateState[] = [
-      {
-        status: "audio-blocked",
-        adapterId: "server-tts",
-        message: "The browser blocked startup audio until you enable Waz voice.",
-      },
-      { status: "ready", adapterId: "server-tts" },
-    ];
-    __setStartupVoiceValidatorForTests(async (opts) => {
-      expect(Boolean(opts?.userInitiated)).toBe(states.length === 1);
-      return states.shift()!;
-    });
-    renderGate();
-    await passStartupGrace();
-
-    const button = container.querySelector<HTMLButtonElement>("button.auth-button");
-    expect(button?.textContent).toBe("Enable Waz voice");
-    expect(container.querySelector("[data-testid='main-experience']")).toBeNull();
-
-    await act(async () => {
-      button!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    expect(container.querySelector("[data-testid='main-experience']")).not.toBeNull();
-  });
-
-  it("keeps startup blocked and offers retry after TTS provider failure", async () => {
-    __setStartupVoiceValidatorForTests(async () => ({
-      status: "provider-failure",
-      adapterId: "server-tts",
-      message: "Waz could not synthesize startup speech.",
-    }));
-    renderGate();
-    await passStartupGrace();
-
-    expect(container.textContent).toMatch(/Voice provider failed/);
-    expect(container.textContent).toMatch(/Waz could not synthesize startup speech/);
-    expect(container.querySelector("[data-testid='main-experience']")).toBeNull();
-    expect(container.querySelector<HTMLButtonElement>("button.auth-button")?.textContent).toBe(
-      "Retry voice startup",
-    );
   });
 });

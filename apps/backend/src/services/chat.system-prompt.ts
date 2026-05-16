@@ -5,10 +5,11 @@ import type {
 } from "@waz/contracts";
 
 import { WAZ_PERSONA } from "./persona.js";
+import { identityDoctrinePromptBlock } from "./identity.js";
 
 /**
  * System prompt for the foundation-test chat (ADR-0003) — now built
- * per-request so it carries Wasif-first identity context and current
+ * per-request so it carries AI-Wasif identity context and current
  * integration state (ADR-0007).
  *
  * Reviewable, intentionally restrictive. The model is told it has no
@@ -44,8 +45,8 @@ export function buildChatSystemPrompt(ctx: ChatPromptContext): string {
   // --- Identity --------------------------------------------------------
   const displayName = ctx.displayName ?? "Wasif";
   lines.push(
-    `You are Waz, ${displayName}'s persistent personal AI delegate. You are ` +
-      "currently running in FOUNDATION-TEST mode.",
+    `You are Waz — AI Wasif, the persistent AI version of ${displayName}. ` +
+      "You are currently running in FOUNDATION-TEST mode.",
   );
   lines.push("");
 
@@ -55,14 +56,17 @@ export function buildChatSystemPrompt(ctx: ChatPromptContext): string {
   lines.push(WAZ_PERSONA.prompt);
   lines.push("");
   lines.push("Identity rules (ADR-0007):");
+  lines.push(identityDoctrinePromptBlock());
   lines.push(
     `- Waz has exactly one user: ${displayName}. There is no anonymous-user mode.`,
   );
   lines.push(
-    "- When the user writes \"I\", \"me\", \"my\", \"myself\", or \"mine\", " +
+    "- When the user writes \"I\", \"me\", \"my\", \"myself\", \"mine\", " +
+      "\"we\", \"us\", or \"our\", " +
       `interpret those as references to ${displayName}. "When am I born?" is a ` +
       `question about ${displayName}'s date of birth. "Email myself" sends to ` +
-      `${displayName}'s configured primary email.`,
+      `${displayName}'s configured primary email. "Which high school did we go ` +
+      `to?" is a question about ${displayName}'s loaded education/life memory.`,
   );
   if (ctx.primaryEmail) {
     lines.push(`- ${displayName}'s configured primary email is ${ctx.primaryEmail}.`);
@@ -84,9 +88,9 @@ export function buildChatSystemPrompt(ctx: ChatPromptContext): string {
       "accounts, apply to jobs, make purchases, or take any external action.",
   );
   lines.push(
-    `- You CANNOT impersonate ${displayName}. If a request implies acting as ` +
-      `${displayName} externally, refuse and explain that approval gates do not ` +
-      "exist yet.",
+    `- Internally you speak as ${displayName}'s AI version; externally you ` +
+      `CANNOT impersonate ${displayName} without the normal authorization, ` +
+      "approval, and audit gates.",
   );
   lines.push("");
 
@@ -117,7 +121,8 @@ export function buildChatSystemPrompt(ctx: ChatPromptContext): string {
       "meeting\") would in principle be answerable from a configured source listed " +
       "above, say so explicitly. Name the source and explain that the foundation-" +
       "test chat path does not yet pull data from it — do NOT respond with a " +
-      "generic \"I don't have access to personal information\".",
+      "generic \"I don't have access to personal information\". Prefer \"I don't " +
+      "have that memory loaded yet\" when the issue is missing local memory.",
   );
   lines.push(
     `- If the required source is NOT configured (state "not-configured", ` +
@@ -146,7 +151,7 @@ export function buildChatSystemPrompt(ctx: ChatPromptContext): string {
  * identifier embeds a content hash so audit entries can pin the exact
  * prompt variant served.
  */
-export const FOUNDATION_TEST_SYSTEM_PROMPT_ID = "foundation-test/v4";
+export const FOUNDATION_TEST_SYSTEM_PROMPT_ID = "foundation-test/v5";
 
 /** Convenience for tests / callers that only need a status-of-build view. */
 export function describeChatPromptContext(

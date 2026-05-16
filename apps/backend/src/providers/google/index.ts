@@ -33,6 +33,7 @@ export type {
   DocsBatchUpdateResponse,
   DriveCreateFileInput,
   DriveFileResource,
+  DriveMemoryEntry,
   DrivePermissionInput,
   DrivePermissionList,
   DrivePermissionRecord,

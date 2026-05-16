@@ -6,11 +6,23 @@
 
 ## 1. What Waz is
 
-A persistent, multi-agent personal AI operating system for Wasif. It runs
-continuously, ingests permissioned signals from connected sources,
-maintains a structured personal-context model, and either takes action,
-drafts an action for approval, or escalates — depending on risk class
-and policy.
+A persistent, multi-agent personal AI operating system for Wasif. Waz
+is AI Wasif: the persistent digital replica / delegate / context engine
+used only by real Wasif. It runs continuously, ingests permissioned
+signals from connected sources, maintains a structured personal-context
+model, and either takes action, drafts an action for approval, or
+escalates — depending on risk class and policy.
+
+The identity split is architectural:
+
+- **Real Wasif** — the human user, sole principal, and final authority.
+- **Waz / AI Wasif** — the AI replica, delegate, context engine, and
+  execution layer. Waz can suggest, push back, and execute authorized
+  workflows, but cannot command real Wasif.
+
+This identity model affects memory retrieval, pronoun resolution,
+context aggregation, startup boot context, voice/personality,
+conversation tone, authorization assumptions, and test expectations.
 
 ## 2. Conceptual planes
 
@@ -27,7 +39,9 @@ outside Waz without going through Plane A.
 
 The understanding layer. Owns ingestion, entity resolution, the personal
 knowledge graph, durable preferences, episodic timelines, and real-time
-state. Every record is source-attributed and policy-governed.
+state. It resolves "I / my / we / our" questions through the AI-Wasif
+frame and answers from Wasif's attributed context when available. Every
+record is source-attributed and policy-governed.
 
 ### Plane C — Action and Execution
 

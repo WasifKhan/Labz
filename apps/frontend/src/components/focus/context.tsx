@@ -134,6 +134,7 @@ export function sameFocus(a: FocusState, b: FocusState): boolean {
 
 const KNOWN_KINDS: ReadonlySet<FocusKind> = new Set<FocusKind>([
   "gmail-message",
+  "gmail-compose",
   "calendar-event",
   "drive-file",
   "job",

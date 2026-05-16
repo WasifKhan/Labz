@@ -79,9 +79,13 @@ export type ValidationProbe = (
   channelsChecked: ApplicationValidationChannel[];
 }>;
 
-const FIXED_VALIDATION_REASON =
-  "Wire-level submission is §12-deferred (ADR-0010). The runner staged " +
-  "every field above but did not POST to the provider.";
+export type ApplicationProgressCallback = (
+  step: ApplicationProgressStep,
+) => void | Promise<void>;
+
+const PREVIEW_SUBMIT_SKIP_REASON =
+  "Preview execution path only: no provider POST was issued. Live " +
+  "wire/browser submit paths run outside this runner when enabled.";
 
 /**
  * Execute the plan for one canonical job. Validation is delegated to
@@ -91,12 +95,14 @@ const FIXED_VALIDATION_REASON =
 export async function runApplication(
   inputs: RunnerInputs,
   validate: ValidationProbe,
+  onProgress?: ApplicationProgressCallback,
 ): Promise<RunnerOutcome> {
   const provider = inputs.canonical.primaryProvider;
   const plan = buildPlan(provider, inputs);
   const steps: ApplicationProgressStep[] = [];
   for (const step of plan) {
     steps.push(step);
+    await onProgress?.(step);
   }
   // Run the validation probe regardless of provider — Gmail-based
   // confirmation detection works the same way for all of them.
@@ -124,7 +130,7 @@ export async function runApplication(
   }
   // Append the validation step at the end of the trail so the
   // operator can see what was checked alongside the field-level steps.
-  steps.push({
+  const validationStep: ApplicationProgressStep = {
     stage: "submitted",
     label: validationStepLabel(validation.outcome),
     status: validationStepStatus(validation.outcome),
@@ -134,7 +140,9 @@ export async function runApplication(
       kind: "action",
       actionId: "validate-server-response",
     },
-  });
+  };
+  steps.push(validationStep);
+  await onProgress?.(validationStep);
   return { steps, validation };
 }
 
@@ -372,7 +380,7 @@ function pushSubmitDeferred(
     label: "Click submit",
     status: "skipped",
     at,
-    note: FIXED_VALIDATION_REASON,
+    note: PREVIEW_SUBMIT_SKIP_REASON,
     detail: { kind: "action", actionId: "click-submit" },
   });
 }
@@ -440,7 +448,7 @@ function validationStepLabel(
     case "unverified":
       return "Submitted but unverified";
     case "deferred":
-      return "Submission deferred (§12)";
+      return "Verification unavailable";
     case "failed":
       return "Validation failed";
     case "unsupported":

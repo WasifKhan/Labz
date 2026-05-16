@@ -15,10 +15,11 @@ prints the URL.
    automated value invention — see root `CLAUDE.md` §6).
 2. Verify Docker is installed and the daemon is reachable.
 3. Run the executable script `./scripts/Waz` which:
-   - `docker compose build`
-   - `docker compose up -d`
+   - quietly builds the backend and frontend images
+   - quietly starts Postgres and the backend
    - Polls `http://localhost:4000/health` until it returns 200 or
-     a 60s timeout elapses.
+     a 300s timeout elapses, with occasional still-waiting lines
+   - quietly starts the frontend after backend health is ready
    - Polls `http://localhost:5173/` until it returns 200.
    - Prints the local URLs.
 4. Report what came up and what didn't. Do not silently mask
@@ -53,6 +54,8 @@ Surface readiness:
 
 No secrets are printed. The Google status line is derived from
 `GET /api/google/status`, which redacts secrets at the server.
+Set `WAZ_VERBOSE=1` before running the script to show raw Docker
+Compose output while debugging.
 
 ## Tear-down
 

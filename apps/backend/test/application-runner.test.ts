@@ -19,9 +19,9 @@ import {
 /**
  * Unit coverage for the application runner. Validates the
  * provider-handler plans, redaction of sensitive values, and the
- * runner's honest §12-deferred behaviour: the "Click submit" step is
- * always emitted as `skipped`, and the final validation step
- * reflects the probe's verdict verbatim.
+ * runner's honest preview-only behaviour: the "Click submit" step is
+ * emitted as `skipped` on this non-live path, and the final validation
+ * step reflects the probe's verdict verbatim.
  */
 
 function makeCanonical(provider: JobProviderId): CanonicalJob {
@@ -105,11 +105,11 @@ describe("redact()", () => {
 });
 
 describe("runApplication", () => {
-  it("emits a Greenhouse plan with the redacted email field and a §12-deferred submit", async () => {
+  it("emits a Greenhouse preview plan with the redacted email field and a skipped submit", async () => {
     const inputs = makeInputs("greenhouse");
     const probe = async () => ({
       outcome: "deferred" as const,
-      reason: "Wire-level POST is §12-deferred.",
+      reason: "Gmail confirmation lookup is unavailable.",
       channelsChecked: ["wire-level-submit"] as ApplicationValidationChannel[],
       evidence: null as ApplicationValidationEvidence | null,
     });
@@ -171,6 +171,26 @@ describe("runApplication", () => {
     assert.ok(out.validation.evidence);
   });
 
+  it("streams every field-level plan step through the progress callback", async () => {
+    const inputs = makeInputs("greenhouse");
+    const streamed: string[] = [];
+    const probe = async () => ({
+      outcome: "deferred" as const,
+      reason: "Gmail confirmation lookup is unavailable.",
+      channelsChecked: ["wire-level-submit"] as ApplicationValidationChannel[],
+      evidence: null as ApplicationValidationEvidence | null,
+    });
+
+    const out = await runApplication(inputs, probe, async (step) => {
+      streamed.push(step.label);
+    });
+
+    assert.deepEqual(streamed, out.steps.map((s) => s.label));
+    assert.ok(streamed.some((label) => label.startsWith("First name:")));
+    assert.ok(streamed.some((label) => label.startsWith("Last name:")));
+    assert.ok(streamed.some((label) => label.startsWith("Attaching resume:")));
+  });
+
   it("emits 'requires_user_input' on the validation step when the probe is uncertain", async () => {
     const inputs = makeInputs("ashby");
     const probe = async () => ({
@@ -190,7 +210,7 @@ describe("runApplication", () => {
     inputs.resume = null;
     const out = await runApplication(inputs, async () => ({
       outcome: "deferred" as const,
-      reason: "Wire-level POST §12-deferred.",
+      reason: "Gmail confirmation lookup is unavailable.",
       channelsChecked: [],
       evidence: null,
     }));

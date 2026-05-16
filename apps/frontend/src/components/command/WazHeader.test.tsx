@@ -4,7 +4,8 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import type { WakeupGreeting } from "../../lib/greeting";
-import { emitVoiceStatus } from "../../lib/voice/status";
+import { __setVoiceCheckVerifierForTests } from "../../lib/voice/check";
+import { __resetStartupVoiceForTests } from "../../lib/voice/startup";
 import { FocusProvider } from "../focus/context";
 import { CommandProvider, useCommand } from "./context";
 import { WazHeader, __resetWakeupForTests } from "./WazHeader";
@@ -37,6 +38,8 @@ beforeEach(() => {
   document.body.appendChild(container);
   root = createRoot(container);
   __resetWakeupForTests();
+  __resetStartupVoiceForTests();
+  __setVoiceCheckVerifierForTests(null);
   speakCalls.length = 0;
   originalFetch = globalThis.fetch;
   delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
@@ -48,6 +51,7 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   globalThis.fetch = originalFetch!;
+  __setVoiceCheckVerifierForTests(null);
 });
 
 const noop = () => {};
@@ -240,6 +244,7 @@ describe("WazHeader", () => {
 
   it("records spoken chat turns through the same session log path", async () => {
     installChatFetch("I heard the voice question.");
+    __setVoiceCheckVerifierForTests(async () => ({ passed: true, score: 0.91 }));
     let recognition: FakeRecognition | null = null;
     installFakeSpeechRecognition((rec) => {
       recognition = rec;
@@ -257,6 +262,75 @@ describe("WazHeader", () => {
     expect(messages.map((m) => `${m.speaker}:${m.content}`)).toEqual([
       "Wasif:Who is Mia?",
       "Waz:I heard the voice question.",
+    ]);
+  });
+
+  it("blocks spoken chat with the exact Wasif-only refusal when the voice gate fails", async () => {
+    installChatFetch("This should not be called.");
+    __setVoiceCheckVerifierForTests(async () => ({
+      passed: false,
+      message: "Sorry, I only talk to Wasif",
+      score: 0.2,
+    }));
+    let recognition: FakeRecognition | null = null;
+    installFakeSpeechRecognition((rec) => {
+      recognition = rec;
+    });
+    renderHeader();
+    const mic = container.querySelector<HTMLButtonElement>("button.waz-header-mic")!;
+
+    await act(async () => {
+      mic.click();
+      recognition?.emitResult("Who is Mia?");
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector(".waz-header-reply-error")?.textContent).toBe(
+      "Sorry, I only talk to Wasif",
+    );
+    expect(commandDriver().sessionMessages).toHaveLength(0);
+    expect(speakCalls).toContain("Sorry, I only talk to Wasif");
+  });
+
+  it("ignores passive background speech that is not addressed to Waz", async () => {
+    installChatFetch("This should not be called.");
+    __setVoiceCheckVerifierForTests(async () => ({ passed: true, score: 0.9 }));
+    const recognitions: FakeRecognition[] = [];
+    installFakeSpeechRecognition((rec) => {
+      recognitions.push(rec);
+    });
+    renderHeader();
+
+    await act(async () => {
+      recognitions[0]?.emitResult("show me the email");
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(commandDriver().sessionMessages).toHaveLength(0);
+  });
+
+  it("dispatches passive speech only after Waz is addressed and the voice gate passes", async () => {
+    installChatFetch("I heard the passive command.");
+    __setVoiceCheckVerifierForTests(async () => ({ passed: true, score: 0.9 }));
+    const recognitions: FakeRecognition[] = [];
+    installFakeSpeechRecognition((rec) => {
+      recognitions.push(rec);
+    });
+    renderHeader();
+
+    await act(async () => {
+      recognitions[0]?.emitSpeechStart();
+      recognitions[0]?.emitResult("Hey Waz, who is Mia?");
+      await Promise.resolve();
+      await Promise.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(commandDriver().sessionMessages.map((m) => `${m.speaker}:${m.content}`)).toEqual([
+      "Wasif:who is Mia?",
+      "Waz:I heard the passive command.",
     ]);
   });
 });
@@ -281,11 +355,13 @@ function installChatFetch(content: string) {
 
 class FakeRecognition {
   lang = "";
+  continuous = false;
   interimResults = false;
   maxAlternatives = 1;
   onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null = null;
   onerror: (() => void) | null = null;
   onend: (() => void) | null = null;
+  onspeechstart: (() => void) | null = null;
   start() {}
   stop() {
     this.onend?.();
@@ -296,6 +372,9 @@ class FakeRecognition {
   emitResult(transcript: string) {
     this.onresult?.({ results: [[{ transcript }]] });
     this.onend?.();
+  }
+  emitSpeechStart() {
+    this.onspeechstart?.();
   }
 }
 
@@ -358,14 +437,23 @@ describe("WazHeader — wakeup greeting", () => {
     expect(greetingEl?.textContent).toBe("First.");
   });
 
-  it("speaks the wakeup greeting at most once across remounts", () => {
+  it("speaks the wakeup greeting on the first user gesture and at most once across remounts", () => {
     renderHeader(makeGreeting());
+    // Browser autoplay policy gates audio behind a gesture; nothing
+    // should play until the user interacts.
+    expect(speakCalls.length).toBe(0);
+    act(() => {
+      document.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    });
     expect(speakCalls.length).toBe(1);
     act(() => root.unmount());
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
     renderHeader(makeGreeting());
+    act(() => {
+      document.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    });
     expect(speakCalls.length).toBe(1);
   });
 
@@ -373,17 +461,17 @@ describe("WazHeader — wakeup greeting", () => {
     const g = makeGreeting();
     g.shouldSpeak = false;
     renderHeader(g);
+    act(() => {
+      document.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    });
     expect(speakCalls.length).toBe(0);
   });
 
-  it("surfaces a single sound action when the browser requires a gesture", () => {
+  it("does not surface a manual sound action when autoplay is blocked", () => {
     renderHeader(makeGreeting("Tap test."));
-    act(() => {
-      emitVoiceStatus({ reason: "autoplay-required", adapterId: "server-tts" });
-    });
     const action = container.querySelector<HTMLButtonElement>(
       "button.waz-header-sound-action",
     );
-    expect(action?.textContent).toBe("Enable sound");
+    expect(action).toBeNull();
   });
 });

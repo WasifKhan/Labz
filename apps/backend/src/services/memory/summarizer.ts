@@ -1,7 +1,7 @@
 import type { LlmProvider } from "../../providers/openai.js";
 
 import type { AuditLog } from "../audit.js";
-import { authorize } from "../permissions.js";
+import { auditAction, authorize } from "../permissions.js";
 
 import type { ConversationService } from "./conversation.js";
 
@@ -108,11 +108,9 @@ export class SessionSummarizerService {
       // caller can act if needed.
     }
 
-    this.audit.append({
+    auditAction(this.audit, {
       actor: ACTOR,
       actionClass: "waz.memory.session.summarize",
-      riskClass: "low",
-      reversibility: "reversible",
       target: `conversation:${sessionId}`,
       outcome: "success",
       detail: {
@@ -146,11 +144,9 @@ export class SessionSummarizerService {
         const r = await this.refresh(s.id);
         out.push(r);
       } catch (err) {
-        this.audit.append({
+        auditAction(this.audit, {
           actor: ACTOR,
           actionClass: "waz.memory.session.summarize",
-          riskClass: "low",
-          reversibility: "reversible",
           target: `conversation:${s.id}`,
           outcome: "failure",
           detail: {
@@ -174,7 +170,7 @@ export class SessionSummarizerService {
       .join("\n");
     const systemPrompt = [
       "You produce a SHORT rolling summary of a single chat session.",
-      "Audience: Wasif's persistent personal AI. Future turns reuse this summary as prompt context.",
+      "Audience: Waz — AI Wasif. Future turns reuse this summary as prompt context.",
       "Style: 2-4 plain-prose sentences, third-person about Wasif.",
       "Include: current goal, recent decisions, unresolved questions, emotional tone if salient.",
       "Skip: pleasantries, model boilerplate, the contents of any system message.",
