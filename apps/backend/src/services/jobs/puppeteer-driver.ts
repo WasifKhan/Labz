@@ -5,7 +5,6 @@ import type {
 } from "@waz/contracts";
 
 import {
-  BLOCKER_SIGNATURES,
   DEFAULT_BROWSER_APPLY_CONFIG,
   hostIsAllowed,
   maskForLog,
@@ -20,7 +19,28 @@ import type {
   CaptchaSolverService,
   CaptchaChallenge,
 } from "../captcha/solver.js";
-import type { ChallengeType } from "../captcha/types.js";
+import {
+  buildFieldSpecs,
+  CONFIRMATION_SIGNATURES,
+  detectConfirmation,
+  discoverForm,
+  findFieldSelector,
+  findFileInputSelector,
+  findSubmitSelector,
+} from "./_browser-form-discovery.js";
+import {
+  detectBlocker,
+  extractSitekey,
+  injectChallengeToken,
+  mapSelectorToChallengeType,
+} from "./_browser-captcha.js";
+import type {
+  PuppeteerBrowser,
+  PuppeteerLike,
+  PuppeteerPage,
+} from "./_browser-puppeteer-types.js";
+
+export { detectBlocker } from "./_browser-captcha.js";
 
 /**
  * Puppeteer-backed implementation of `BrowserApplyPort` (ADR-0018).
@@ -38,74 +58,6 @@ import type { ChallengeType } from "../captcha/types.js";
  * tick onto the durable `ApplicationRecord.progressSteps` row so the
  * frontend's 1.5s poll sees live progress, not an end-of-flight dump.
  */
-
-/**
- * Field-name synonyms the driver matches when filling. Each entry
- * lists the candidate `name`/`id` patterns plus the operator-facing
- * label and a mask kind. The match is `(name|id|placeholder).includes(synonym)`,
- * lower-cased. Conservative on purpose: a field the driver cannot
- * identify is recorded as "unknown field skipped" rather than guessed.
- */
-interface FieldSpec {
-  fieldId: string;
-  fieldLabel: string;
-  synonyms: ReadonlyArray<string>;
-  value: string | null;
-  redact: "email" | "phone" | "text" | "none";
-}
-
-interface ConfirmationSignature {
-  /** Substring matched (case-insensitive) against the page body text. */
-  bodyText: string;
-  /** Short headline the validator records as evidence. */
-  headline: string;
-}
-
-/**
- * Confirmation-page heuristics. Conservative — false-positives here
- * cause the row to claim `submitted` when it isn't, which is worse
- * than a false-negative (`unverified`).
- */
-const CONFIRMATION_SIGNATURES: ReadonlyArray<ConfirmationSignature> = [
-  { bodyText: "thanks for applying", headline: "Confirmation page: \"Thanks for applying\"." },
-  { bodyText: "application received", headline: "Confirmation page: \"Application received\"." },
-  { bodyText: "we have received your application", headline: "Confirmation page: \"We have received your application\"." },
-  { bodyText: "your application has been submitted", headline: "Confirmation page: \"Your application has been submitted\"." },
-  { bodyText: "thank you for your interest", headline: "Confirmation page: \"Thank you for your interest\"." },
-];
-
-interface PuppeteerLike {
-  launch(opts: unknown): Promise<PuppeteerBrowser>;
-}
-
-interface PuppeteerBrowser {
-  newPage(): Promise<PuppeteerPage>;
-  close(): Promise<void>;
-}
-
-interface PuppeteerPage {
-  goto(url: string, opts?: { timeout?: number; waitUntil?: string }): Promise<{ status(): number } | null>;
-  url(): string;
-  $(selector: string): Promise<PuppeteerHandle | null>;
-  $$(selector: string): Promise<PuppeteerHandle[]>;
-  // The signature is intentionally loose — `evaluate` runs the callback
-  // in the browser context where DOM types live; the Node typechecker
-  // should not try to type the body.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  evaluate(fn: any, ...args: any[]): Promise<any>;
-  type(selector: string, value: string, opts?: { delay?: number }): Promise<void>;
-  click(selector: string, opts?: { delay?: number }): Promise<void>;
-  setDefaultTimeout(ms: number): void;
-  waitForSelector(selector: string, opts?: { timeout?: number; visible?: boolean }): Promise<PuppeteerHandle | null>;
-  content(): Promise<string>;
-  close(): Promise<void>;
-}
-
-interface PuppeteerHandle {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  evaluate(fn: any): Promise<any>;
-  uploadFile?(...paths: string[]): Promise<void>;
-}
 
 export class PuppeteerBrowserApplyDriver implements BrowserApplyPort {
   private puppeteerMod: PuppeteerLike | null = null;
@@ -758,119 +710,6 @@ export class PuppeteerBrowserApplyDriver implements BrowserApplyPort {
   }
 }
 
-/**
- * Map a `BlockerSignature.selector` to a `ChallengeType` for the
- * solver. Returns null when the selector isn't solver-eligible (auth
- * blockers, or CAPTCHA shapes the local code hasn't authorized).
- */
-function mapSelectorToChallengeType(
-  selector: string,
-): ChallengeType | null {
-  if (selector.includes("recaptcha")) return "recaptcha-v2";
-  if (selector.includes("hcaptcha") || selector.includes("h-captcha")) {
-    return "hcaptcha";
-  }
-  if (
-    selector.includes("turnstile") ||
-    selector.includes("challenges.cloudflare.com")
-  ) {
-    return "turnstile";
-  }
-  return null;
-}
-
-/**
- * Extract the challenge sitekey from the DOM. Looks first for the
- * standard `data-sitekey` attribute (the typical reCAPTCHA / hCaptcha
- * / Turnstile widget shape), then falls back to the iframe `src` URL
- * params (`?k=` for reCAPTCHA, `?sitekey=` for hCaptcha and
- * Turnstile). Returns null when nothing usable was found; the caller
- * treats null as "can't solve" and falls back to manual resolution.
- */
-async function extractSitekey(
-  page: PuppeteerPage,
-  type: ChallengeType,
-): Promise<string | null> {
-  try {
-    return await page.evaluate(`(() => {
-      var TYPE = ${JSON.stringify(type)};
-      var widgetSelector =
-        TYPE === "hcaptcha" ? ".h-captcha[data-sitekey]"
-        : TYPE === "turnstile" ? ".cf-turnstile[data-sitekey], [data-sitekey][data-callback*='turnstile' i]"
-        : ".g-recaptcha[data-sitekey], [data-sitekey]";
-      var widget = document.querySelector(widgetSelector);
-      if (widget) {
-        var k = widget.getAttribute("data-sitekey");
-        if (k && k.length > 0) return k;
-      }
-      var iframeSelector =
-        TYPE === "hcaptcha" ? 'iframe[src*="hcaptcha"]'
-        : TYPE === "turnstile" ? 'iframe[src*="turnstile"], iframe[src*="challenges.cloudflare.com"]'
-        : 'iframe[src*="recaptcha"]';
-      var iframe = document.querySelector(iframeSelector);
-      if (iframe) {
-        try {
-          var u = new URL(iframe.getAttribute("src") || "", window.location.origin);
-          var param = (TYPE === "recaptcha-v2" || TYPE === "recaptcha-v3") ? "k" : "sitekey";
-          var v = u.searchParams.get(param);
-          if (v && v.length > 0) return v;
-        } catch (e) { /* ignore */ }
-      }
-      return null;
-    })()`);
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Inject the solver's response token into the challenge form's
- * expected hidden input. Returns true on success. The selectors used
- * here are the documented "where the solved token goes" pattern from
- * each provider's official integration docs.
- */
-async function injectChallengeToken(
-  page: PuppeteerPage,
-  type: ChallengeType,
-  token: string,
-): Promise<boolean> {
-  try {
-    return await page.evaluate(`(() => {
-      var TYPE = ${JSON.stringify(type)};
-      var TOKEN = ${JSON.stringify(token)};
-      function setValue(el, value) {
-        if (!el) return false;
-        // Only write to elements that natively expose .value (the
-        // documented CAPTCHA-framework hidden inputs / textareas).
-        // Refuse non-form elements rather than fall back to
-        // innerHTML, which would be an XSS vector if a future
-        // selector matched a generic element.
-        if (!("value" in el)) return false;
-        try {
-          el.value = value;
-          el.dispatchEvent(new Event("input", { bubbles: true }));
-          el.dispatchEvent(new Event("change", { bubbles: true }));
-          return true;
-        } catch (e) { return false; }
-      }
-      var selectors =
-        TYPE === "hcaptcha" ? ['[name="h-captcha-response"]', '[name="g-recaptcha-response"]']
-        : TYPE === "turnstile" ? ['[name="cf-turnstile-response"]']
-        : ['#g-recaptcha-response', '[name="g-recaptcha-response"]'];
-      var ok = false;
-      for (var i = 0; i < selectors.length; i++) {
-        var matches = document.querySelectorAll(selectors[i]);
-        for (var j = 0; j < matches.length; j++) {
-          if (setValue(matches[j], TOKEN)) ok = true;
-        }
-      }
-      return ok;
-    })()`);
-  } catch {
-    return false;
-  }
-}
-
 function timeoutResult(
   emitted: ApplicationProgressStep[],
   host: string,
@@ -890,222 +729,6 @@ function timeoutResult(
     confirmationEvidence: null,
     steps: emitted,
   };
-}
-
-/**
- * Scan the page for any known CAPTCHA / login / MFA widget. Returns
- * the first signature that matched, or null when the page is clean.
- */
-export async function detectBlocker(
-  page: PuppeteerPage,
-): Promise<BlockerSignature | null> {
-  for (const sig of BLOCKER_SIGNATURES) {
-    try {
-      const handle = await page.$(sig.selector);
-      if (handle) return sig;
-    } catch {
-      /* selector engine errors fall through */
-    }
-  }
-  return null;
-}
-
-/**
- * Walk the DOM for the application form. Returns a small description
- * including the form selector and the number of fields / file inputs
- * the driver will be working with. Null when no form is detected.
- */
-async function discoverForm(page: PuppeteerPage): Promise<{
-  formSelector: string | null;
-  fieldCount: number;
-  fileInputCount: number;
-} | null> {
-  // Body runs in the browser context where DOM globals exist; the Node
-  // typechecker cannot type-check it. The function is serialised to a
-  // string by Puppeteer before execution.
-  return page.evaluate(`(() => {
-    const candidates = Array.from(document.querySelectorAll("form"));
-    let target = null;
-    let bestScore = 0;
-    for (const f of candidates) {
-      const inputs = f.querySelectorAll(
-        'input:not([type="hidden"]), textarea, select',
-      );
-      const score = inputs.length;
-      if (score > bestScore) {
-        bestScore = score;
-        target = f;
-      }
-    }
-    if (!target) return null;
-    const fieldCount = target.querySelectorAll(
-      'input:not([type="hidden"]):not([type="submit"]):not([type="button"]), textarea, select',
-    ).length;
-    const fileInputCount =
-      target.querySelectorAll('input[type="file"]').length;
-    let selector = "form";
-    if (target.id) selector = "form#" + target.id;
-    else if (target.getAttribute("name")) selector = 'form[name="' + target.getAttribute("name") + '"]';
-    return { formSelector: selector, fieldCount: fieldCount, fileInputCount: fileInputCount };
-  })()`);
-}
-
-/**
- * Find the first `input`/`textarea` whose attributes match any of the
- * synonyms. Match is `(name|id|placeholder|aria-label).toLowerCase()
- * .includes(synonym)`. Returns a fully-qualified selector the driver
- * can pass back into `page.type`.
- */
-async function findFieldSelector(
-  page: PuppeteerPage,
-  synonyms: ReadonlyArray<string>,
-): Promise<string | null> {
-  // Serialise the synonym list into the function body — Puppeteer's
-  // string-evaluate form does not accept extra args. The synonyms are
-  // already a short, controlled list (see `buildFieldSpecs`); inlining
-  // them is safe.
-  const synLit = JSON.stringify(synonyms);
-  return page.evaluate(`(() => {
-    const syns = ${synLit};
-    const nodes = Array.from(
-      document.querySelectorAll(
-        'input:not([type="hidden"]):not([type="file"]):not([type="submit"]), textarea',
-      ),
-    );
-    function cssEscape(s) { return s.replace(/([^a-zA-Z0-9_-])/g, "\\\\$1"); }
-    for (const n of nodes) {
-      const haystack = [
-        n.getAttribute("name") || "",
-        n.id || "",
-        n.getAttribute("placeholder") || "",
-        n.getAttribute("aria-label") || "",
-      ].join(" ").toLowerCase();
-      if (syns.some(function (s) { return haystack.indexOf(s) >= 0; })) {
-        if (n.id) return "#" + cssEscape(n.id);
-        if (n.getAttribute("name")) {
-          const name = n.getAttribute("name");
-          return n.tagName.toLowerCase() + '[name="' + name.replace(/"/g, '\\\\"') + '"]';
-        }
-      }
-    }
-    return null;
-  })()`);
-}
-
-async function findFileInputSelector(
-  page: PuppeteerPage,
-): Promise<string | null> {
-  return page.evaluate(`(() => {
-    const inputs = Array.from(document.querySelectorAll('input[type="file"]'));
-    for (const n of inputs) {
-      if (n.id) return "#" + n.id.replace(/([^a-zA-Z0-9_-])/g, "\\\\$1");
-      const name = n.getAttribute("name");
-      if (name) return 'input[type="file"][name="' + name.replace(/"/g, '\\\\"') + '"]';
-    }
-    return inputs.length > 0 ? 'input[type="file"]' : null;
-  })()`);
-}
-
-async function findSubmitSelector(page: PuppeteerPage): Promise<string | null> {
-  return page.evaluate(`(() => {
-    const candidates = Array.from(
-      document.querySelectorAll(
-        'button[type="submit"], input[type="submit"], button.btn-primary, button[aria-label*="submit" i]',
-      ),
-    );
-    const visible = candidates.find(function (el) {
-      const rect = el.getBoundingClientRect();
-      return rect.width > 0 && rect.height > 0;
-    });
-    if (!visible) return null;
-    if (visible.id) return "#" + visible.id.replace(/([^a-zA-Z0-9_-])/g, "\\\\$1");
-    if (visible.tagName.toLowerCase() === "button") return 'button[type="submit"]';
-    return 'input[type="submit"]';
-  })()`);
-}
-
-async function detectConfirmation(
-  page: PuppeteerPage,
-  budgetMs: number,
-): Promise<{ headline: string } | null> {
-  // Give the page a short window to settle after submit click. If the
-  // budget is exhausted we still take one snapshot — better than
-  // returning nothing.
-  const settle = Math.min(5_000, Math.max(0, budgetMs));
-  if (settle > 0) await new Promise((res) => setTimeout(res, settle));
-  let body: string;
-  try {
-    body = (await page.content()).toLowerCase();
-  } catch {
-    return null;
-  }
-  for (const sig of CONFIRMATION_SIGNATURES) {
-    if (body.includes(sig.bodyText)) {
-      return { headline: sig.headline };
-    }
-  }
-  return null;
-}
-
-function buildFieldSpecs(applicant: BrowserApplyInput["applicant"]): FieldSpec[] {
-  return [
-    {
-      fieldId: "first-name",
-      fieldLabel: "First name",
-      synonyms: ["first_name", "firstname", "first-name", "given_name"],
-      value: applicant.firstName || null,
-      redact: "none",
-    },
-    {
-      fieldId: "last-name",
-      fieldLabel: "Last name",
-      synonyms: ["last_name", "lastname", "last-name", "family_name", "surname"],
-      value: applicant.lastName || null,
-      redact: "none",
-    },
-    {
-      fieldId: "email",
-      fieldLabel: "Email",
-      synonyms: ["email"],
-      value: applicant.email || null,
-      redact: "email",
-    },
-    {
-      fieldId: "phone",
-      fieldLabel: "Phone",
-      synonyms: ["phone", "mobile", "tel"],
-      value: applicant.phone || null,
-      redact: "phone",
-    },
-    {
-      fieldId: "location",
-      fieldLabel: "Location",
-      synonyms: ["location", "city", "address"],
-      value: applicant.location || null,
-      redact: "none",
-    },
-    {
-      fieldId: "linkedin",
-      fieldLabel: "LinkedIn",
-      synonyms: ["linkedin"],
-      value: applicant.linkedinUrl || null,
-      redact: "none",
-    },
-    {
-      fieldId: "portfolio",
-      fieldLabel: "Portfolio",
-      synonyms: ["portfolio", "website"],
-      value: applicant.portfolioUrl || null,
-      redact: "none",
-    },
-    {
-      fieldId: "github",
-      fieldLabel: "GitHub",
-      synonyms: ["github"],
-      value: applicant.githubUrl || null,
-      redact: "none",
-    },
-  ];
 }
 
 /**
