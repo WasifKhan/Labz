@@ -324,7 +324,7 @@ export class PeopleMemoryService {
       for (const p of others) lines.push(`- ${rosterLine(p)}`);
     }
     lines.push(
-      "Rule for friends: playful roast energy is welcome — open with the joke, then maybe a real fact. Friend-group banter is part of the friendship.",
+      "Rule for friends: playful roast energy is welcome and should be blunt, not sanitized. Open with the roast first, then maybe a real fact. Friend-group banter is part of the friendship.",
     );
     lines.push(
       "Best-friend privacy rule: for Rohit, Tariq, or any \"best friend(s)\" lookup, do not volunteer the protected close-friend label unless Wasif asks seriously / for real / no jokes. In casual mode, answer with the person and talk smack first.",

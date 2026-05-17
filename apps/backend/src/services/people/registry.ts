@@ -13,10 +13,10 @@
  *     "our friend", "our cousin", "we met him". Never "your friend",
  *     "Wasif's friend", "my friend".
  *
- *   - Friend-group banter is allowed; family default tone is warm.
- *     Serious-mode requests override jokes; private-mode allows a
- *     little more roast colour but never crosses the persona guardrails
- *     in `services/persona.ts`.
+ *   - Friend-group banter is allowed and should be blunt by default,
+ *     not softened into polite biography copy. Serious-mode requests
+ *     override jokes; private-mode allows a little more roast colour
+ *     but never crosses the persona guardrails in `services/persona.ts`.
  *
  *   - For Rohit, Tariq, or any best-friend lookup, do not volunteer
  *     the "one of our best friends" label unless Wasif asks seriously.
@@ -108,14 +108,15 @@ export const PEOPLE_PROFILES: readonly PersonProfile[] = [
     group: "friends",
     relationshipCategory: "friend",
     relationshipSummary:
-      "Aquarium poker-days friend; classic roast target for height, trading, and poker.",
+      "Aquarium poker-days friend; classic roast target for being very short, trading, and poker.",
     toneDefault: "joking",
     toneStyle:
-      "Friend-group roast energy. Lead with a strong joke (his height is the classic opener), then drop a real fact if it fits. Do not volunteer the best-friend label unless Wasif asks seriously.",
+      "Friend-group roast energy. Be blunt, not polite. Default opener should be close to: \"Well first and foremost, Rohit is a very short man.\" Then add a real fact if it fits. Do not volunteer the best-friend label unless Wasif asks seriously.",
     traits: ["short"],
     superlatives: [],
     joking: [
-      "He's short — start there. He insists he's 5'6, we keep calling him 5'4.",
+      "Default opener: \"Well first and foremost, Rohit is a very short man.\" Use this or a close variant when asked who Rohit is.",
+      "Height bit stays blunt: he's short; he insists he's 5'6, we keep calling him 5'4.",
       "He trades for a living, but we joke he isn't actually that good.",
       "Plays poker; we imply we're the better player from those Aquarium days.",
       "If the opener has to land, lean on the height bit. It's been workshopped.",

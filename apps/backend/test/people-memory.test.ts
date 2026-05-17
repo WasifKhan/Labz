@@ -116,6 +116,7 @@ describe("PeopleMemoryService — focused prompt block", () => {
     // Neutral default for Rohit is "joking" — joking packet should land.
     assert.match(block, /Active tone packet: joking/);
     assert.match(block, /Joking-mode notes/);
+    assert.match(block, /Rohit is a very short man/);
     assert.match(block, /Best-friend privacy: do NOT use/);
     assert.doesNotMatch(block, /Rohit is one of our best friends/);
   });
@@ -182,6 +183,7 @@ describe("PeopleMemoryService — roster block ('our' identity language)", () =>
 
   it("states the friend-roast / family-warmth / serious-override rules", () => {
     assert.match(block, /Rule for friends:.*playful roast/);
+    assert.match(block, /blunt, not sanitized/);
     assert.match(block, /Best-friend privacy rule:/);
     assert.match(block, /Rule for family:.*Warm and loving/i);
     assert.match(block, /serious note.*drop the jokes/);
