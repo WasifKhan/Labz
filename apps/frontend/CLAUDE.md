@@ -118,7 +118,8 @@ lives here.
 - Authorization decisions (the backend / runtime decide; the UI
   reflects).
 - Audit-log production (server-side).
-- Integration code (lives in [`../../integrations/`](../../integrations/)).
+- Integration specs live in [`../../docs/integrations/`](../../docs/integrations/);
+  current provider code lives under [`../backend/src/providers/`](../backend/src/providers/).
 
 ## Common mistakes to avoid
 

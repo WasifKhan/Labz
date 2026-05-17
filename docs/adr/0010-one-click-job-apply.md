@@ -110,11 +110,11 @@ The substantive risks that the approval gate exists to mitigate are
 
 - The apply flow is genuinely one-click. Wasif clicks once; Waz
   stages the application; the row transitions to `applied`.
-- The `ApprovalInbox` no longer receives `jobs.application.submit`
-  approval requests. (It still receives Gmail-send, Drive-delete,
-  calendar-mutation, etc., which keep their `requiresFreshApproval`
+- Job submit no longer creates `jobs.application.submit` approval
+  requests. Gmail-send, Drive-delete, calendar-mutation, and other
+  non-apply mutation surfaces keep their `requiresFreshApproval`
   classification — root `CLAUDE.md` §5.4 stays in force everywhere
-  else.)
+  else.
 - An attacker who can trigger an apply click cannot exfiltrate or
   externally transmit data: the §12 floor still prevents any real
   POST. They can fill the local audit log with apply attempts; that

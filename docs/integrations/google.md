@@ -19,7 +19,7 @@ by:
 - The **Task Execution Agent** for the mutation action classes in
   §5, each routed through the approval gate.
 - The home-page UI in `apps/frontend/` via the backend's snippet and
-  approval-card routes.
+  approval routes.
 
 Use cases authorized today:
 

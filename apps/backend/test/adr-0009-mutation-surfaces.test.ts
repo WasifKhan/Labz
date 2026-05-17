@@ -467,15 +467,7 @@ describe("ADR-0009 §2 — calendar attendee-tier classifier", () => {
 });
 
 /**
- * Loads the exported classifier from `services/google-mutations.ts`.
- *
- * The classifier is a pure function (proposedAttendees, selfEmail) →
- * action-class string. This loader adapts the older test-side signature
- * `{ attendees, selfEmail }` to the named-export contract so the suite
- * remains green against the canonical helper.
- */
-/**
- * Loads the exported classifier from `services/google-mutations.ts`.
+ * Loads the exported classifier from `services/google-mutations/index.ts`.
  *
  * The canonical helper signature is:
  *   classifyCalendarModifyAction(
@@ -518,7 +510,7 @@ async function loadClassifier(): Promise<
     // fall through
   }
   throw new Error(
-    "classifyCalendarModifyAction not exported from services/google-mutations.ts. " +
+    "classifyCalendarModifyAction not exported from services/google-mutations/index.ts. " +
       "ADR-0009 §2 makes this the critical correctness-defining function " +
       "for the medium/high split; backend-engineer must export it as a named export.",
   );

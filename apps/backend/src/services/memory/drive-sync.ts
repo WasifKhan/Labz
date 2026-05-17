@@ -186,9 +186,6 @@ const DRIVE_PRIORITY_SELECTORS: DrivePrioritySelector[] = [
   },
 ];
 
-/** @deprecated Use `BackgroundLogger` from `./_logger.js` directly. */
-export type DriveSyncLogger = BackgroundLogger;
-
 export class DriveTruthSyncService {
   constructor(
     private readonly config: AppConfig,

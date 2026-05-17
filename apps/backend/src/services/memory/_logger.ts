@@ -8,10 +8,6 @@
 // Previously each service defined its own `{Foo}Logger` interface +
 // matching `noopLogger`. Same shape, four copies. Consolidated here.
 //
-// Per-service type aliases are re-exported so existing imports
-// (`DriveSyncLogger`, `GmailSyncLogger`, …) keep working without
-// touching callers.
-
 export interface BackgroundLogger {
   info: (obj: Record<string, unknown>, msg: string) => void;
   warn: (obj: Record<string, unknown>, msg: string) => void;

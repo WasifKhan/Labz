@@ -12,7 +12,8 @@ import type { AppConfig } from "../src/config.js";
 /**
  * Mark-as-read side-effect after a confirmed Gmail send.
  *
- * Contract (root CLAUDE.md §12, ADR-0006, services/gmail-send.ts):
+ * Contract (root CLAUDE.md §12, ADR-0006,
+ * services/google-mutations/gmail-send.ts):
  *   - When `replyTo.sourceMessageId` is supplied AND the send returns
  *     2xx upstream, the service removes the UNREAD label from the
  *     original message via `users.messages.modify`.

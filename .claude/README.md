@@ -8,8 +8,8 @@ Two things live here:
 - [`agents/`](./agents/) — specialist development agents that future
   Claude Code sessions can route to. These are *not* the same as the
   runtime agents that compose Waz itself (those live in
-  [`../docs/agents/`](../docs/agents/) as specs and will be implemented
-  under [`../runtime/`](../runtime/)).
+  [`../docs/agents/`](../docs/agents/) as specs and are currently
+  implemented through backend-hosted seams per ADR-0026).
 - [`commands/`](./commands/) — slash-command workflows that wrap
   common multi-step development loops (plan → implement → review →
   document).
@@ -32,7 +32,7 @@ Codex-native support also lives in:
 
 | Roster                                             | What it is                                                                | Where                              |
 |----------------------------------------------------|----------------------------------------------------------------------------|-------------------------------------|
-| **Waz runtime agents**                             | The 5 conceptual agents that compose the product (Identity, Memory, Task Execution, Monitoring, Orchestration). | [`docs/agents/`](../docs/agents/), [`runtime/`](../runtime/) |
+| **Waz runtime agents**                             | The 5 conceptual agents that compose the product (Identity, Memory, Task Execution, Monitoring, Orchestration). | [`docs/agents/`](../docs/agents/), backend-hosted seams per ADR-0026 |
 | **Claude Code development agents** (this dir)      | Specialist personas Claude Code spawns to *build* Waz.                     | [`.claude/agents/`](./agents/)      |
 
 Do not conflate them. A "frontend-engineer" Claude agent that writes

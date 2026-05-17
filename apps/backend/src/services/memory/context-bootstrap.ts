@@ -19,9 +19,6 @@ const ACTOR = "backend.services.memory.context-bootstrap";
 const STARTUP_GMAIL_TIMEOUT_MS = 45_000;
 const STARTUP_DRIVE_TIMEOUT_MS = 120_000;
 
-/** @deprecated Use `BackgroundLogger` from `./_logger.js` directly. */
-export type ContextBootstrapLogger = BackgroundLogger;
-
 export class PersonalContextBootstrapService {
   private inFlight: Promise<PersonalContextSyncResponse> | null = null;
   private readonly loadingSources = new Set<"gmail" | "drive">();

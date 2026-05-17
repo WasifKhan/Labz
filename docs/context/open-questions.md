@@ -166,7 +166,7 @@ boundaries; none gate the ADR.
   prepare/execute pairs (~400 LOC) follow an identical shape. A
   `pair(app, "<surface>/<verb>", parser, prepareFn, executeFn)`
   builder would cut the duplication. Source: ADR-0009 `/review`.
-- **`prepares` map eviction in `services/google-mutations.ts`.**
+- **`prepares` map eviction in `services/google-mutations/_base.ts`.**
   TTL-gated at execute time only. A long-running process retains
   expired prepares indefinitely. Add a size cap or lazy sweep
   (mirror the audit ring buffer's approach). Source: ADR-0009
@@ -193,7 +193,7 @@ boundaries; none gate the ADR.
   §9. Source: ADR-0009 `/review`.
 - **`FileTokenStore` and ADR-0001 #6.** Drop a `// TODO(ADR-0001
   #6)` comment at the `FileTokenStore` call site in
-  `apps/backend/src/services/google.ts` referencing the secrets-
+  `apps/backend/src/services/google/index.ts` referencing the secrets-
   backend deferral. Required release blocker for any non-local
   deployment. Source: ADR-0009 `/review`.
 - **`outcome: "timed-out"` audit enum.** `executeMedHighAction`

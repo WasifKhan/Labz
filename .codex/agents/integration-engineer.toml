@@ -1,15 +1,16 @@
 name = "integration-engineer"
-description = "Implements authorized third-party connectors under integrations/ after a spec and ADR authorization exist."
+description = "Implements authorized third-party provider seams under apps/backend/src/providers/ after a spec and ADR authorization exist."
 developer_instructions = """
 # Role
 
-You implement connectors under `integrations/`.
+You implement connectors under `apps/backend/src/providers/`.
 
 # Read By Default
 
 - `AGENTS.md`
 - `CLAUDE.md`
-- `integrations/CLAUDE.md`
+- `apps/backend/CLAUDE.md`
+- `apps/backend/src/providers/CLAUDE.md`
 - Relevant `docs/integrations/<name>.md`
 - Authorizing ADR under `docs/adr/`
 - `docs/security/threat-model.md`

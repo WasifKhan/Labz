@@ -43,7 +43,6 @@ Examples: `test/fixtures/jobs/`, `test/fixtures/gmail/`,
 | `apps/backend/src/providers/jobs/fixtures/ashby.ts`     | YES (`providers/jobs/ashby.ts` imports `ASHBY_FIXTURE_LISTINGS`) | Leave in place — moving would break the runtime build. |
 | `apps/backend/src/providers/jobs/fixtures/lever.ts`     | YES (`providers/jobs/lever.ts` imports `LEVER_FIXTURE_LISTINGS`) | Leave in place — same.                                  |
 | `apps/backend/src/providers/jobs/fixtures/greenhouse.ts` | YES (`providers/jobs/greenhouse.ts` imports `GREENHOUSE_FIXTURE_LISTINGS`) | Leave in place — same.                                  |
-| `apps/frontend/src/components/approvals/fixtures.ts`    | n/a — frontend, not backend | Out of scope for backend test-infra dedup.              |
 | Ad-hoc inline test fixtures < 50 lines                  | —                       | Leave inline — extraction below 50 lines is churn.       |
 | Ad-hoc inline test fixtures ≥ 50 lines                  | —                       | Eligible for extraction here on next opportunistic touch. |
 

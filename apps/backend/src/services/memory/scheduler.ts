@@ -48,9 +48,6 @@ export interface SchedulerConfig {
   startupDelayMs: number;
 }
 
-/** @deprecated Use `BackgroundLogger` from `./_logger.js` directly. */
-export type SchedulerLogger = BackgroundLogger;
-
 interface IntervalHandle {
   name: string;
   timer: NodeJS.Timeout;

@@ -340,7 +340,7 @@ not treat any of these as edited by this ADR:
 - [`apps/backend/src/services/permissions.ts`](../../apps/backend/src/services/permissions.ts)
   — add the §2 action descriptors with risk class, reversibility,
   and `requiresFreshApproval` flags.
-- [`apps/backend/src/services/google.ts`](../../apps/backend/src/services/google.ts)
+- [`apps/backend/src/services/google/index.ts`](../../apps/backend/src/services/google/index.ts)
   — add the mutation surfaces (draft, label, trash/delete, calendar
   CRUD, drive CRUD + permission, docs modify, contacts CRUD).
 - [`apps/backend/src/routes/google.ts`](../../apps/backend/src/routes/google.ts)

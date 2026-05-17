@@ -1,9 +1,8 @@
 /**
  * Google connector — public surface.
  *
- * The backend service in services/google.ts depends only on this
- * index; that is the seam the runtime gateway will eventually take
- * over (per integrations/google/README.md).
+ * The backend service in services/google/ depends only on this
+ * index; this is the provider seam documented by docs/integrations/google.md.
  */
 
 export { FileTokenStore, InMemoryTokenStore } from "./token-store.js";

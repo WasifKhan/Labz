@@ -31,10 +31,9 @@ security, and Claude-operating context every change must respect lives under
 
 Every external action runs through the risk model in
 [`docs/risk-model/`](./docs/risk-model/) and the approval pipeline; every action
-and sensitive memory write produces an audit entry. The `runtime/` and
-`integrations/` directories remain conceptual scaffolds — the integration
-seams currently live under `apps/backend/src/providers/` (see each scoped
-README).
+and sensitive memory write produces an audit entry. `runtime/` remains a
+doc-only forwarding pointer; integration seams currently live under
+`apps/backend/src/providers/`.
 
 ## Where to look first
 
@@ -54,7 +53,7 @@ apps/
   frontend/         React + Vite + TS user-facing UI
   backend/          Fastify + TS first-party API, integration seams,
                     services, durable SQLite store, audit + approvals
-runtime/            scaffold — agent runtime spec (no code yet)
+runtime/            doc-only pointer to backend-hosted runtime seams
 packages/
   contracts/        TS contracts shared between apps/frontend + apps/backend
 infrastructure/     deployment, CI/CD, secrets-backend wiring (scaffold)

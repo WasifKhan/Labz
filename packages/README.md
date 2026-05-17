@@ -8,7 +8,8 @@ top-level directories.
 - [`contracts/`](./contracts/) — TypeScript request / response shapes
   shared between `apps/backend/` and `apps/frontend/`. Wired via a
   `file:` dependency from each app's `package.json`. Future
-  consumers (the runtime, integrations) will import the same package.
+  consumers import the same package once a second runtime or connector
+  boundary exists.
 - Shared validation schemas, once they have more than one consumer.
 - Cross-cutting small utilities that genuinely belong in more than
   one place.
@@ -16,7 +17,7 @@ top-level directories.
 ## What does NOT live here
 
 - Business logic of any kind — that has an owning directory.
-- Integration-specific code → [`../integrations/`](../integrations/).
+- Integration-specific provider code → [`../apps/backend/src/providers/`](../apps/backend/src/providers/).
 - UI components → [`../apps/frontend/`](../apps/frontend/).
 - Runtime agent internals → [`../runtime/`](../runtime/).
 

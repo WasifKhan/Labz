@@ -5,16 +5,16 @@ Owned by [`agent-runtime-engineer`](../.claude/agents/agent-runtime-engineer.md)
 
 ## Purpose
 
-Host the 5 conceptual runtime agents and the shared machinery they
-need (integration gateway, approval pipeline, audit-log writer,
-workflow / scheduler, memory layers).
+Doc-only forwarding pointer for the 5 conceptual runtime agents and
+the shared machinery they need. Per ADR-0026, the current
+implementation lives in `apps/backend/src/`; do not add code here
+unless a successor ADR explicitly revives a separate runtime process.
 
 ## Hard rules
 
-1. **Specs are the contract.** Code in this directory implements
-   the specs in [`../docs/agents/`](../docs/agents/) exactly. If the
-   code needs to deviate, the spec changes first, via
-   `product-architect`.
+1. **Specs are the contract.** Runtime responsibilities are specified
+   in [`../docs/agents/`](../docs/agents/) and currently implemented
+   under [`../apps/backend/src/`](../apps/backend/src/).
 2. **The Identity / Permissioning agent is the only path outward.**
    No other code in this directory may call a third-party API
    directly.
@@ -33,17 +33,17 @@ workflow / scheduler, memory layers).
 
 ## Allowed responsibilities
 
-- Implementation of every agent spec.
-- Inter-agent contracts (request / response shapes for the
-  Orchestration agent dispatching to specialists).
-- The shared machinery listed above.
-- Tests at the spec-conformance level for each agent.
+- README / operating-context pointers that keep future implementers
+  routed to the backend-hosted seams.
+- Future runtime-process code only after an accepted ADR supersedes
+  ADR-0026.
 
 ## Out of scope here
 
-- HTTP / RPC routing → [`../apps/backend/`](../apps/backend/).
+- Current HTTP / RPC routing, provider seams, permissioning, audit,
+  approvals, memory, and scheduler code → [`../apps/backend/`](../apps/backend/).
 - UI rendering → [`../apps/frontend/`](../apps/frontend/).
-- Third-party connector code → [`../integrations/`](../integrations/).
+- Connector specs → [`../docs/integrations/`](../docs/integrations/).
 - Deployment, scheduling infra, secrets backend wiring →
   [`../infrastructure/`](../infrastructure/).
 

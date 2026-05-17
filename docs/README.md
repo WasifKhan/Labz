@@ -18,7 +18,8 @@ every future implementer must respect. See the root
 - [`integrations/`](./integrations/) — How external accounts and data
   sources are connected, scoped, and revoked. Scoped
   [`CLAUDE.md`](./integrations/CLAUDE.md) applies. Implementation code
-  for authorized connectors lives in [`../integrations/`](../integrations/).
+  for authorized connectors currently lives in
+  [`../apps/backend/src/providers/`](../apps/backend/src/providers/).
 - [`risk-model/`](./risk-model/) — Action-risk classification and approval
   gates.
 - [`memory/`](./memory/) — Memory architecture and policies (durable,

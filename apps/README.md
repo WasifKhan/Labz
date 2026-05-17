@@ -11,13 +11,16 @@ slice — see [`../docs/adr/0002-foundation-stack.md`](../docs/adr/0002-foundati
   those land.
 - [`backend/`](./backend/) — Fastify 4 + TypeScript. Serves
   `frontend/` over typed contracts from
-  [`../packages/contracts/`](../packages/contracts/) and bridges into
-  the runtime once the runtime exists.
+  [`../packages/contracts/`](../packages/contracts/) and hosts the
+  current provider, permissioning, audit, approval, memory, and
+  scheduler seams.
 
 ## What does NOT live here
 
-- The agent runtime → [`../runtime/`](../runtime/).
-- Connectors to third-party services → [`../integrations/`](../integrations/).
+- Future separate runtime-process code → [`../runtime/`](../runtime/),
+  only after an ADR supersedes ADR-0026.
+- Connector specs → [`../docs/integrations/`](../docs/integrations/);
+  current connector code lives under [`backend/src/providers/`](./backend/src/providers/).
 - Shared contracts / types → [`../packages/contracts/`](../packages/contracts/).
 - Deployment / CI → [`../infrastructure/`](../infrastructure/).
 

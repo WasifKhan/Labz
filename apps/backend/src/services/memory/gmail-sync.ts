@@ -16,9 +16,6 @@ const SOURCE_KIND = "gmail";
 
 type GoogleMemoryReader = Pick<GoogleService, "listGmailMessagesForMemory">;
 
-/** @deprecated Use `BackgroundLogger` from `./_logger.js` directly. */
-export type GmailSyncLogger = BackgroundLogger;
-
 export class GmailMemorySyncService {
   constructor(
     private readonly google: GoogleMemoryReader,
