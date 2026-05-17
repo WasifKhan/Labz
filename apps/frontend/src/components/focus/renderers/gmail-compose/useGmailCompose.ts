@@ -1,6 +1,5 @@
 import {
   useCallback,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -14,36 +13,16 @@ import type {
   GmailDraftPrepareResponse,
 } from "@waz/contracts";
 
-import { api, ApiError, errorMessage } from "../../../lib/api";
-import { formatBytes } from "../../../lib/util";
-import { speak } from "../../../lib/voice";
-import { useFocus } from "../context";
-import { useInboxRefresh } from "../../integrations";
-
-/**
- * Focus renderer for "compose new email."
- *
- * Implements ADR-0030 §3.1 two-step attachment flow:
- *   uploadAttachment(file) → handle → prepareSend({ attachments: [handle.handleId, ...] })
- *     → approval grant → send.
- *
- * The renderer never sends raw bytes alongside the prepare body — the
- * upload endpoint is the only path that mints a handle (ADR-0030 §3.1
- * single-path invariant). The composer additionally never bypasses
- * the approval gate; both Send and Save-as-Draft route through
- * `api.approvals.decide(...)` between prepare and execute.
- *
- * When `WAZ_GMAIL_ATTACHMENTS_LIVE=false`, the upload endpoint returns
- * 403 `attachments_not_authorized`. The renderer surfaces that as an
- * inline error and disables the attach affordance; send-without-
- * attachments continues to work.
- */
+import { api, ApiError, errorMessage } from "../../../../lib/api";
+import { speak } from "../../../../lib/voice";
+import { useFocus } from "../../context";
+import { useInboxRefresh } from "../../../integrations";
 
 /** ADR-0030 §1 — per-message attachment caps. */
-const MAX_ATTACHMENTS_PER_MESSAGE = 10;
-const MAX_TOTAL_BYTES_PER_MESSAGE = 25 * 1024 * 1024;
+export const MAX_ATTACHMENTS_PER_MESSAGE = 10;
+export const MAX_TOTAL_BYTES_PER_MESSAGE = 25 * 1024 * 1024;
 
-type FormState =
+export type FormState =
   | { kind: "editing" }
   | { kind: "preparing" }
   | { kind: "approving"; approvalId: string }
@@ -53,7 +32,7 @@ type FormState =
   | { kind: "saved"; draftId: string }
   | { kind: "error"; message: string };
 
-interface AttachmentRow {
+export interface AttachmentRow {
   /** Local-only id so React can key the row before the upload settles. */
   localId: string;
   /** Source filename, surfaced while in-flight. The handle's sanitized
@@ -69,16 +48,53 @@ interface AttachmentRow {
   error: string | null;
 }
 
-export interface GmailComposeRendererProps {
-  /**
-   * Optional pre-fill from the chat router. The renderer seeds the
-   * to / subject / body fields once on first mount; the user can
-   * edit any field before sending. The approval gate is unchanged.
-   */
+export interface UseGmailComposeOptions {
   initial?: { to: string; subject: string; body: string };
 }
 
-export function GmailComposeRenderer({ initial }: GmailComposeRendererProps = {}) {
+export interface UseGmailComposeResult {
+  to: string;
+  setTo: (v: string) => void;
+  subject: string;
+  setSubject: (v: string) => void;
+  body: string;
+  setBody: (v: string) => void;
+  rows: AttachmentRow[];
+  formState: FormState;
+  attachDisabled: boolean;
+  successfulHandles: GmailAttachmentHandle[];
+  uploading: boolean;
+  totalBytes: number;
+  inTransientState: boolean;
+  finalised: boolean;
+  readOnly: boolean;
+  overCapacity: boolean;
+  canSubmit: boolean;
+  onFilesSelected: (ev: ChangeEvent<HTMLInputElement>) => Promise<void>;
+  onRemoveRow: (localId: string) => void;
+  onSend: () => void;
+  onSave: () => void;
+  onDiscard: () => void;
+  onClose: () => void;
+}
+
+/**
+ * Renderer-scoped data hook for `GmailComposeRenderer`.
+ *
+ * Owns the compose form state, the ADR-0030 §3.1 two-step attachment
+ * upload pipeline (upload → handle), and the prepare → approve → send
+ * / save-as-draft pipelines. The renderer file is the presentational
+ * layer that wires this hook to JSX.
+ *
+ * Discipline:
+ *   - The composer never sends raw bytes alongside the prepare body;
+ *     handles always come from the upload endpoint (ADR-0030 §3.1).
+ *   - Neither Send nor Save bypasses the approval gate; both route
+ *     through `api.approvals.decide(...)` between prepare and execute.
+ */
+export function useGmailCompose({
+  initial,
+}: UseGmailComposeOptions = {}): UseGmailComposeResult {
   const { clearFocus } = useFocus();
   const { requestRefresh } = useInboxRefresh();
 
@@ -92,8 +108,6 @@ export function GmailComposeRenderer({ initial }: GmailComposeRendererProps = {}
   // send without attachments.
   const [attachDisabled, setAttachDisabled] = useState(false);
 
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const attachmentListId = useId();
   const localIdSeq = useRef(0);
 
   const successfulHandles = useMemo(
@@ -127,11 +141,6 @@ export function GmailComposeRenderer({ initial }: GmailComposeRendererProps = {}
     !overCapacity &&
     isValidEmail(to) &&
     body.trim().length > 0;
-
-  const onPickFiles = useCallback(() => {
-    if (attachDisabled || readOnly) return;
-    fileInputRef.current?.click();
-  }, [attachDisabled, readOnly]);
 
   const onFilesSelected = useCallback(
     async (ev: ChangeEvent<HTMLInputElement>) => {
@@ -342,255 +351,36 @@ export function GmailComposeRenderer({ initial }: GmailComposeRendererProps = {}
     clearFocus();
   }, [clearFocus]);
 
-  const status = describeFormStatus(formState);
-  const statusTone =
-    formState.kind === "sent" || formState.kind === "saved"
-      ? "ok"
-      : formState.kind === "error"
-        ? "err"
-        : "muted";
-
-  return (
-    <article className="focus-gmail-compose gw-mail" aria-label="Compose new email">
-      <header className="gw-mail-head">
-        <h2 className="gw-mail-subject">Compose</h2>
-      </header>
-
-      <div className="gw-compose-form">
-        <label className="gw-compose-field">
-          <span className="gw-compose-label">To</span>
-          <input
-            type="email"
-            className="gw-compose-input"
-            value={to}
-            onChange={(e) => setTo(e.target.value)}
-            readOnly={readOnly}
-            autoComplete="off"
-            inputMode="email"
-            aria-invalid={to.length > 0 && !isValidEmail(to)}
-            placeholder="recipient@example.com"
-          />
-        </label>
-
-        <label className="gw-compose-field">
-          <span className="gw-compose-label">Subject</span>
-          <input
-            type="text"
-            className="gw-compose-input"
-            value={subject}
-            onChange={(e) => setSubject(e.target.value)}
-            readOnly={readOnly}
-          />
-        </label>
-
-        <section className="gw-compose-attachments" aria-label="Attachments">
-          <div className="gw-compose-attach-head">
-            <span className="gw-compose-label">Attachments</span>
-            <button
-              type="button"
-              className="gw-btn gw-btn-ghost gw-btn-sm"
-              onClick={onPickFiles}
-              disabled={attachDisabled || readOnly}
-              aria-controls={attachmentListId}
-              aria-disabled={attachDisabled || readOnly}
-              title={
-                attachDisabled
-                  ? "Attachments are disabled on this server."
-                  : undefined
-              }
-            >
-              + Attach file
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              hidden
-              onChange={onFilesSelected}
-              aria-label="Choose files to attach"
-            />
-          </div>
-
-          <ul
-            id={attachmentListId}
-            className="gw-compose-attach-list"
-            aria-label="Selected attachments"
-          >
-            {rows.map((r) => (
-              <AttachmentListItem
-                key={r.localId}
-                row={r}
-                disabled={readOnly}
-                onRemove={() => onRemoveRow(r.localId)}
-              />
-            ))}
-            {rows.length === 0 ? (
-              <li className="gw-compose-attach-empty muted">No files attached.</li>
-            ) : null}
-          </ul>
-
-          <p
-            className={
-              overCapacity
-                ? "gw-compose-attach-totals err"
-                : "gw-compose-attach-totals muted"
-            }
-            role={overCapacity ? "alert" : undefined}
-          >
-            {formatBytes(totalBytes)} / {formatBytes(MAX_TOTAL_BYTES_PER_MESSAGE)} ·{" "}
-            {successfulHandles.length} / {MAX_ATTACHMENTS_PER_MESSAGE}
-          </p>
-        </section>
-
-        <label className="gw-compose-field gw-compose-field-body">
-          <span className="gw-compose-label">Body</span>
-          <textarea
-            className="gw-compose-body"
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-            readOnly={readOnly}
-            aria-label="Email body"
-            rows={10}
-          />
-        </label>
-      </div>
-
-      {status ? (
-        <p
-          className={`gw-compose-status ${statusTone}`}
-          role="status"
-          aria-live="polite"
-        >
-          {status}
-        </p>
-      ) : null}
-
-      <footer className="gw-compose-foot">
-        {finalised ? (
-          <button
-            type="button"
-            className="gw-btn gw-btn-primary"
-            onClick={onClose}
-          >
-            Close
-          </button>
-        ) : (
-          <>
-            <button
-              type="button"
-              className="gw-btn gw-btn-primary"
-              onClick={onSend}
-              disabled={!canSubmit}
-              aria-busy={
-                formState.kind === "preparing" ||
-                formState.kind === "approving" ||
-                formState.kind === "sending"
-              }
-            >
-              {formState.kind === "preparing"
-                ? "Preparing…"
-                : formState.kind === "approving"
-                  ? "Approving…"
-                  : formState.kind === "sending"
-                    ? "Sending…"
-                    : "Send"}
-            </button>
-            <button
-              type="button"
-              className="gw-btn"
-              onClick={onSave}
-              disabled={!canSubmit}
-              aria-busy={formState.kind === "saving"}
-            >
-              {formState.kind === "saving" ? "Saving…" : "Save as draft"}
-            </button>
-            <button
-              type="button"
-              className="gw-btn gw-btn-ghost"
-              onClick={onDiscard}
-              disabled={inTransientState}
-            >
-              Discard
-            </button>
-          </>
-        )}
-      </footer>
-    </article>
-  );
-}
-
-function AttachmentListItem({
-  row,
-  disabled,
-  onRemove,
-}: {
-  row: AttachmentRow;
-  disabled: boolean;
-  onRemove: () => void;
-}) {
-  const handle = row.handle;
-  const displayName = handle ? handle.filename : row.sourceName;
-  const size = handle ? handle.size : row.sourceSize;
-  return (
-    <li className="gw-compose-attach-row">
-      <span className="gw-tag">{shortMime(handle?.contentType ?? "")}</span>
-      <span className="gw-compose-attach-name" title={displayName}>
-        {displayName}
-      </span>
-      <span className="muted">{formatBytes(size)}</span>
-      {handle ? (
-        <span className="muted gw-compose-attach-sha">
-          sha256:{handle.sha256.slice(0, 12)}
-        </span>
-      ) : null}
-      {row.uploading ? (
-        <span className="muted gw-compose-attach-spinner" aria-live="polite">
-          Uploading…
-        </span>
-      ) : null}
-      {row.error ? (
-        <span className="err gw-compose-attach-err" role="alert">
-          {row.error}
-        </span>
-      ) : null}
-      <button
-        type="button"
-        className="gw-compose-attach-remove"
-        onClick={onRemove}
-        disabled={disabled}
-        aria-label={`Remove ${displayName}`}
-        title="Remove"
-      >
-        ✕
-      </button>
-    </li>
-  );
-}
-
-function describeFormStatus(state: FormState): string | null {
-  switch (state.kind) {
-    case "preparing":
-      return "Preparing draft and opening approval…";
-    case "approving":
-      return "Approving send…";
-    case "sending":
-      return "Sending via Gmail…";
-    case "saving":
-      return "Saving to Drafts…";
-    case "sent":
-      return "Sent.";
-    case "saved":
-      return "Saved to Drafts.";
-    case "error":
-      return state.message;
-    default:
-      return null;
-  }
+  return {
+    to,
+    setTo,
+    subject,
+    setSubject,
+    body,
+    setBody,
+    rows,
+    formState,
+    attachDisabled,
+    successfulHandles,
+    uploading,
+    totalBytes,
+    inTransientState,
+    finalised,
+    readOnly,
+    overCapacity,
+    canSubmit,
+    onFilesSelected,
+    onRemoveRow,
+    onSend,
+    onSave,
+    onDiscard,
+    onClose,
+  };
 }
 
 // Lightweight email validation: an `@`, at least one character on
 // each side, and a `.` in the domain part. Server re-validates.
-function isValidEmail(s: string): boolean {
+export function isValidEmail(s: string): boolean {
   const trimmed = s.trim();
   if (trimmed.length < 3) return false;
   const at = trimmed.indexOf("@");
@@ -598,25 +388,3 @@ function isValidEmail(s: string): boolean {
   const domain = trimmed.slice(at + 1);
   return domain.includes(".") && !domain.startsWith(".") && !domain.endsWith(".");
 }
-
-function shortMime(mime: string): string {
-  if (!mime) return "FILE";
-  if (mime.includes("pdf")) return "PDF";
-  if (mime.includes("png")) return "PNG";
-  if (mime.includes("jpeg") || mime.includes("jpg")) return "JPG";
-  if (mime.includes("gif")) return "GIF";
-  if (mime.includes("webp")) return "WEBP";
-  if (mime.includes("csv")) return "CSV";
-  if (mime.includes("plain")) return "TXT";
-  if (mime.includes("spreadsheetml")) return "XLSX";
-  if (mime.includes("presentationml")) return "PPTX";
-  if (mime.includes("wordprocessingml")) return "DOCX";
-  if (mime.includes("image")) return "IMG";
-  return "FILE";
-}
-
-export const TEST_ONLY = {
-  isValidEmail,
-  MAX_ATTACHMENTS_PER_MESSAGE,
-  MAX_TOTAL_BYTES_PER_MESSAGE,
-};

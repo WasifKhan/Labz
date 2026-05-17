@@ -17,12 +17,12 @@ import type { FocusSelection } from "./types";
  */
 
 const GmailMessageRenderer = lazy(() =>
-  import("./renderers/GmailMessageRenderer").then((m) => ({
+  import("./renderers/gmail-message").then((m) => ({
     default: m.GmailMessageRenderer,
   })),
 );
 const GmailComposeRenderer = lazy(() =>
-  import("./renderers/GmailComposeRenderer").then((m) => ({
+  import("./renderers/gmail-compose").then((m) => ({
     default: m.GmailComposeRenderer,
   })),
 );
@@ -52,7 +52,7 @@ const DriveBrowseRenderer = lazy(() =>
   })),
 );
 const JobRenderer = lazy(() =>
-  import("./renderers/JobRenderer").then((m) => ({ default: m.JobRenderer })),
+  import("./renderers/job").then((m) => ({ default: m.JobRenderer })),
 );
 const JobsHistoryRenderer = lazy(() =>
   import("./renderers/JobsHistoryRenderer").then((m) => ({

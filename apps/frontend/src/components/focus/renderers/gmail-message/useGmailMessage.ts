@@ -6,29 +6,59 @@ import type {
   GmailSendResponse,
 } from "@waz/contracts";
 
-import { api, errorMessage, type Loadable } from "../../../lib/api";
-import { formatBytes } from "../../../lib/util";
-import { speak } from "../../../lib/voice";
-import { useCommand, type ActiveContextDescriptor } from "../../command/context";
-import { useInboxRefresh } from "../../integrations";
+import { api, errorMessage, type Loadable } from "../../../../lib/api";
+import { speak } from "../../../../lib/voice";
+import {
+  useCommand,
+  type ActiveContextDescriptor,
+} from "../../../command/context";
+import { useInboxRefresh } from "../../../integrations";
 
 /**
- * Focus renderer for a single Gmail message.
+ * Renderer-scoped data hook for `GmailMessageRenderer`.
  *
- * Fetches the full detail via /api/google/gmail/message/:id and
- * renders headers, plain-text body, and attachment metadata. The
- * "Draft response" affordance pulls an LLM-backed reply suggestion
- * from /api/google/gmail/draft-suggest (ADR-0011) with a fallback to
- * a conservative deterministic template, then drives the existing
- * ADR-0006 prepare → grant → send pipeline so threading is preserved.
+ * Owns:
+ *   - The Loadable<GmailMessageDetail> fetch state.
+ *   - The reply state machine (drafting / editing / preparing / approving /
+ *     sending / sent / failed / error).
+ *   - The mark-as-read affordance state.
+ *   - Command-router handler registration (draft / send / cancel).
+ *   - ADR-0015 active-context descriptor publication.
  *
- * Discipline:
- *   - The reply body is never sent without an explicit Send click.
- *   - When the LLM is unconfigured (no `OPENAI_API_KEY`), the panel
- *     still produces a template draft. Drafts always exist; only
- *     quality varies.
+ * The renderer file consumes this hook at the top of its component
+ * and renders the same JSX as the pre-refactor file. Effect bodies
+ * are byte-equivalent moves from the renderer.
  */
-export function GmailMessageRenderer({ messageId }: { messageId: string }) {
+
+export type ReplyState =
+  | { kind: "hidden" }
+  | { kind: "drafting" }
+  | { kind: "editing"; body: string }
+  | { kind: "preparing"; body: string }
+  | { kind: "approving"; draft: GmailSendDraft }
+  | { kind: "sending"; draft: GmailSendDraft }
+  | { kind: "sent"; draft: GmailSendDraft; reason: string }
+  | { kind: "failed"; draft: GmailSendDraft; reason: string }
+  | { kind: "error"; message: string };
+
+export interface MarkState {
+  pending: boolean;
+  done: boolean;
+  error: string | null;
+}
+
+export interface UseGmailMessageResult {
+  state: Loadable<GmailMessageDetail>;
+  replyState: ReplyState;
+  markState: MarkState;
+  onDraft: () => void;
+  onCancelReply: () => void;
+  onChangeBody: (body: string) => void;
+  onSend: () => Promise<void>;
+  onMarkRead: () => Promise<void>;
+}
+
+export function useGmailMessage(messageId: string): UseGmailMessageResult {
   const [state, setState] = useState<Loadable<GmailMessageDetail>>({
     state: "loading",
   });
@@ -36,11 +66,11 @@ export function GmailMessageRenderer({ messageId }: { messageId: string }) {
   // Mark-as-read affordance state. `pending` shows the in-flight chip
   // on the header action; `done` flips the visual unread state in the
   // detail view; `error` surfaces an inline failure message.
-  const [markState, setMarkState] = useState<{
-    pending: boolean;
-    done: boolean;
-    error: string | null;
-  }>({ pending: false, done: false, error: null });
+  const [markState, setMarkState] = useState<MarkState>({
+    pending: false,
+    done: false,
+    error: null,
+  });
   const { registerHandlers, registerActiveContext } = useCommand();
   const { requestRefresh } = useInboxRefresh();
   // Refs let the active-context getter read CURRENT state without
@@ -344,282 +374,19 @@ export function GmailMessageRenderer({ messageId }: { messageId: string }) {
     return unregister;
   }, [registerActiveContext, onModifyDraft]);
 
-  if (state.state === "loading") {
-    return <p className="muted body-msg">Loading message…</p>;
-  }
-  if (state.state === "error") {
-    return (
-      <p className="error body-msg" role="alert">
-        {state.message}
-      </p>
-    );
-  }
-  const m = state.value;
-  const effectiveUnread = m.unread && !markState.done;
-  return (
-    <article className="focus-gmail gw-mail">
-      <header className="gw-mail-head">
-        <h2 className="gw-mail-subject">{m.subject || "(no subject)"}</h2>
-        {markState.error ? (
-          <p className="gw-mail-meta err" role="alert">
-            {markState.error}
-          </p>
-        ) : null}
-        <p className="gw-mail-meta">
-          <strong>{m.from.name || m.from.address || "(unknown)"}</strong>
-          {m.from.address ? ` <${m.from.address}>` : ""}
-          {" · "}
-          {new Date(m.receivedAt).toLocaleString()}
-        </p>
-        {m.to.length > 0 ? (
-          <p className="gw-mail-meta gw-mail-recipients">
-            <span className="muted">To:</span>{" "}
-            {m.to.map((r) => r.address || r.name).join(", ")}
-          </p>
-        ) : null}
-        {m.cc.length > 0 ? (
-          <p className="gw-mail-meta gw-mail-recipients">
-            <span className="muted">Cc:</span>{" "}
-            {m.cc.map((r) => r.address || r.name).join(", ")}
-          </p>
-        ) : null}
-        {m.threadMessageCount > 1 ? (
-          <p className="gw-mail-meta muted">
-            Thread: {m.threadMessageCount} messages
-          </p>
-        ) : null}
-        {m.attachments.length > 0 ? (
-          <ul className="gw-mail-attachments" aria-label="Attachments">
-            {m.attachments.map((a) => (
-              <li key={a.attachmentId} className="gw-mail-attachment">
-                <span className="gw-tag">{shortMime(a.mimeType)}</span>
-                <span className="gw-mail-attachment-name">{a.filename}</span>
-                {a.size ? (
-                  <span className="muted">{formatBytes(a.size)}</span>
-                ) : null}
-                <span className="gw-mail-attachment-actions">
-                  <a
-                    className="gw-btn gw-btn-ghost gw-btn-sm"
-                    href={attachmentUrl(m.id, a.attachmentId, "inline")}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`View ${a.filename}`}
-                  >
-                    View
-                  </a>
-                  <a
-                    className="gw-btn gw-btn-ghost gw-btn-sm"
-                    href={attachmentUrl(m.id, a.attachmentId, "download")}
-                    download={a.filename}
-                    aria-label={`Download ${a.filename}`}
-                  >
-                    Download
-                  </a>
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </header>
-
-      <pre className="gw-mail-body">
-        {m.bodyText || m.snippet || "(no plain-text body)"}
-      </pre>
-
-      <footer className="gw-mail-foot">
-        {replyState.kind === "hidden" ? (
-          <>
-            <button type="button" className="gw-btn gw-btn-primary" onClick={onDraft}>
-              Draft response
-            </button>
-            {effectiveUnread ? (
-              <button
-                type="button"
-                className="gw-btn gw-btn-ghost gw-mail-mark-read"
-                onClick={onMarkRead}
-                disabled={markState.pending}
-                aria-busy={markState.pending}
-              >
-                {markState.pending ? "Marking…" : "Mark as read"}
-              </button>
-            ) : null}
-          </>
-        ) : null}
-        {replyState.kind === "drafting" ? (
-          <span className="muted gw-mail-status">Drafting reply…</span>
-        ) : null}
-      </footer>
-
-      {replyState.kind !== "hidden" && replyState.kind !== "drafting" ? (
-        <ReplyPanel
-          state={replyState}
-          recipientAddress={m.from.address}
-          subject={ensureReplySubject(m.subject)}
-          inThread={Boolean(m.messageIdHeader)}
-          onCancel={onCancelReply}
-          onChangeBody={onChangeBody}
-          onSend={onSend}
-        />
-      ) : null}
-    </article>
-  );
+  return {
+    state,
+    replyState,
+    markState,
+    onDraft,
+    onCancelReply,
+    onChangeBody,
+    onSend,
+    onMarkRead,
+  };
 }
 
-// ---------- Reply panel ---------------------------------------------------
-
-type ReplyState =
-  | { kind: "hidden" }
-  | { kind: "drafting" }
-  | { kind: "editing"; body: string }
-  | { kind: "preparing"; body: string }
-  | { kind: "approving"; draft: GmailSendDraft }
-  | { kind: "sending"; draft: GmailSendDraft }
-  | { kind: "sent"; draft: GmailSendDraft; reason: string }
-  | { kind: "failed"; draft: GmailSendDraft; reason: string }
-  | { kind: "error"; message: string };
-
-function ReplyPanel({
-  state,
-  recipientAddress,
-  subject,
-  inThread,
-  onCancel,
-  onChangeBody,
-  onSend,
-}: {
-  state: Exclude<ReplyState, { kind: "hidden" } | { kind: "drafting" }>;
-  recipientAddress: string;
-  subject: string;
-  inThread: boolean;
-  onCancel: () => void;
-  onChangeBody: (b: string) => void;
-  onSend: () => void;
-}) {
-  const isEditing = state.kind === "editing";
-  const body =
-    state.kind === "editing"
-      ? state.body
-      : state.kind === "preparing"
-        ? state.body
-        : state.kind === "approving" || state.kind === "sending"
-          ? state.draft.body
-          : state.kind === "sent" || state.kind === "failed"
-            ? state.draft.body
-            : "";
-  const status = describeReplyStatus(state);
-  const finalised = state.kind === "sent" || state.kind === "failed";
-  const disabled =
-    state.kind === "preparing" ||
-    state.kind === "approving" ||
-    state.kind === "sending" ||
-    finalised ||
-    state.kind === "error";
-
-  const draftRef = useRef<HTMLTextAreaElement | null>(null);
-  useEffect(() => {
-    const el = draftRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 480)}px`;
-  }, [body, state.kind]);
-
-  return (
-    <section className="gw-reply" aria-label="Draft response">
-      <header className="gw-reply-head">
-        <h4>Reply</h4>
-        <button
-          type="button"
-          className="gw-btn gw-btn-ghost"
-          onClick={onCancel}
-          disabled={
-            state.kind === "sending" ||
-            state.kind === "approving" ||
-            state.kind === "preparing"
-          }
-        >
-          {finalised ? "Close" : "Discard"}
-        </button>
-      </header>
-
-      <dl className="gw-reply-meta">
-        <dt>To</dt>
-        <dd>{recipientAddress || <span className="error">unknown</span>}</dd>
-        <dt>Subject</dt>
-        <dd>{subject}</dd>
-        <dt>Thread</dt>
-        <dd className="muted">
-          {inThread
-            ? "Will attach to original thread"
-            : "Original has no Message-Id; sending as a new message."}
-        </dd>
-      </dl>
-
-      <textarea
-        ref={draftRef}
-        className="gw-reply-body"
-        value={body}
-        onChange={(e) => onChangeBody(e.target.value)}
-        readOnly={!isEditing || disabled}
-        aria-label="Reply body"
-      />
-
-      {status ? (
-        <p
-          className={
-            state.kind === "sent"
-              ? "gw-reply-status ok"
-              : state.kind === "failed" || state.kind === "error"
-                ? "gw-reply-status err"
-                : "gw-reply-status muted"
-          }
-          role="status"
-        >
-          {status}
-        </p>
-      ) : null}
-
-      <footer className="gw-reply-foot">
-        <button
-          type="button"
-          className="gw-btn gw-btn-primary"
-          onClick={onSend}
-          disabled={!isEditing || !body.trim() || !recipientAddress || disabled}
-        >
-          {state.kind === "preparing"
-            ? "Preparing…"
-            : state.kind === "approving"
-              ? "Approving…"
-              : state.kind === "sending"
-                ? "Sending…"
-                : state.kind === "sent"
-                  ? "Sent"
-                  : "Send"}
-        </button>
-      </footer>
-    </section>
-  );
-}
-
-function describeReplyStatus(state: ReplyState): string | null {
-  switch (state.kind) {
-    case "preparing":
-      return "Preparing draft and opening approval…";
-    case "approving":
-      return "Approving send…";
-    case "sending":
-      return "Sending via Gmail…";
-    case "sent":
-      return state.reason || "Sent.";
-    case "failed":
-      return `Send failed: ${state.reason}`;
-    case "error":
-      return state.message;
-    default:
-      return null;
-  }
-}
-
-// ---------- Helpers -------------------------------------------------------
+// ---------- Helpers (renderer-internal) -----------------------------------
 
 function buildReplyTemplate(message: GmailMessageDetail): string {
   const firstName =
@@ -643,32 +410,8 @@ function quoteOriginal(message: GmailMessageDetail): string {
   return `${header}\n${body}`;
 }
 
-function ensureReplySubject(subject: string): string {
+export function ensureReplySubject(subject: string): string {
   const s = (subject ?? "").trim();
   if (!s) return "Re: (no subject)";
   return /^\s*re:/i.test(s) ? s : `Re: ${s}`;
 }
-
-function attachmentUrl(
-  messageId: string,
-  attachmentId: string,
-  disposition: "inline" | "download",
-): string {
-  return (
-    `/api/google/gmail/message/${encodeURIComponent(messageId)}` +
-    `/attachment/${encodeURIComponent(attachmentId)}` +
-    `?disposition=${disposition}`
-  );
-}
-
-function shortMime(mime: string): string {
-  if (!mime) return "FILE";
-  if (mime.includes("pdf")) return "PDF";
-  if (mime.includes("image")) return "IMG";
-  if (mime.includes("spreadsheet")) return "XLS";
-  if (mime.includes("presentation")) return "PPT";
-  if (mime.includes("document")) return "DOC";
-  if (mime.includes("zip")) return "ZIP";
-  return "FILE";
-}
-
