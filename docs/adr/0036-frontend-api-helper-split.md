@@ -1,6 +1,6 @@
 # ADR-0036 — Split `lib/api.ts` into per-domain fetch helpers under `lib/api/`
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-05-16
 - **Owner:** product-architect
 - **Relates to:** Slot 0c frontend audit (in-session, 2026-05-16);
