@@ -56,7 +56,7 @@ src/
     permissions.ts       — Principal model + static action catalog + authorize()
     approvals.ts         — ApprovalsService interface + in-memory impl with TTL
     chat.ts              — ChatService: validates, authorizes, audits, calls provider
-    chat.system-prompt.ts— Reviewable foundation-test system prompt
+    prompts/             — LLM system-prompt builders (chat.ts, gmail-draft.ts)
     google.ts            — GoogleService: OAuth lifecycle + snippet endpoints + audit
     integrations.ts      — IntegrationsRegistry (read-only descriptors)
     orchestration.ts     — Stub agent registry (5 runtime agents declared)

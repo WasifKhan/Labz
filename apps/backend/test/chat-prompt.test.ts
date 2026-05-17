@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {
   buildChatSystemPrompt,
   describeChatPromptContext,
-} from "../src/services/chat.system-prompt.js";
+} from "../src/services/prompts/chat.js";
 import { looksLikePersonalContextQuestion } from "../src/services/chat.js";
 import {
   directIdentityReply,

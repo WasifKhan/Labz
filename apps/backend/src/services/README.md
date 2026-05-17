@@ -20,12 +20,12 @@ Every service:
 | `audit.ts` | Append-only audit ring buffer | `docs/security/audit-logging.md` | Metadata-only; never raw payloads. In-memory today (ADR-0028 deferred) |
 | `approvals.ts` | Issue + decide + sweep | `docs/risk-model/approval-gates.md` | TTL-bounded; standing approvals out of scope (ADR-0029 deferred) |
 | `auth/` | Application sign-in (Google OAuth, allowlisted email) | ADR-0022 | Production refuses to boot with unsafe config |
-| `chat.ts` + `chat.system-prompt.ts` + `identity.ts` | `/api/chat` foundation-test flow + per-request memory retrieval + deterministic direct identity answers | ADR-0003, ADR-0021, ADR-0031 | Waz is AI Wasif; persistent log is the system of record |
+| `chat.ts` + `prompts/chat.ts` + `identity.ts` | `/api/chat` foundation-test flow + per-request memory retrieval + deterministic direct identity answers | ADR-0003, ADR-0021, ADR-0031 | Waz is AI Wasif; persistent log is the system of record |
 | `personal-context.ts` | Identity record + source readiness | ADR-0007 | Missing-integration ≠ missing-fact; surfaces typed readiness state |
 | `google.ts` | OAuth lifecycle + read-only snippet/detail surfaces | ADR-0004, ADR-0009, ADR-0012 | Disconnected paths never 5xx |
 | `google-mutations.ts` | Per-action prepare/execute for Gmail/Calendar/Drive/Docs/Contacts | ADR-0009 | prepare → approval → execute always audited; redaction rules per surface |
 | `gmail-send.ts` | Gmail plain-text send | ADR-0006 | Body never appears in audit log |
-| `gmail-draft.ts` + `gmail-draft.system-prompt.ts` | LLM-backed reply drafting | ADR-0011 | Drafts never auto-sent |
+| `gmail-draft.ts` + `prompts/gmail-draft.ts` | LLM-backed reply drafting | ADR-0011 | Drafts never auto-sent |
 | `jobs.ts` + `jobs/*` | Listings, canonical dedup, candidate package, apply runner, dismissals, standing rules | ADR-0005, ADR-0010, ADR-0013, ADR-0014, ADR-0016, ADR-0017, ADR-0018 | One attempt per canonical job (DB unique); idempotency-key support |
 | `captcha/` | ADR-0019 Band A solver gateway | ADR-0019 | Off by default; per-action allowlist; no challenge artifacts stored |
 | `banking.ts` | Plaid/mock read-only surfaces | ADR-0008 | No money-movement surfaces; `_NoMoneyMovementSurfaces` type trip-wire |

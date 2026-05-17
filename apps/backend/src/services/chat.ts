@@ -9,7 +9,7 @@ import {
   buildChatSystemPrompt,
   describeChatPromptContext,
   FOUNDATION_TEST_SYSTEM_PROMPT_ID,
-} from "./chat.system-prompt.js";
+} from "./prompts/chat.js";
 import type { ChatRouterService } from "./chat-router/index.js";
 import { directIdentityReply, expandIdentityKeywords } from "./identity.js";
 import type { PeopleMemoryService } from "./people/index.js";

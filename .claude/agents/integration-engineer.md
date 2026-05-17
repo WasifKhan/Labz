@@ -23,7 +23,7 @@ If either is missing, **stop** and route to `product-architect`.
 
 ## Outputs
 
-- A connector under `integrations/<name>/` that:
+- A connector under `apps/backend/src/providers/<name>/` that:
   - Declares the exact scopes from the spec.
   - Fetches credentials only via the runtime's Identity /
     Permissioning agent.

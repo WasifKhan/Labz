@@ -4,8 +4,8 @@ import type {
   UserPreference,
 } from "@waz/contracts";
 
-import { WAZ_PERSONA } from "./persona.js";
-import { identityDoctrinePromptBlock } from "./identity.js";
+import { WAZ_PERSONA } from "../persona.js";
+import { identityDoctrinePromptBlock } from "../identity.js";
 
 /**
  * System prompt for the foundation-test chat (ADR-0003) — now built

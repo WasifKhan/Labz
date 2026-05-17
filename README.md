@@ -55,8 +55,6 @@ apps/
   backend/          Fastify + TS first-party API, integration seams,
                     services, durable SQLite store, audit + approvals
 runtime/            scaffold — agent runtime spec (no code yet)
-integrations/       scaffold — third-party connector home (code lives
-                    under apps/backend/src/providers/ today)
 packages/
   contracts/        TS contracts shared between apps/frontend + apps/backend
 infrastructure/     deployment, CI/CD, secrets-backend wiring (scaffold)

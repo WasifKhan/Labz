@@ -217,10 +217,10 @@ the runtime.
 
 > The original split that put integration code under
 > `integrations/` and orchestration under `runtime/` has not been
-> implemented — both directories are scoped scaffolds today. Code
-> lands under `apps/backend/src/providers/` and
-> `apps/backend/src/services/` until an ADR moves it. See each
-> scaffold's README for the move plan.
+> implemented. The `integrations/` scaffold was deleted in the
+> 2026-05-16 dedup sweep; `runtime/` remains as a doc-only
+> forwarding pointer. Code lands under `apps/backend/src/providers/`
+> and `apps/backend/src/services/` until an ADR moves it.
 
 ## Common mistakes to avoid
 

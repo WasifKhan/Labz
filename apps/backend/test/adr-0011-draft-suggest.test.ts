@@ -15,7 +15,7 @@ import {
 import {
   buildDraftSystemPrompt,
   DRAFT_SUGGEST_SYSTEM_PROMPT_ID,
-} from "../src/services/gmail-draft.system-prompt.js";
+} from "../src/services/prompts/gmail-draft.js";
 import { describeAction } from "../src/services/permissions.js";
 
 /**
@@ -113,7 +113,7 @@ describe("Action catalogue — ADR-0011 entries", () => {
   });
 });
 
-describe("Draft system prompt (gmail-draft.system-prompt)", () => {
+describe("Draft system prompt (prompts/gmail-draft)", () => {
   it("addresses the user by display name and includes the original body", () => {
     const prompt = buildDraftSystemPrompt({
       displayName: "Wasif",

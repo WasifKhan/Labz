@@ -23,7 +23,7 @@ import {
   buildDraftSystemPrompt,
   DRAFT_SUGGEST_SYSTEM_PROMPT_ID,
   summarizePreferencesForPrompt,
-} from "./gmail-draft.system-prompt.js";
+} from "./prompts/gmail-draft.js";
 import { authorize } from "./permissions.js";
 import type { PersonalContextService } from "./personal-context.js";
 

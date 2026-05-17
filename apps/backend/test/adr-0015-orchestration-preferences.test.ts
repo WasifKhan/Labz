@@ -11,11 +11,11 @@ import { describeAction } from "../src/services/permissions.js";
 import {
   buildDraftSystemPrompt,
   summarizePreferencesForPrompt,
-} from "../src/services/gmail-draft.system-prompt.js";
+} from "../src/services/prompts/gmail-draft.js";
 import {
   buildChatSystemPrompt,
   describeChatPromptContext,
-} from "../src/services/chat.system-prompt.js";
+} from "../src/services/prompts/chat.js";
 import { GmailDraftSuggestService } from "../src/services/gmail-draft.js";
 import { InMemoryAuditLog } from "../src/services/audit.js";
 import { SqlitePreferencesService } from "../src/services/preferences.js";

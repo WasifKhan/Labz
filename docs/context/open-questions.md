@@ -142,9 +142,9 @@ place (struck through or moved to a "resolved" section).
   five conceptual agents into a separate `runtime/` package. The
   backend (`apps/backend/`) is the legitimate home for integration
   seams, permissioning, audit, approvals, durable memory, and the
-  in-process scheduler. `runtime/`, `integrations/`,
-  `integrations/banking/`, and `integrations/google/` keep their
-  scoped READMEs as doc-only forwarding pointers.
+  in-process scheduler. `runtime/` keeps its scoped README as a
+  doc-only forwarding pointer; the `integrations/` scaffold was
+  deleted in the 2026-05-16 dedup sweep — no scaffold replaces it.
 - **Automated CAPTCHA resolution (Band A — `jobs.application.*`
   only).** [ADR-0019](../adr/0019-automated-captcha-resolution.md)
   authorises a third-party CAPTCHA solver (2Captcha) for the
