@@ -51,7 +51,7 @@ export function IdleFocus() {
   }
   return (
     <div className="focus-idle" aria-hidden="true">
-      <WazPresence state="idle" size={280} />
+      <WazPresence state="idle" size={360} />
     </div>
   );
 }

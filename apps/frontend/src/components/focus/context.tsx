@@ -8,6 +8,7 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 
+import { shouldIgnoreGlobalShortcutForTyping } from "../../lib/keyboard";
 import type { FocusKind, FocusSelection, FocusState } from "./types";
 
 interface FocusContextValue {
@@ -66,10 +67,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key !== "Escape") return;
       // Don't hijack inputs / textareas — the user might be typing.
-      const t = ev.target as HTMLElement | null;
-      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) {
-        return;
-      }
+      if (shouldIgnoreGlobalShortcutForTyping(ev.target)) return;
       setFocus((prev) => (prev ? null : prev));
     };
     window.addEventListener("keydown", onKey);
@@ -142,6 +140,7 @@ const KNOWN_KINDS: ReadonlySet<FocusKind> = new Set<FocusKind>([
   "bank-account",
   "approval",
   "profile",
+  "people",
 ]);
 
 /**

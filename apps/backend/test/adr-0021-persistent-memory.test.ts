@@ -900,6 +900,116 @@ describe("FoundationChatService — personal memory injection", () => {
     db.close();
   });
 
+  it("lets structured calendar retrieval feed the model instead of memory-readiness fallback", async () => {
+    const db = openDatabase(":memory:");
+    const audit = new InMemoryAuditLog(200);
+    const conversation = new ConversationService(db, audit, 365);
+    const store = new MemoryStoreService(db, audit);
+    let providerCalls = 0;
+    const provider: LlmProvider & { seenSystemPrompt: string } = {
+      id: "test-llm",
+      seenSystemPrompt: "",
+      isConfigured: () => true,
+      complete: async (input) => {
+        providerCalls++;
+        provider.seenSystemPrompt = input.systemPrompt;
+        return {
+          model: input.model,
+          content: input.systemPrompt.includes("Pair Programming with Shopify")
+            ? "We have Pair Programming with Shopify coming up Tuesday at 11."
+            : "I don't have that information.",
+        };
+      },
+    };
+    const cfg = baseConfig({
+      llm: {
+        ...baseConfig().llm,
+        openaiConfigured: true,
+      },
+    });
+    const personalContext = new PersonalContextService(
+      cfg,
+      {
+        status: async () => ({
+          state: "ready" as const,
+          configured: true,
+          connected: true,
+          scopes: ["calendar.read"],
+          enabledSurfaces: ["calendar"],
+          identityEmail: "wasif@example.invalid",
+          reason: "ready",
+        }),
+      } as never,
+    );
+    const chat = new FoundationChatService({
+      config: cfg,
+      provider,
+      audit,
+      personalContext,
+      conversation,
+      memoryStore: store,
+      memoryExtraction: null,
+      sessionSummarizer: null,
+      contextBootstrap: {
+        start: async () => ({
+          generatedAt: "2026-05-16T00:00:00.000Z",
+          recordsTouched: 0,
+          sources: [],
+        }),
+        waitForFirstPass: async () => undefined,
+        readiness: () => [
+          {
+            id: "diary",
+            label: "Diary",
+            state: "loading",
+            indexedRecords: 0,
+            indexedSources: 0,
+            lastIndexedAt: null,
+            reason: "Diary context is loading.",
+          },
+        ],
+      } as never,
+      chatRouter: {
+        route: async () => ({
+          intent: "calendar.upcoming",
+          focus: {
+            kind: "calendar-upcoming",
+            limit: 1,
+            events: [
+              {
+                id: "ev-shopify",
+                summary: "Pair Programming with Shopify",
+                start: "2026-05-19T11:00:00Z",
+                end: "2026-05-19T12:00:00Z",
+                allDay: false,
+                locationPreview: "Google Meet",
+                hasAttendees: true,
+              },
+            ],
+            fetchedAt: "2026-05-16T12:00:00Z",
+            auditId: "audit-cal-test",
+          },
+          assistantHint:
+            "Retrieved calendar events:\n1. Pair Programming with Shopify - 2026-05-19T11:00:00Z to 2026-05-19T12:00:00Z; location: Google Meet\nDo not say you lack the information.",
+          diagnostic: {
+            classifier: { ok: true, reason: "ok", latencyMs: 1, model: "test" },
+            handler: { ok: true, reason: "ok", latencyMs: 1 },
+          },
+        }),
+      } as never,
+    });
+
+    const out = await chat.send({
+      prompt: "what's on my calendar?",
+      sessionId: "calendar-tool-session",
+    });
+    assert.equal(providerCalls, 1);
+    assert.match(provider.seenSystemPrompt, /Pair Programming with Shopify/);
+    assert.match(out.content, /Pair Programming with Shopify/);
+    assert.equal(out.focus?.kind, "calendar-upcoming");
+    db.close();
+  });
+
   it("returns a diagnostic instead of generic guessing when Google memory is empty or unconfigured", async () => {
     const db = openDatabase(":memory:");
     const audit = new InMemoryAuditLog(200);

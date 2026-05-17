@@ -13,7 +13,10 @@ import type {
 
 import type { DatabaseHandle } from "../../db/index.js";
 
-import type { CanonicalJobRepository } from "./canonical.js";
+import {
+  normalizeCompany,
+  type CanonicalJobRepository,
+} from "./canonical.js";
 
 /**
  * Durable application-attempt repository.
@@ -292,6 +295,26 @@ export class ApplicationAttemptRepository {
       set.add(r.canonical_job_id);
     }
     return set;
+  }
+
+  /** Count successfully sent applications by normalized company since `since`. */
+  recentAppliedCompanyCounts(since: Date): Map<string, number> {
+    const rows = this.db
+      .prepare<[string], { company: string }>(
+        `SELECT c.company AS company
+           FROM application_attempts AS a
+          JOIN canonical_jobs AS c ON c.id = a.canonical_job_id
+          WHERE a.state = 'applied'
+            AND COALESCE(a.completed_at, a.updated_at, a.created_at) >= ?`,
+      )
+      .all(since.toISOString());
+    const counts = new Map<string, number>();
+    for (const row of rows) {
+      const company = normalizeCompany(row.company);
+      if (!company) continue;
+      counts.set(company, (counts.get(company) ?? 0) + 1);
+    }
+    return counts;
   }
 
   findByCanonical(canonicalJobId: string): ApplicationRecord | null {

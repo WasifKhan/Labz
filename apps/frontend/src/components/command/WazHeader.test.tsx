@@ -6,6 +6,8 @@ import { createRoot, type Root } from "react-dom/client";
 import type { WakeupGreeting } from "../../lib/greeting";
 import { __setVoiceCheckVerifierForTests } from "../../lib/voice/check";
 import { __resetStartupVoiceForTests } from "../../lib/voice/startup";
+import { emitVoiceStatus } from "../../lib/voice/status";
+import type { WazState } from "../WazPresence";
 import { FocusProvider } from "../focus/context";
 import { CommandProvider, useCommand } from "./context";
 import { WazHeader, __resetWakeupForTests } from "./WazHeader";
@@ -94,13 +96,13 @@ function installFakeTts() {
   } as unknown as new (text: string) => FakeUtterance;
 }
 
-function renderHeader(greeting?: WakeupGreeting | null) {
+function renderHeader(greeting?: WakeupGreeting | null, state: WazState = "idle") {
   act(() => {
     root.render(
       <FocusProvider>
         <CommandProvider>
           <WazHeader
-            state="idle"
+            state={state}
             onStateChange={noop}
             greeting={greeting ?? null}
           />
@@ -253,6 +255,9 @@ describe("WazHeader", () => {
     const mic = container.querySelector<HTMLButtonElement>("button.waz-header-mic")!;
     await act(async () => {
       mic.click();
+      expect(recognition?.lang).toBe("en-CA");
+      expect(recognition?.interimResults).toBe(true);
+      expect(recognition?.maxAlternatives).toBe(5);
       recognition?.emitResult("Who is Mia?");
       await Promise.resolve();
       await Promise.resolve();
@@ -263,6 +268,59 @@ describe("WazHeader", () => {
       "Wasif:Who is Mia?",
       "Waz:I heard the voice question.",
     ]);
+  });
+
+  it("waits for the final recognition result before dispatching spoken chat", async () => {
+    installChatFetch("Mia is in your diary-backed context.");
+    __setVoiceCheckVerifierForTests(async () => ({ passed: true, score: 0.91 }));
+    let recognition: FakeRecognition | null = null;
+    installFakeSpeechRecognition((rec) => {
+      recognition = rec;
+    });
+    renderHeader();
+    const mic = container.querySelector<HTMLButtonElement>("button.waz-header-mic")!;
+
+    await act(async () => {
+      mic.click();
+      recognition?.emitInterim("Who is");
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(commandDriver().sessionMessages).toHaveLength(0);
+
+    await act(async () => {
+      recognition?.emitResult("Who is Mia?");
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(commandDriver().sessionMessages.map((m) => `${m.speaker}:${m.content}`)).toEqual([
+      "Wasif:Who is Mia?",
+      "Waz:Mia is in your diary-backed context.",
+    ]);
+  });
+
+  it("uses the highest-confidence speech alternative", async () => {
+    installChatFetch("Mia is in your diary-backed context.");
+    __setVoiceCheckVerifierForTests(async () => ({ passed: true, score: 0.91 }));
+    let recognition: FakeRecognition | null = null;
+    installFakeSpeechRecognition((rec) => {
+      recognition = rec;
+    });
+    renderHeader();
+    const mic = container.querySelector<HTMLButtonElement>("button.waz-header-mic")!;
+
+    await act(async () => {
+      mic.click();
+      recognition?.emitAlternatives([
+        { transcript: "Who is yeh?", confidence: 0.2 },
+        { transcript: "Who is Mia?", confidence: 0.93 },
+      ]);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(commandDriver().sessionMessages[0]?.content).toBe("Who is Mia?");
   });
 
   it("blocks spoken chat with the exact Wasif-only refusal when the voice gate fails", async () => {
@@ -291,6 +349,63 @@ describe("WazHeader", () => {
     );
     expect(commandDriver().sessionMessages).toHaveLength(0);
     expect(speakCalls).toContain("Sorry, I only talk to Wasif");
+  });
+
+  it("prepends the 'someone tried to impersonate you' welcomeBack to Waz's next reply after Wasif returns", async () => {
+    installChatFetch("Mia is in your diary-backed context.");
+    __setVoiceCheckVerifierForTests(async () => ({
+      passed: true,
+      score: 0.91,
+      welcomeBack: "Thank god you're back. Someone tried to pretend they were you earlier. Anyway —",
+    }));
+    let recognition: FakeRecognition | null = null;
+    installFakeSpeechRecognition((rec) => {
+      recognition = rec;
+    });
+    renderHeader();
+    const mic = container.querySelector<HTMLButtonElement>("button.waz-header-mic")!;
+    await act(async () => {
+      mic.click();
+      recognition?.emitResult("Who is Mia?");
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const messages = commandDriver().sessionMessages;
+    // The welcome-back line is prepended to the assistant message
+    // so the user sees it once, then it's dropped.
+    const waz = messages.find((m) => m.speaker === "Waz");
+    expect(waz?.content).toMatch(/Thank god you're back/);
+    expect(waz?.content).toContain("Mia is in your diary-backed context.");
+  });
+
+  it("uses the escalated server message verbatim on a failed voice gate", async () => {
+    installChatFetch("This should not be called.");
+    __setVoiceCheckVerifierForTests(async () => ({
+      passed: false,
+      message: "Nice try. Still not Wasif.",
+      score: 0.2,
+      failedAttempts: 2,
+    }));
+    let recognition: FakeRecognition | null = null;
+    installFakeSpeechRecognition((rec) => {
+      recognition = rec;
+    });
+    renderHeader();
+    const mic = container.querySelector<HTMLButtonElement>("button.waz-header-mic")!;
+
+    await act(async () => {
+      mic.click();
+      recognition?.emitResult("Who is Mia?");
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector(".waz-header-reply-error")?.textContent).toBe(
+      "Nice try. Still not Wasif.",
+    );
+    expect(commandDriver().sessionMessages).toHaveLength(0);
+    expect(speakCalls).toContain("Nice try. Still not Wasif.");
   });
 
   it("ignores passive background speech that is not addressed to Waz", async () => {
@@ -358,19 +473,65 @@ class FakeRecognition {
   continuous = false;
   interimResults = false;
   maxAlternatives = 1;
-  onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null = null;
-  onerror: (() => void) | null = null;
+  phrases?: Array<{ phrase: string; boost?: number }>;
+  onresult:
+    | ((
+        ev: {
+          results: ArrayLike<
+            ArrayLike<{ transcript: string; confidence?: number }> & {
+              isFinal?: boolean;
+            }
+          >;
+        },
+      ) => void)
+    | null = null;
+  onerror: ((ev?: { error?: string }) => void) | null = null;
   onend: (() => void) | null = null;
   onspeechstart: (() => void) | null = null;
-  start() {}
+  startCount = 0;
+  stopCount = 0;
+  abortCount = 0;
+  start() {
+    this.startCount += 1;
+  }
   stop() {
+    this.stopCount += 1;
     this.onend?.();
   }
   abort() {
+    this.abortCount += 1;
     this.onend?.();
   }
   emitResult(transcript: string) {
-    this.onresult?.({ results: [[{ transcript }]] });
+    const result = [{ transcript, confidence: 0.9 }] as ArrayLike<{
+      transcript: string;
+      confidence?: number;
+    }> & { isFinal?: boolean };
+    result.isFinal = true;
+    this.onresult?.({ results: [result] });
+    this.onend?.();
+  }
+  emitInterim(transcript: string) {
+    const result = [{ transcript, confidence: 0.5 }] as ArrayLike<{
+      transcript: string;
+      confidence?: number;
+    }> & { isFinal?: boolean };
+    result.isFinal = false;
+    this.onresult?.({ results: [result] });
+  }
+  emitAlternatives(
+    alternatives: Array<{ transcript: string; confidence?: number }>,
+  ) {
+    const result = alternatives as ArrayLike<{
+      transcript: string;
+      confidence?: number;
+    }> & { isFinal?: boolean };
+    result.isFinal = true;
+    this.onresult?.({ results: [result] });
+    this.onend?.();
+  }
+  emitError(error?: string) {
+    this.onerror?.({ error });
     this.onend?.();
   }
   emitSpeechStart() {
@@ -467,11 +628,262 @@ describe("WazHeader — wakeup greeting", () => {
     expect(speakCalls.length).toBe(0);
   });
 
-  it("does not surface a manual sound action when autoplay is blocked", () => {
+  it("hides the enable-voice action until autoplay is observed as blocked", () => {
     renderHeader(makeGreeting("Tap test."));
     const action = container.querySelector<HTMLButtonElement>(
       "button.waz-header-sound-action",
     );
     expect(action).toBeNull();
+  });
+
+  it("surfaces a 'Tap to enable Waz voice' button when the voice status reports autoplay-required", () => {
+    renderHeader(makeGreeting("Tap test."));
+    act(() => {
+      emitVoiceStatus({ reason: "autoplay-required", adapterId: "server-tts" });
+    });
+    const action = container.querySelector<HTMLButtonElement>(
+      "button.waz-header-sound-action",
+    );
+    expect(action).not.toBeNull();
+    expect(action?.getAttribute("aria-label")).toBe("Enable Waz voice");
+    expect(action?.textContent ?? "").toMatch(/Tap to enable Waz voice/);
+  });
+
+  it("hides the enable-voice action again once voice-ready fires", () => {
+    renderHeader(makeGreeting("Tap test."));
+    act(() => {
+      emitVoiceStatus({ reason: "autoplay-required", adapterId: "server-tts" });
+    });
+    expect(
+      container.querySelector("button.waz-header-sound-action"),
+    ).not.toBeNull();
+    act(() => {
+      emitVoiceStatus({ reason: "voice-ready", adapterId: "server-tts" });
+    });
+    expect(
+      container.querySelector("button.waz-header-sound-action"),
+    ).toBeNull();
+  });
+});
+
+describe("WazHeader — push-to-talk (spacebar)", () => {
+  it("starts mic listening on global keydown(Space) and dispatches on keyup", async () => {
+    installChatFetch("ack from waz");
+    __setVoiceCheckVerifierForTests(async () => ({ passed: true, score: 0.9 }));
+    let recognition: FakeRecognition | null = null;
+    installFakeSpeechRecognition((rec) => {
+      recognition = rec;
+    });
+    renderHeader();
+
+    // Dispatch a global keydown — not from inside the input.
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: " ", code: "Space", bubbles: true }),
+      );
+      // Recognizer is created synchronously by onMicClick.
+      await Promise.resolve();
+    });
+    expect(recognition).not.toBeNull();
+
+    // Header should reflect talk-mode.
+    const header = container.querySelector(".waz-header");
+    expect(header?.classList.contains("ptt-active")).toBe(true);
+    const input = container.querySelector<HTMLTextAreaElement>("textarea.waz-header-input")!;
+    expect(input.disabled).toBe(true);
+    expect(input.classList.contains("talk-mode")).toBe(true);
+
+    // Release — the recognizer finalizes with a transcript and dispatches.
+    await act(async () => {
+      recognition?.emitResult("ping waz with spacebar");
+      window.dispatchEvent(
+        new KeyboardEvent("keyup", { key: " ", code: "Space", bubbles: true }),
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    // After release the input is no longer in talk-mode.
+    const headerAfter = container.querySelector(".waz-header");
+    expect(headerAfter?.classList.contains("ptt-active")).toBe(false);
+    const inputAfter = container.querySelector<HTMLTextAreaElement>("textarea.waz-header-input")!;
+    expect(inputAfter.classList.contains("talk-mode")).toBe(false);
+
+    const messages = commandDriver().sessionMessages;
+    expect(messages.map((m) => `${m.speaker}:${m.content}`)).toEqual([
+      "Wasif:ping waz with spacebar",
+      "Waz:ack from waz",
+    ]);
+  });
+
+  it("does not trigger push-to-talk when spacebar is typed inside the textarea", async () => {
+    const recognitions: FakeRecognition[] = [];
+    installFakeSpeechRecognition((rec) => {
+      recognitions.push(rec);
+    });
+    renderHeader();
+    const passiveCount = recognitions.length;
+    const input = container.querySelector<HTMLTextAreaElement>("textarea.waz-header-input")!;
+    // Focus the textarea so the event target is the editable.
+    input.focus();
+    const event = new KeyboardEvent("keydown", {
+      key: " ",
+      code: "Space",
+      bubbles: true,
+      cancelable: true,
+    });
+    await act(async () => {
+      expect(input.dispatchEvent(event)).toBe(true);
+      await Promise.resolve();
+    });
+    const header = container.querySelector(".waz-header");
+    expect(header?.classList.contains("ptt-active")).toBe(false);
+    expect(recognitions).toHaveLength(passiveCount);
+  });
+
+  it("does not start duplicate recognition sessions for repeated space keydown", async () => {
+    const recognitions: FakeRecognition[] = [];
+    installFakeSpeechRecognition((rec) => {
+      recognitions.push(rec);
+    });
+    renderHeader();
+    const passiveCount = recognitions.length;
+
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: " ", code: "Space", bubbles: true }),
+      );
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: " ",
+          code: "Space",
+          repeat: true,
+          bubbles: true,
+        }),
+      );
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: " ", code: "Space", bubbles: true }),
+      );
+      await Promise.resolve();
+    });
+
+    expect(recognitions).toHaveLength(passiveCount + 1);
+    expect(recognitions[recognitions.length - 1]?.startCount).toBe(1);
+  });
+
+  it("stops listening even when space is released immediately after keydown", async () => {
+    const recognitions: FakeRecognition[] = [];
+    installFakeSpeechRecognition((rec) => {
+      recognitions.push(rec);
+    });
+    renderHeader();
+
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: " ", code: "Space", bubbles: true }),
+      );
+      window.dispatchEvent(
+        new KeyboardEvent("keyup", { key: " ", code: "Space", bubbles: true }),
+      );
+      await Promise.resolve();
+    });
+
+    const activeRecognition = recognitions[recognitions.length - 1]!;
+    expect(activeRecognition.stopCount).toBe(1);
+    expect(container.querySelector(".waz-header")?.classList.contains("ptt-active")).toBe(
+      false,
+    );
+  });
+
+  it("can start push-to-talk while Waz is speaking", async () => {
+    const recognitions: FakeRecognition[] = [];
+    installFakeSpeechRecognition((rec) => {
+      recognitions.push(rec);
+    });
+    renderHeader(null, "speaking");
+    const passiveCount = recognitions.length;
+
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: " ", code: "Space", bubbles: true }),
+      );
+      await Promise.resolve();
+    });
+
+    expect(recognitions).toHaveLength(passiveCount + 1);
+    expect(container.querySelector(".waz-header")?.classList.contains("ptt-active")).toBe(
+      true,
+    );
+  });
+
+  it("stops listening when the window blurs before keyup is delivered", async () => {
+    const recognitions: FakeRecognition[] = [];
+    installFakeSpeechRecognition((rec) => {
+      recognitions.push(rec);
+    });
+    renderHeader();
+
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: " ", code: "Space", bubbles: true }),
+      );
+      await Promise.resolve();
+    });
+    const activeRecognition = recognitions[recognitions.length - 1]!;
+    expect(container.querySelector(".waz-header")?.classList.contains("ptt-active")).toBe(
+      true,
+    );
+
+    await act(async () => {
+      window.dispatchEvent(new Event("blur"));
+      await Promise.resolve();
+    });
+
+    expect(activeRecognition.stopCount).toBe(1);
+    expect(container.querySelector(".waz-header")?.classList.contains("ptt-active")).toBe(
+      false,
+    );
+  });
+
+  it("cleans up the global push-to-talk listener on unmount", async () => {
+    const recognitions: FakeRecognition[] = [];
+    installFakeSpeechRecognition((rec) => {
+      recognitions.push(rec);
+    });
+    renderHeader();
+    const beforeUnmount = recognitions.length;
+    act(() => root.unmount());
+
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: " ", code: "Space", bubbles: true }),
+      );
+      await Promise.resolve();
+    });
+
+    expect(recognitions).toHaveLength(beforeUnmount);
+  });
+
+  it("resets to non-listening and surfaces a mic permission error when startup fails", async () => {
+    installFakeSpeechRecognition((rec) => {
+      rec.start = () => {
+        throw new Error("blocked");
+      };
+    });
+    renderHeader();
+
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: " ", code: "Space", bubbles: true }),
+      );
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector(".waz-header")?.classList.contains("ptt-active")).toBe(
+      false,
+    );
+    expect(container.querySelector(".waz-header-reply-error")?.textContent).toMatch(
+      /microphone/i,
+    );
   });
 });

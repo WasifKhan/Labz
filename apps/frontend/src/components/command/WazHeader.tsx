@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -14,17 +15,20 @@ import { api, errorMessage } from "../../lib/api";
 import { displayClaudeBulletsOnly } from "../../lib/claudeOutput";
 import { type WakeupGreeting } from "../../lib/greeting";
 import { readSessionId, writeSessionId } from "../../lib/sessionId";
-import { speak, voiceAvailable } from "../../lib/voice";
+import { cancelSpeech, speak, voiceAvailable } from "../../lib/voice";
 import {
+  resetVoiceWakeSession,
   verifyVoiceBeforeCommand,
   VOICE_DENIAL_MESSAGE,
 } from "../../lib/voice/check";
 import { passiveVoiceCandidate } from "../../lib/voice/passive";
-import { startupVoiceReady } from "../../lib/voice/startup";
+import { startupVoiceReady, validateStartupVoice } from "../../lib/voice/startup";
+import { subscribeVoiceStatus } from "../../lib/voice/status";
 import { WazPresence, type WazState } from "../WazPresence";
 import { useFocus } from "../focus/context";
 import { useCommand } from "./context";
 import { findEntry, makeSelection, parseCommand } from "./parser";
+import { usePushToTalk } from "./usePushToTalk";
 
 // Module-level latch: a single browser session speaks the wakeup
 // greeting at most once. React StrictMode double-mounts in dev,
@@ -82,6 +86,7 @@ export function WazHeader({
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState<Reply>({ kind: "none" });
   const [listening, setListening] = useState(false);
+  const [voiceBlocked, setVoiceBlocked] = useState(false);
   const settleTimer = useRef<number | null>(null);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const passiveRecognitionRef = useRef<SpeechRecognitionInstance | null>(null);
@@ -89,7 +94,18 @@ export function WazHeader({
   const greetingShownRef = useRef(false);
   const busyRef = useRef(false);
   const disabledRef = useRef(Boolean(disabled));
+  const listeningRef = useRef(false);
   const stateRef = useRef<WazState>(state);
+  /**
+   * One-shot "someone tried to impersonate you" prepend emitted by
+   * the backend the first time Wasif passes the voice gate after a
+   * run of failed unauthorized attempts. We hold it here until the
+   * next chat reply lands, then prepend it to the reply text and
+   * clear it. Survives only for the next dispatch — if Wasif sends
+   * a non-chat intent (open, save_preference, etc.) the welcome-back
+   * still piggybacks on whatever Waz next says.
+   */
+  const pendingWelcomeBackRef = useRef<string | null>(null);
 
   const { focus, setFocus, clearFocus } = useFocus();
   const {
@@ -104,6 +120,10 @@ export function WazHeader({
   const ttsSupported = useMemo(() => voiceAvailable(), []);
 
   useEffect(() => {
+    resetVoiceWakeSession();
+  }, []);
+
+  useEffect(() => {
     busyRef.current = busy;
   }, [busy]);
 
@@ -112,8 +132,29 @@ export function WazHeader({
   }, [disabled]);
 
   useEffect(() => {
+    listeningRef.current = listening;
+  }, [listening]);
+
+  useEffect(() => {
     stateRef.current = state;
   }, [state]);
+
+  // Subscribe to voice status. Autoplay-blocked / browser-permission
+  // denials surface a visible "Tap to enable Waz voice" affordance so
+  // the user has an explicit recovery flow (root CLAUDE.md voice
+  // startup invariant). voice-ready / voice-started clears it.
+  useEffect(() => {
+    return subscribeVoiceStatus((ev) => {
+      if (
+        ev.reason === "autoplay-required" ||
+        ev.reason === "browser-permission-blocked"
+      ) {
+        setVoiceBlocked(true);
+      } else if (ev.reason === "voice-ready" || ev.reason === "voice-started") {
+        setVoiceBlocked(false);
+      }
+    });
+  }, []);
 
   // Display + speak the wakeup greeting exactly once when it first
   // becomes non-null. The module-level `wakeupSpoken` latch survives
@@ -127,8 +168,9 @@ export function WazHeader({
   // back loses the activation context), so a synchronous speak()
   // here silently rejects. Defer the utterance to the first
   // interaction (pointer / key / touch) so the line is actually
-  // heard. If the startup voice gate has already validated by then,
-  // the audio context is unlocked and there is no double-talk.
+  // heard. The voice-status subscription separately surfaces a
+  // "Tap to enable Waz voice" button if autoplay is observed as
+  // blocked, giving the user an explicit recovery path.
   useEffect(() => {
     if (!greeting || greetingShownRef.current) return;
     greetingShownRef.current = true;
@@ -149,16 +191,30 @@ export function WazHeader({
       speak(greeting.message);
     };
 
-    // Startup gate already spoke its validation phrase — skip the
-    // wakeup utterance to avoid double-talk. Display still stands.
-    if (startupVoiceReady()) return;
+    if (startupVoiceReady()) {
+      // Audio context is already unlocked (e.g. user previously
+      // tapped the enable-voice button, or Safari granted autoplay
+      // for the site). Speak the personalized greeting directly —
+      // no separate validation phrase is in flight here.
+      trySpeak();
+      return;
+    }
 
     const onGesture = () => {
       detach();
-      // Race guard: startup may have completed between effect setup
-      // and the gesture firing. Skip in that case.
-      if (startupVoiceReady()) return;
-      trySpeak();
+      if (wakeupSpoken) return;
+      wakeupSpoken = true;
+      // Route through the validation path so the audio is played
+      // inside the user-activation context the browser requires for
+      // autoplay. `text` is the actual wakeup line so the user
+      // hears the personalized greeting, not a placeholder.
+      void validateStartupVoice({
+        userInitiated: true,
+        text: greeting.message,
+      }).catch(() => {
+        // Validation rejects silently; the voice-status subscription
+        // surfaces the recovery button if autoplay still blocked.
+      });
     };
     const detach = () => {
       document.removeEventListener("pointerdown", onGesture);
@@ -182,6 +238,13 @@ export function WazHeader({
     recognitionRef.current?.abort?.();
     passiveRecognitionRef.current?.abort?.();
   }, []);
+
+  const pushToTalk = usePushToTalk({
+    enabled: sttSupported && !disabled,
+    blocked: busy || disabled,
+    onStart: startListening,
+    onStop: stopListening,
+  });
 
   useEffect(() => {
     if (!sttSupported || disabled) return;
@@ -224,15 +287,14 @@ export function WazHeader({
         const rec = new Ctor() as SpeechRecognitionInstance;
         let voiceCheck: Promise<Awaited<ReturnType<typeof verifyVoiceBeforeCommand>>> | null =
           null;
-        rec.lang = "en-US";
-        rec.continuous = true;
-        rec.interimResults = false;
-        rec.maxAlternatives = 1;
+        configureRecognition(rec, { continuous: true, interimResults: true });
         rec.onspeechstart = () => {
           voiceCheck ??= verifyVoiceBeforeCommand();
         };
         rec.onresult = (ev) => {
-          const transcript = transcriptFromRecognition(ev);
+          const transcript = transcriptFromRecognition(ev, {
+            includeInterim: false,
+          }).transcript;
           const candidate = passiveVoiceCandidate(transcript);
           if (!candidate.accepted) return;
           if (
@@ -246,9 +308,12 @@ export function WazHeader({
           void (voiceCheck ?? verifyVoiceBeforeCommand()).then((gate) => {
             if (disposed) return;
             if (!gate.passed) {
-              respondWithVoiceGateDenial();
+              respondWithVoiceGateDenial(gate.message);
               schedulePassive(1_000);
               return;
+            }
+            if (gate.welcomeBack) {
+              pendingWelcomeBackRef.current = gate.welcomeBack;
             }
             void dispatch(candidate.command).finally(() => schedulePassive(1_000));
           });
@@ -438,11 +503,19 @@ export function WazHeader({
       });
       if (value.sessionId) writeSessionId(value.sessionId);
       updateSessionMessage(localUserMessageId, { status: "sent" });
+      // One-shot welcome-back prepend after Wasif returns past failed
+      // unauthorized attempts. The line is dropped after a single
+      // use so it never repeats.
+      const welcomeBack = pendingWelcomeBackRef.current;
+      pendingWelcomeBackRef.current = null;
+      const replyText = welcomeBack
+        ? `${welcomeBack} ${value.content}`
+        : value.content;
       appendSessionMessage({
         id: value.assistantMessageId || `local-waz-${Date.now()}`,
         role: "assistant",
         speaker: "Waz",
-        content: value.content,
+        content: replyText,
         status: "sent",
       });
       // Two-pass chat router (backend) may have produced a Focus
@@ -454,12 +527,12 @@ export function WazHeader({
         if (selection) setFocus(selection);
       }
       onStateChange("speaking");
-      setReply({ kind: "ok", text: value.content });
+      setReply({ kind: "ok", text: replyText });
       // The Voice Agent prepares the spoken form (strips markdown,
       // truncates to the profile's max utterance length). The text
       // shown on screen is the unmodified response.
       if (ttsSupported) {
-        speak(value.content);
+        speak(replyText);
       }
       setInput("");
       scheduleIdle();
@@ -495,65 +568,147 @@ export function WazHeader({
     }
   }
 
-  function onMicClick() {
+  const resetListeningState = useCallback(() => {
+    recognitionRef.current = null;
+    listeningRef.current = false;
+    setListening(false);
+    if (stateRef.current === "listening") {
+      onStateChange("idle");
+    }
+  }, [onStateChange]);
+
+  function startListening(): boolean {
     const Ctor = getRecognitionCtor();
-    if (!Ctor) return;
-    if (listening) {
-      recognitionRef.current?.stop?.();
-      return;
+    if (!Ctor) return false;
+    if (recognitionRef.current) return true;
+    if (busyRef.current || disabledRef.current) {
+      return false;
     }
     try {
+      cancelSpeech();
       passiveRecognitionRef.current?.abort?.();
       passiveRecognitionRef.current = null;
       const rec = new Ctor() as SpeechRecognitionInstance;
       let voiceCheck: Promise<Awaited<ReturnType<typeof verifyVoiceBeforeCommand>>> | null =
         null;
-      rec.lang = "en-US";
-      rec.interimResults = false;
-      rec.maxAlternatives = 1;
+      const transcriptBuffer = createTranscriptBuffer();
+      let handled = false;
+      configureRecognition(rec, { continuous: false, interimResults: true });
       rec.onspeechstart = () => {
         voiceCheck ??= verifyVoiceBeforeCommand();
       };
       rec.onresult = (ev) => {
-        const transcript = transcriptFromRecognition(ev);
+        transcriptBuffer.push(ev);
+      };
+      const finishRecognition = () => {
+        if (handled) return;
+        handled = true;
+        const transcript = transcriptBuffer.read();
         if (!transcript) return;
         void (voiceCheck ?? verifyVoiceBeforeCommand()).then((gate) => {
           if (!gate.passed) {
-            respondWithVoiceGateDenial();
+            respondWithVoiceGateDenial(gate.message);
             return;
+          }
+          if (gate.welcomeBack) {
+            pendingWelcomeBackRef.current = gate.welcomeBack;
           }
           void dispatch(transcript);
         });
       };
-      rec.onerror = () => {
-        setListening(false);
-        onStateChange("idle");
+      rec.onerror = (ev) => {
+        handled = true;
+        resetListeningState();
+        setReply({
+          kind: "error",
+          message: microphoneErrorMessage(ev?.error),
+        });
       };
       rec.onend = () => {
-        if (recognitionRef.current === rec) recognitionRef.current = null;
-        setListening(false);
-        // If still in 'listening' state, fall back to idle.
-        onStateChange("idle");
+        if (recognitionRef.current === rec) {
+          resetListeningState();
+        }
+        finishRecognition();
       };
       recognitionRef.current = rec;
+      rec.start();
+      listeningRef.current = true;
       setListening(true);
       onStateChange("listening");
-      rec.start();
+      return true;
     } catch {
-      setListening(false);
-      onStateChange("idle");
+      resetListeningState();
+      setReply({
+        kind: "error",
+        message: microphoneErrorMessage(),
+      });
+      return false;
     }
   }
 
-  function respondWithVoiceGateDenial() {
-    setReply({ kind: "error", message: VOICE_DENIAL_MESSAGE });
+  function stopListening() {
+    const rec = recognitionRef.current;
+    if (!rec) {
+      resetListeningState();
+      onStateChange("idle");
+      return;
+    }
+    resetListeningState();
+    onStateChange("idle");
+    try {
+      rec.stop?.();
+    } catch {
+      rec.abort?.();
+    }
+  }
+
+  function onMicClick() {
+    if (listeningRef.current || recognitionRef.current) {
+      stopListening();
+      return;
+    }
+    startListening();
+  }
+
+  async function onEnableVoiceClick() {
+    // Run validation inside the user-activation context. The
+    // adapter fetches the greeting audio (or replays a pre-fetched
+    // pendingUnlock blob) and calls .play() while the gesture is
+    // still active, which unlocks the browser's audio channel and
+    // plays the personalized line in one tap. Any subsequent
+    // `speak()` call then plays normally.
+    try {
+      const text = greeting?.message;
+      const result = await validateStartupVoice({
+        userInitiated: true,
+        text,
+      });
+      if (result.status === "ready") {
+        setVoiceBlocked(false);
+        if (text) wakeupSpoken = true;
+      }
+    } catch {
+      // Voice is best-effort. Failures here just leave the button
+      // visible so the user can try again.
+    }
+  }
+
+  function respondWithVoiceGateDenial(message?: string) {
+    const text = message?.trim() || VOICE_DENIAL_MESSAGE;
+    setReply({ kind: "error", message: text });
     onStateChange("speaking");
-    if (ttsSupported) speak(VOICE_DENIAL_MESSAGE, { interrupt: true });
+    if (ttsSupported) speak(text, { interrupt: true });
     scheduleIdle(6000);
   }
 
+  const voiceInputActive = listening && !disabled;
+  const ptt = pushToTalk && voiceInputActive;
+
   return (
-    <header className="waz-header" aria-label="Waz command bar">
+    <header
+      className={`waz-header${ptt ? " ptt-active" : ""}`}
+      aria-label="Waz command bar"
+    >
       <div className="waz-header-row">
         <div className="waz-header-orb" aria-hidden="true">
           <WazPresence state={state} size={56} />
@@ -564,13 +719,26 @@ export function WazHeader({
           aria-label="Command Waz"
         >
           <textarea
-            className="waz-header-input"
-            value={input}
+            className={`waz-header-input${ptt ? " talk-mode" : ""}`}
+            value={ptt ? "" : input}
             onChange={(e) => onInputChange(e.target.value)}
             onKeyDown={onKeyDown}
             rows={1}
-            disabled={busy || disabled}
-            aria-label="Command input"
+            disabled={busy || disabled || voiceInputActive}
+            aria-label={
+              ptt
+                ? "Listening — release space to send"
+                : voiceInputActive
+                  ? "Listening"
+                  : "Command input"
+            }
+            placeholder={
+              ptt
+                ? "Listening… release space to send"
+                : voiceInputActive
+                  ? "Listening…"
+                  : undefined
+            }
             spellCheck={false}
             autoComplete="off"
           />
@@ -599,6 +767,17 @@ export function WazHeader({
         </form>
       </div>
       <WazHeaderReply reply={reply} state={state} />
+      {voiceBlocked ? (
+        <button
+          type="button"
+          className="waz-header-sound-action"
+          onClick={() => void onEnableVoiceClick()}
+          aria-label="Enable Waz voice"
+        >
+          <SpeakerGlyph />
+          <span>Tap to enable Waz voice</span>
+        </button>
+      ) : null}
     </header>
   );
 }
@@ -657,8 +836,23 @@ function WazHeaderReply({
 
 // ---- Web Speech API typing (browser-only) -----------------------------
 
+interface SpeechRecognitionAlternativeLike {
+  transcript: string;
+  confidence?: number;
+}
+
+interface SpeechRecognitionResultLike
+  extends ArrayLike<SpeechRecognitionAlternativeLike> {
+  isFinal?: boolean;
+}
+
 interface SpeechRecognitionEventLike {
-  results: ArrayLike<ArrayLike<{ transcript: string }>>;
+  results: ArrayLike<SpeechRecognitionResultLike>;
+  resultIndex?: number;
+}
+
+interface SpeechRecognitionErrorEventLike {
+  error?: string;
 }
 
 interface SpeechRecognitionInstance {
@@ -666,8 +860,9 @@ interface SpeechRecognitionInstance {
   continuous?: boolean;
   interimResults: boolean;
   maxAlternatives: number;
+  phrases?: Array<{ phrase: string; boost?: number }>;
   onresult: ((ev: SpeechRecognitionEventLike) => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((ev?: SpeechRecognitionErrorEventLike) => void) | null;
   onend: (() => void) | null;
   onspeechstart?: (() => void) | null;
   start: () => void;
@@ -688,13 +883,114 @@ function getRecognitionCtor(): SpeechRecognitionCtor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
-function transcriptFromRecognition(ev: SpeechRecognitionEventLike): string {
-  const parts: string[] = [];
-  for (let i = 0; i < ev.results.length; i += 1) {
-    const transcript = ev.results[i]?.[0]?.transcript;
-    if (transcript) parts.push(transcript);
+function configureRecognition(
+  rec: SpeechRecognitionInstance,
+  opts: { continuous: boolean; interimResults: boolean },
+): void {
+  rec.lang = "en-CA";
+  rec.continuous = opts.continuous;
+  rec.interimResults = opts.interimResults;
+  rec.maxAlternatives = 5;
+  try {
+    rec.phrases = [
+      { phrase: "Waz", boost: 8 },
+      { phrase: "Wasif", boost: 8 },
+      { phrase: "AI Wasif", boost: 8 },
+      { phrase: "Mia", boost: 6 },
+    ];
+  } catch {
+    // Contextual biasing is experimental and absent in many browsers.
   }
-  return parts.join(" ").trim();
+}
+
+function createTranscriptBuffer(): {
+  push: (ev: SpeechRecognitionEventLike) => void;
+  read: () => string;
+} {
+  let bestFinal = "";
+  let bestAny = "";
+  return {
+    push(ev) {
+      const withInterim = transcriptFromRecognition(ev, {
+        includeInterim: true,
+      });
+      const finalOnly = transcriptFromRecognition(ev, {
+        includeInterim: false,
+      });
+      if (finalOnly.transcript.length >= bestFinal.length) {
+        bestFinal = finalOnly.transcript;
+      }
+      if (withInterim.transcript.length >= bestAny.length) {
+        bestAny = withInterim.transcript;
+      }
+    },
+    read() {
+      return (bestFinal || bestAny).trim();
+    },
+  };
+}
+
+function transcriptFromRecognition(
+  ev: SpeechRecognitionEventLike,
+  opts: { includeInterim: boolean },
+): { transcript: string; hasFinal: boolean } {
+  const finalParts: string[] = [];
+  const interimParts: string[] = [];
+  let hasFinal = false;
+  for (let i = 0; i < ev.results.length; i += 1) {
+    const result = ev.results[i];
+    const transcript = bestTranscript(result);
+    if (!transcript) continue;
+    if (result?.isFinal === false) {
+      if (opts.includeInterim) interimParts.push(transcript);
+    } else {
+      hasFinal = true;
+      finalParts.push(transcript);
+    }
+  }
+  return {
+    transcript: [...finalParts, ...interimParts].join(" ").trim(),
+    hasFinal,
+  };
+}
+
+function bestTranscript(
+  result: SpeechRecognitionResultLike | undefined,
+): string {
+  if (!result || result.length === 0) return "";
+  let best = "";
+  let bestScore = Number.NEGATIVE_INFINITY;
+  for (let i = 0; i < result.length; i += 1) {
+    const alt = result[i];
+    if (!alt) continue;
+    const transcript = alt.transcript?.trim();
+    if (!transcript) continue;
+    const confidence =
+      typeof alt.confidence === "number" && Number.isFinite(alt.confidence)
+        ? alt.confidence
+        : 0.5;
+    const score = confidence * 10 + Math.min(transcript.length, 80) / 80;
+    if (score > bestScore) {
+      best = transcript;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+function microphoneErrorMessage(error?: string): string {
+  if (error === "not-allowed" || error === "service-not-allowed") {
+    const host =
+      typeof window === "undefined" ? "this site" : window.location.host || "this site";
+    return `Microphone permission is blocked for ${host}. Allow mic access in the browser, then try again.`;
+  }
+  if (error === "audio-capture") {
+    return "No microphone was found. Check the input device, then try voice input again.";
+  }
+  if (error === "network") {
+    return "Voice recognition could not reach the browser speech service. Check the network, then try again.";
+  }
+  return "Could not start microphone listening. Check browser microphone permission, then try again.";
 }
 
 // ---- Chat router → Focus Panel ---------------------------------------
@@ -746,6 +1042,17 @@ function MicGlyph() {
       <path
         fill="currentColor"
         d="M12 14a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v5a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"
+      />
+    </svg>
+  );
+}
+
+function SpeakerGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M3 10v4h4l5 4V6L7 10H3Zm13.5 2A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4Zm-2.5-7.5v2.04A7 7 0 0 1 19 12a7 7 0 0 1-5 6.46v2.04A9 9 0 0 0 21 12a9 9 0 0 0-7-7.5Z"
       />
     </svg>
   );

@@ -212,14 +212,40 @@ describe("OpenAiVoiceService", () => {
     assert.equal("samples" in detail, false);
   });
 
-  it("denies a non-matching voice sample with the exact refusal text", async () => {
+  it("accepts a tired / deeper Wasif sample under the generous threshold", async () => {
+    // Same speaker, lower energy, deeper pitch, slightly slurred
+    // delivery. Used to fall below the old 0.67 gate; must pass the
+    // new tuning so Wasif isn't locked out when tired.
+    const result = await service.verify({
+      profileId: "waz.chill-toronto.v1",
+      features: {
+        durationMs: 1_500,
+        sampleRate: 48_000,
+        voicedRatio: 0.68,
+        meanPitchHz: 85,
+        pitchStdHz: 14,
+        spectralCentroidHz: 1_350,
+        spectralRolloffHz: 3_100,
+        rmsDb: -30,
+        zeroCrossingRate: 0.048,
+      },
+    });
+    assert.equal(result.passed, true, `expected pass; got score=${result.score}`);
+    assert.equal(result.reason, "passed");
+    assert.equal(result.message, undefined);
+  });
+
+  it("denies a clearly non-Wasif voice sample with the exact refusal text", async () => {
+    // High-pitched speaker outside the masculine pre-gate band.
+    // Hits the "not-voice" branch but still emits the canonical
+    // denial copy + a denied audit outcome.
     const result = await service.verify({
       profileId: "waz.chill-toronto.v1",
       features: {
         durationMs: 1_300,
         sampleRate: 48_000,
         voicedRatio: 0.78,
-        meanPitchHz: 235,
+        meanPitchHz: 245,
         pitchStdHz: 20,
         spectralCentroidHz: 1_550,
         spectralRolloffHz: 3_500,
@@ -229,11 +255,217 @@ describe("OpenAiVoiceService", () => {
     });
 
     assert.equal(result.passed, false);
-    assert.equal(result.reason, "low-score");
+    assert.equal(result.reason, "not-voice");
     assert.equal(result.message, "Sorry, I only talk to Wasif");
     const last = audit.list({ limit: 16 }).entries[0];
     assert.equal(last?.actionClass, "waz.voice.verify");
     assert.equal(last?.outcome, "denied");
+  });
+
+  it("denies an in-band sample whose spectral profile is clearly different (low-score)", async () => {
+    // Pitch lands inside the pre-gate, but the rest of the
+    // spectrum is wrong enough that the weighted score still falls
+    // below the (now-generous) threshold. Confirms the gate has not
+    // collapsed to "anything in the pitch band passes".
+    const result = await service.verify({
+      profileId: "waz.chill-toronto.v1",
+      features: {
+        durationMs: 1_300,
+        sampleRate: 48_000,
+        voicedRatio: 0.78,
+        meanPitchHz: 220,
+        pitchStdHz: 35,
+        spectralCentroidHz: 3_200,
+        spectralRolloffHz: 6_600,
+        rmsDb: -24,
+        zeroCrossingRate: 0.05,
+      },
+    });
+
+    assert.equal(result.passed, false);
+    assert.equal(result.reason, "low-score");
+    assert.equal(result.message, "Sorry, I only talk to Wasif");
+  });
+
+  it("escalates the refusal copy across consecutive failed attempts", async () => {
+    // Same impersonator hitting the gate over and over: the first
+    // attempt is the canonical line, subsequent attempts get
+    // progressively sharper / funnier copy.
+    const impersonator = {
+      durationMs: 1_300,
+      sampleRate: 48_000,
+      voicedRatio: 0.78,
+      meanPitchHz: 245,
+      pitchStdHz: 20,
+      spectralCentroidHz: 1_550,
+      spectralRolloffHz: 3_500,
+      rmsDb: -24,
+      zeroCrossingRate: 0.055,
+    };
+
+    const r1 = await service.verify({ features: impersonator });
+    assert.equal(r1.passed, false);
+    assert.equal(r1.message, "Sorry, I only talk to Wasif");
+    assert.equal(r1.failedAttempts, 1);
+    assert.equal(r1.welcomeBack, undefined);
+
+    const r2 = await service.verify({ features: impersonator });
+    assert.equal(r2.passed, false);
+    assert.equal(r2.message, "Nice try. Still not Wasif.");
+    assert.equal(r2.failedAttempts, 2);
+
+    const r3 = await service.verify({ features: impersonator });
+    assert.equal(r3.passed, false);
+    assert.match(r3.message ?? "", /I'm literally the AI version of Wasif/);
+    assert.equal(r3.failedAttempts, 3);
+
+    // Deeper escalation — climbs up the scripted ladder.
+    let last: typeof r1 = r3;
+    for (let i = 4; i <= 10; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      last = await service.verify({ features: impersonator });
+      assert.equal(last.passed, false, `attempt ${i} should fail`);
+      assert.equal(last.failedAttempts, i, `attempt ${i} failedAttempts`);
+      assert.ok(
+        typeof last.message === "string" && last.message.length > 0,
+        `attempt ${i} must carry a refusal line`,
+      );
+    }
+    // Past the scripted ladder, the tail pool kicks in and never
+    // collapses back to the canonical first-attempt copy.
+    const r11 = await service.verify({ features: impersonator });
+    assert.equal(r11.passed, false);
+    assert.equal(r11.failedAttempts, 11);
+    assert.notEqual(r11.message, "Sorry, I only talk to Wasif");
+  });
+
+  it("resets denial escalation when the browser wake session changes", async () => {
+    const impersonator = {
+      durationMs: 1_300,
+      sampleRate: 48_000,
+      voicedRatio: 0.78,
+      meanPitchHz: 245,
+      pitchStdHz: 20,
+      spectralCentroidHz: 1_550,
+      spectralRolloffHz: 3_500,
+      rmsDb: -24,
+      zeroCrossingRate: 0.055,
+    };
+
+    const first = await service.verify({
+      wakeSessionId: "wake-a",
+      features: impersonator,
+    });
+    const second = await service.verify({
+      wakeSessionId: "wake-a",
+      features: impersonator,
+    });
+    const afterWake = await service.verify({
+      wakeSessionId: "wake-b",
+      features: impersonator,
+    });
+
+    assert.equal(first.message, "Sorry, I only talk to Wasif");
+    assert.equal(second.message, "Nice try. Still not Wasif.");
+    assert.equal(afterWake.message, "Sorry, I only talk to Wasif");
+    assert.equal(afterWake.failedAttempts, 1);
+  });
+
+  it("emits a 'someone tried to impersonate you' welcomeBack when Wasif returns after failed attempts", async () => {
+    const impersonator = {
+      durationMs: 1_300,
+      sampleRate: 48_000,
+      voicedRatio: 0.78,
+      meanPitchHz: 245,
+      pitchStdHz: 20,
+      spectralCentroidHz: 1_550,
+      spectralRolloffHz: 3_500,
+      rmsDb: -24,
+      zeroCrossingRate: 0.055,
+    };
+    const wasif = {
+      durationMs: 1_300,
+      sampleRate: 48_000,
+      voicedRatio: 0.82,
+      meanPitchHz: 126,
+      pitchStdHz: 23,
+      spectralCentroidHz: 1_540,
+      spectralRolloffHz: 3_520,
+      rmsDb: -24,
+      zeroCrossingRate: 0.055,
+    };
+
+    // Two failed unauthorized attempts, then Wasif comes back.
+    await service.verify({ features: impersonator });
+    await service.verify({ features: impersonator });
+    assert.equal(service.__failedVerifyCountForTests(), 2);
+
+    const back = await service.verify({ features: wasif });
+    assert.equal(back.passed, true);
+    assert.equal(back.message, undefined);
+    assert.ok(
+      back.welcomeBack && /tried to pretend/i.test(back.welcomeBack),
+      `expected a welcome-back prepend; got ${JSON.stringify(back.welcomeBack)}`,
+    );
+    // Counter resets after the welcome-back is emitted.
+    assert.equal(service.__failedVerifyCountForTests(), 0);
+    assert.equal(back.failedAttempts, 2);
+
+    // A subsequent successful verify carries NO welcomeBack — the
+    // prepend is one-shot.
+    const again = await service.verify({ features: wasif });
+    assert.equal(again.passed, true);
+    assert.equal(again.welcomeBack, undefined);
+  });
+
+  it("scales the welcomeBack severity with the number of failed attempts", async () => {
+    const impersonator = {
+      durationMs: 1_300,
+      sampleRate: 48_000,
+      voicedRatio: 0.78,
+      meanPitchHz: 245,
+      pitchStdHz: 20,
+      spectralCentroidHz: 1_550,
+      spectralRolloffHz: 3_500,
+      rmsDb: -24,
+      zeroCrossingRate: 0.055,
+    };
+    const wasif = {
+      durationMs: 1_300,
+      sampleRate: 48_000,
+      voicedRatio: 0.82,
+      meanPitchHz: 126,
+      pitchStdHz: 23,
+      spectralCentroidHz: 1_540,
+      spectralRolloffHz: 3_520,
+      rmsDb: -24,
+      zeroCrossingRate: 0.055,
+    };
+    for (let i = 0; i < 10; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      await service.verify({ features: impersonator });
+    }
+    const back = await service.verify({ features: wasif });
+    assert.equal(back.passed, true);
+    assert.match(back.welcomeBack ?? "", /identity-theft|comedy special|impersonat/i);
+  });
+
+  it("emits no welcomeBack on the normal Wasif flow (no failed attempts)", async () => {
+    const wasif = {
+      durationMs: 1_300,
+      sampleRate: 48_000,
+      voicedRatio: 0.82,
+      meanPitchHz: 126,
+      pitchStdHz: 23,
+      spectralCentroidHz: 1_540,
+      spectralRolloffHz: 3_520,
+      rmsDb: -24,
+      zeroCrossingRate: 0.055,
+    };
+    const result = await service.verify({ features: wasif });
+    assert.equal(result.passed, true);
+    assert.equal(result.welcomeBack, undefined);
+    assert.equal(result.failedAttempts, 0);
   });
 
   it("denies too-short or unvoiced samples before scoring similarity", async () => {

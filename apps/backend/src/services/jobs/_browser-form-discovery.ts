@@ -63,15 +63,44 @@ export async function discoverForm(page: PuppeteerPage): Promise<{
         target = f;
       }
     }
-    if (!target) return null;
+    if (!target) {
+      const containers = Array.from(document.querySelectorAll(
+        '[id*="application" i], [class*="application" i], [data-qa*="application" i], main, body',
+      ));
+      for (const c of containers) {
+        const inputs = c.querySelectorAll(
+          'input:not([type="hidden"]):not([type="submit"]):not([type="button"]), textarea, select',
+        );
+        const fileInputs = c.querySelectorAll('input[type="file"]');
+        if (inputs.length + fileInputs.length === 0) continue;
+        const submitControls = c.querySelectorAll(
+          'button[type="submit"], input[type="submit"], button[id*="submit" i], button[data-qa*="submit" i]',
+        );
+        const applicationHint =
+          (c.id || "").toLowerCase().indexOf("application") >= 0 ||
+          (c.className || "").toString().toLowerCase().indexOf("application") >= 0 ||
+          (c.getAttribute("data-qa") || "").toLowerCase().indexOf("application") >= 0;
+        const score =
+          inputs.length + fileInputs.length * 2 + submitControls.length * 2 +
+          (applicationHint ? 3 : 0);
+        if (score > bestScore) {
+          bestScore = score;
+          target = c;
+        }
+      }
+    }
+    if (!target || bestScore <= 0) return null;
     const fieldCount = target.querySelectorAll(
       'input:not([type="hidden"]):not([type="submit"]):not([type="button"]), textarea, select',
     ).length;
     const fileInputCount =
       target.querySelectorAll('input[type="file"]').length;
-    let selector = "form";
-    if (target.id) selector = "form#" + target.id;
-    else if (target.getAttribute("name")) selector = 'form[name="' + target.getAttribute("name") + '"]';
+    const tag = target.tagName.toLowerCase();
+    let selector = tag;
+    function cssEscape(s) { return s.replace(/([^a-zA-Z0-9_-])/g, "\\\\$1"); }
+    if (target.id) selector = tag + "#" + cssEscape(target.id);
+    else if (target.getAttribute("name")) selector = tag + '[name="' + target.getAttribute("name").replace(/"/g, '\\\\"') + '"]';
+    else if (target.getAttribute("data-qa")) selector = tag + '[data-qa="' + target.getAttribute("data-qa").replace(/"/g, '\\\\"') + '"]';
     return { formSelector: selector, fieldCount: fieldCount, fileInputCount: fileInputCount };
   })()`);
 }

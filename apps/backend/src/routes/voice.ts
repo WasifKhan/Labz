@@ -23,6 +23,8 @@ export async function registerVoiceRoutes(app: FastifyInstance): Promise<void> {
       const result = await app.services.voice.verify({
         features: requireObject(body.features, "features"),
         profileId: typeof body.profileId === "string" ? body.profileId : undefined,
+        wakeSessionId:
+          typeof body.wakeSessionId === "string" ? body.wakeSessionId : undefined,
       });
 
       req.log.info(

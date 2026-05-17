@@ -44,6 +44,11 @@ Add a local-first voice similarity gate for **spoken input**.
    command parsing or chat. It renders and, if TTS is available,
    speaks exactly `Sorry, I only talk to Wasif`.
 7. On pass, the normal Waz command/chat path continues unchanged.
+8. The frontend includes a per-wake `wakeSessionId` with verify
+   requests. When that id changes, the backend resets the in-process
+   failed-attempt escalation counter so the first denial after every
+   Waz wake is the canonical Wasif-only line. Subsequent failed
+   attempts in the same wake may escalate.
 
 The action class is `waz.voice.verify`. It is local-only and
 reversible, and it stores only minimized feature metadata in audit.

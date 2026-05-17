@@ -263,6 +263,7 @@ function toListing(p: LvPosting, company: string): JobListing | null {
     team: p.categories?.team ?? p.categories?.department ?? null,
     employmentType: p.categories?.commitment ?? null,
     url: p.hostedUrl,
+    applyUrl: p.applyUrl ?? leverApplyUrl(p.hostedUrl),
     postedAt: typeof p.createdAt === "number"
       ? new Date(p.createdAt).toISOString()
       : null,
@@ -347,6 +348,19 @@ function stripHtml(html: string): string {
 
 function summaryErr(err: unknown): string {
   return err instanceof Error ? err.name : "unknown";
+}
+
+function leverApplyUrl(hostedUrl: string): string {
+  try {
+    const parsed = new URL(hostedUrl);
+    if (parsed.pathname.endsWith("/apply")) return parsed.toString();
+    parsed.pathname = parsed.pathname.replace(/\/$/, "") + "/apply";
+    parsed.search = "";
+    parsed.hash = "";
+    return parsed.toString();
+  } catch {
+    return hostedUrl.endsWith("/apply") ? hostedUrl : `${hostedUrl.replace(/\/$/, "")}/apply`;
+  }
 }
 
 export const LEVER_DEFAULT_COMPANY: string = LEVER_DEMO_PUBLIC_COMPANY;

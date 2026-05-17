@@ -28,4 +28,5 @@ export * from "./phone.js";
 export * from "./health-metrics.js";
 export * from "./social.js";
 export * from "./memory.js";
+export * from "./people.js";
 export * from "./auth.js";

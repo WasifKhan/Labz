@@ -28,14 +28,61 @@ const STATE_HINTS: Record<WazState, string> = {
   error: "Waz hit an error.",
 };
 
+const RING_SEGMENTS = Array.from({ length: 28 }, (_, index) => ({
+  index,
+  angle: index * (360 / 28),
+  width: index % 4 === 0 ? 9 : index % 3 === 0 ? 5 : 3,
+  depth: index % 5 === 0 ? 1.1 : index % 2 === 0 ? 0.82 : 0.55,
+}));
+
+const ORBIT_TRACKS = [
+  { name: "equator", angle: 0, tilt: 72, duration: 19, delay: -2, width: 1.16, phase: 0 },
+  { name: "x-a", angle: 44, tilt: 68, duration: 25, delay: -7, width: 1.18, phase: 35 },
+  { name: "x-b", angle: -46, tilt: 66, duration: 29, delay: -12, width: 1.18, phase: 70 },
+  { name: "high", angle: 90, tilt: 58, duration: 36, delay: -16, width: 0.88, phase: 95 },
+] as const;
+
+const ORBIT_FRAGMENTS = [
+  { track: "equator", angle: 8, size: 9, shape: "sphere", depth: "front", delay: -1.2 },
+  { track: "equator", angle: 47, size: 4, shape: "block", depth: "back", delay: -4.1 },
+  { track: "equator", angle: 88, size: 12, shape: "crystal", depth: "front", delay: -7.3 },
+  { track: "equator", angle: 136, size: 5, shape: "block", depth: "back", delay: -9.2 },
+  { track: "equator", angle: 190, size: 14, shape: "sphere", depth: "front", delay: -11.4 },
+  { track: "equator", angle: 242, size: 4, shape: "block", depth: "back", delay: -13.7 },
+  { track: "equator", angle: 308, size: 7, shape: "shard", depth: "front", delay: -16.1 },
+  { track: "x-a", angle: 14, size: 15, shape: "sphere", depth: "front", delay: -2.6 },
+  { track: "x-a", angle: 59, size: 5, shape: "block", depth: "back", delay: -5.8 },
+  { track: "x-a", angle: 116, size: 11, shape: "crystal", depth: "front", delay: -8.6 },
+  { track: "x-a", angle: 171, size: 6, shape: "sphere", depth: "back", delay: -10.3 },
+  { track: "x-a", angle: 219, size: 10, shape: "shard", depth: "front", delay: -13.4 },
+  { track: "x-a", angle: 291, size: 5, shape: "block", depth: "back", delay: -17.1 },
+  { track: "x-b", angle: 28, size: 8, shape: "shard", depth: "back", delay: -3.2 },
+  { track: "x-b", angle: 76, size: 14, shape: "crystal", depth: "front", delay: -6.5 },
+  { track: "x-b", angle: 147, size: 5, shape: "block", depth: "front", delay: -9.9 },
+  { track: "x-b", angle: 204, size: 11, shape: "sphere", depth: "back", delay: -12.8 },
+  { track: "x-b", angle: 261, size: 4, shape: "block", depth: "front", delay: -15.1 },
+  { track: "x-b", angle: 328, size: 13, shape: "sphere", depth: "front", delay: -19.6 },
+  { track: "high", angle: 34, size: 9, shape: "sphere", depth: "back", delay: -4.4 },
+  { track: "high", angle: 104, size: 5, shape: "block", depth: "front", delay: -8.1 },
+  { track: "high", angle: 174, size: 12, shape: "crystal", depth: "front", delay: -12.1 },
+  { track: "high", angle: 248, size: 6, shape: "sphere", depth: "back", delay: -16.8 },
+  { track: "high", angle: 306, size: 4, shape: "block", depth: "front", delay: -20.2 },
+] as const;
+
+const MICRO_PARTICLES = Array.from({ length: 34 }, (_, index) => ({
+  index,
+  angle: (index * 137.5) % 360,
+  radius: 32 + (index % 7) * 7,
+  size: 1.4 + (index % 4) * 0.55,
+  delay: -index * 0.47,
+  drift: 7 + (index % 5) * 1.4,
+}));
+
 /**
- * The central, ambient representation of the Waz agent. Visually it is
- * a translucent sphere with an internal neural-graph mesh, orbiting
- * satellites, and two halo rings. Animation is purely CSS-driven so it
- * stays calm and runs on the GPU.
- *
- * State drives keyframe tempo and hue; the underlying structure is
- * constant so the entity reads as one continuous presence.
+ * The central, ambient representation of Waz. The visual language is
+ * reference-derived: a segmented translucent energy core, a deep inner
+ * face aperture, crystalline orbiting fragments, crossing orbital rails,
+ * and layered front/back motion.
  */
 export function WazPresence({
   state = "idle",
@@ -61,68 +108,125 @@ export function WazPresence({
       aria-describedby={hintId}
       data-state={state}
     >
-      <span className="waz-aura waz-aura-outer" aria-hidden="true" />
-      <span className="waz-aura waz-aura-inner" aria-hidden="true" />
+      <span className="waz-atmosphere waz-atmosphere-back" aria-hidden="true" />
+      <span className="waz-atmosphere waz-atmosphere-front" aria-hidden="true" />
+
+      <span className="waz-orbital-field waz-orbital-field-back" aria-hidden="true">
+        {ORBIT_TRACKS.map((track) => (
+          <span
+            key={track.name}
+            className={`waz-orbit-track waz-orbit-track-${track.name}`}
+            style={orbitTrackStyle(track)}
+          >
+            <span className="waz-orbit-line waz-orbit-line-main" />
+            <span className="waz-orbit-line waz-orbit-line-ghost" />
+          </span>
+        ))}
+      </span>
+
+      {ORBIT_FRAGMENTS.filter((fragment) => fragment.depth === "back").map((fragment, index) => (
+        <OrbitFragment key={`back-${index}`} fragment={fragment} />
+      ))}
+
+      <span className="waz-axis waz-axis-vertical" aria-hidden="true">
+        <span />
+        <span />
+        <span />
+      </span>
+      <span className="waz-axis waz-axis-horizontal" aria-hidden="true">
+        <span />
+        <span />
+        <span />
+      </span>
 
       <span className="waz-core" aria-hidden="true">
-        <span className="waz-nebula" aria-hidden="true" />
-        <span className="waz-nebula waz-nebula-alt" aria-hidden="true" />
-
-        <svg
-          className="waz-mesh"
-          viewBox="0 0 100 100"
-          preserveAspectRatio="xMidYMid meet"
-          aria-hidden="true"
-        >
-          <g className="waz-mesh-rot">
-            <g className="waz-mesh-edges">
-              <line x1="50" y1="10" x2="82" y2="32" />
-              <line x1="82" y1="32" x2="88" y2="64" />
-              <line x1="88" y1="64" x2="66" y2="88" />
-              <line x1="66" y1="88" x2="34" y2="86" />
-              <line x1="34" y1="86" x2="14" y2="62" />
-              <line x1="14" y1="62" x2="18" y2="30" />
-              <line x1="18" y1="30" x2="50" y2="10" />
-              <line x1="50" y1="10" x2="50" y2="50" />
-              <line x1="82" y1="32" x2="50" y2="50" />
-              <line x1="88" y1="64" x2="50" y2="50" />
-              <line x1="66" y1="88" x2="50" y2="50" />
-              <line x1="34" y1="86" x2="50" y2="50" />
-              <line x1="14" y1="62" x2="50" y2="50" />
-              <line x1="18" y1="30" x2="50" y2="50" />
-            </g>
-            <g className="waz-mesh-nodes">
-              <circle cx="50" cy="10" r="1.9" />
-              <circle cx="82" cy="32" r="1.6" />
-              <circle cx="88" cy="64" r="1.5" />
-              <circle cx="66" cy="88" r="1.7" />
-              <circle cx="34" cy="86" r="1.5" />
-              <circle cx="14" cy="62" r="1.7" />
-              <circle cx="18" cy="30" r="1.5" />
-              <circle cx="50" cy="50" r="2.3" className="waz-mesh-center" />
-            </g>
-          </g>
-        </svg>
-
-        <span className="waz-shine" aria-hidden="true" />
+        <span className="waz-core-shell waz-core-shell-back" />
+        <span className="waz-core-energy waz-core-energy-a" />
+        <span className="waz-core-energy waz-core-energy-b" />
+        <span className="waz-core-facets" />
+        <span className="waz-core-grid">
+          {RING_SEGMENTS.map((segment) => (
+            <span
+              key={segment.index}
+              style={{
+                ["--seg-angle" as string]: `${segment.angle}deg`,
+                ["--seg-width" as string]: `${segment.width}%`,
+                ["--seg-depth" as string]: String(segment.depth),
+              }}
+            />
+          ))}
+        </span>
+        <span className="waz-core-rings waz-core-rings-a" />
+        <span className="waz-core-rings waz-core-rings-b" />
+        <span className="waz-face">
+          <span className="waz-eye waz-eye-left" />
+          <span className="waz-eye waz-eye-right" />
+          <span className="waz-smile" />
+        </span>
+        <span className="waz-core-highlight" />
       </span>
 
-      <span className="waz-orbit waz-orbit-1" aria-hidden="true">
-        <span className="waz-sat" />
-      </span>
-      <span className="waz-orbit waz-orbit-2" aria-hidden="true">
-        <span className="waz-sat" />
-      </span>
-      <span className="waz-orbit waz-orbit-3" aria-hidden="true">
-        <span className="waz-sat" />
+      {ORBIT_FRAGMENTS.filter((fragment) => fragment.depth === "front").map((fragment, index) => (
+        <OrbitFragment key={`front-${index}`} fragment={fragment} />
+      ))}
+
+      <span className="waz-micro-field" aria-hidden="true">
+        {MICRO_PARTICLES.map((particle) => (
+          <span
+            key={particle.index}
+            className="waz-micro-particle"
+            style={{
+              ["--particle-angle" as string]: `${particle.angle}deg`,
+              ["--particle-radius" as string]: `${particle.radius}%`,
+              ["--particle-size" as string]: `${particle.size}px`,
+              ["--particle-delay" as string]: `${particle.delay}s`,
+              ["--particle-drift" as string]: `${particle.drift}px`,
+            }}
+          />
+        ))}
       </span>
 
-      <span className="waz-ring waz-ring-a" aria-hidden="true" />
-      <span className="waz-ring waz-ring-b" aria-hidden="true" />
+      <span className="waz-scan-rings" aria-hidden="true">
+        <span />
+        <span />
+      </span>
 
       <span id={hintId} className="waz-sr-only">
         {hintText}
       </span>
     </div>
   );
+}
+
+function OrbitFragment({
+  fragment,
+}: {
+  fragment: (typeof ORBIT_FRAGMENTS)[number];
+}) {
+  const track = ORBIT_TRACKS.find((candidate) => candidate.name === fragment.track) ?? ORBIT_TRACKS[0];
+  return (
+    <span
+      className={`waz-fragment waz-fragment-${fragment.shape} waz-fragment-${fragment.depth}`}
+      style={{
+        ...orbitTrackStyle(track),
+        ["--fragment-angle" as string]: `${fragment.angle}deg`,
+        ["--fragment-size" as string]: `${fragment.size}px`,
+        ["--fragment-delay" as string]: `${fragment.delay}s`,
+      }}
+      aria-hidden="true"
+    >
+      <span className="waz-fragment-body" />
+    </span>
+  );
+}
+
+function orbitTrackStyle(track: (typeof ORBIT_TRACKS)[number]): CSSProperties {
+  return {
+    ["--orbit-angle" as string]: `${track.angle}deg`,
+    ["--orbit-tilt" as string]: `${track.tilt}deg`,
+    ["--orbit-duration" as string]: `${track.duration}s`,
+    ["--orbit-delay" as string]: `${track.delay}s`,
+    ["--orbit-width" as string]: String(track.width),
+    ["--orbit-phase" as string]: `${track.phase}deg`,
+  };
 }

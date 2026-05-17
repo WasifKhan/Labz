@@ -79,6 +79,27 @@ The header does not carry helper microcopy ("Speak to Waz",
 and personal software for real Wasif — the interface assumes he knows
 what the inputs do.
 
+### Appearance system
+
+The command center has an app-wide appearance provider:
+
+- **Dark mode is the default** and remains the primary Waz command-
+  center experience.
+- **Light mode is first-class** and uses explicit surface/text/border
+  tokens rather than a quick inversion.
+- **WazBall visual themes** are selectable color families. Each
+  selected family owns a dark and light token pair so the selected
+  identity color survives mode changes while adapting to the active
+  app mode.
+- **Orbit speed** is a bounded local UI preference. It adjusts the
+  orbital fragment systems together and must continue to respect
+  `prefers-reduced-motion`.
+
+These are local appearance preferences, not personal-memory facts.
+They are persisted in browser storage via the frontend appearance
+provider, and new WazBall color families should be added through the
+central WazBall token list rather than scattered CSS overrides.
+
 ### Wakeup greeting
 
 On first load Waz greets Wasif with a short, warm, slightly

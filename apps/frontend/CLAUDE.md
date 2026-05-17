@@ -69,6 +69,34 @@ lives here.
     "I'm Waz — AI Wasif" or "I'm here to help real Wasif move
     faster." Keep the joke light.
 
+12. **Naming.** Hooks are `useFoo` (`useStartupContext`,
+    `useApplyToJob`, `useFocus`). Focus-Panel content components
+    are `FooRenderer` (`JobRenderer`, `CalendarEventRenderer`,
+    `GmailComposeRenderer`) and live under
+    `src/components/focus/renderers/`. Rail-mounted glanceable
+    modules are `FooModule` (`JobsModule`, `FinanceModule`,
+    `ApprovalsModule`) and live under `src/components/modules/`.
+    Larger top-level surfaces are `FooPanel` (`FocusPanel`,
+    `GooglePanel`, `BankingPanel`). Every file under
+    `src/lib/api/` may issue `fetch()` calls; nothing else in the
+    frontend may. The single legitimate `fetch()` exception
+    outside `lib/api/` is `lib/voice/adapters/serverTts.ts` (the
+    streaming audio body, documented in
+    `src/lib/CLAUDE.md` "Known callouts"). Per
+    [ADR-0036](../../docs/adr/0036-frontend-api-helper-split.md),
+    `lib/api/` is a directory of per-domain fetch-helper modules
+    (`google.ts`, `jobs.ts`, `banking.ts`, …) sharing a single
+    internal `_client.ts` (`request<T>`, `ApiError`,
+    `Loadable<T>`, `onUnauthorized`); callers import the composed
+    `api` object from `@/lib/api`. Per-domain modules import their
+    request / response types directly from `@waz/contracts` — there
+    is **no** `lib/contracts/` re-export wall (the Slot 0c audit
+    found zero drift across 47 files / 119 FE-declared types, and
+    ADR-0036 explicitly rejects the mirror). Components consume
+    `api` through hooks, never directly. The `src/lib/` directory
+    may NOT import from `src/components/`; the dependency is
+    one-way.
+
 ## Allowed responsibilities
 
 - Pages, components, layout, client-side state.

@@ -31,8 +31,10 @@ Add passive spoken-input listening in the browser.
    fragments are dropped silently.
 5. Candidate passive prompts still run through ADR-0032 voice
    verification before entering command parsing or `/api/chat`.
-6. If the similarity gate fails, Waz responds only with
-   `Sorry, I only talk to Wasif`.
+6. If the similarity gate fails, Waz uses the ADR-0032 denial policy:
+   the first failed attempt in the current wake says
+   `Sorry, I only talk to Wasif`; subsequent failed attempts in that
+   wake may use the backend escalation copy.
 7. Passive listening stops while the document is hidden and restarts
    when visible again. It does not intentionally process speech while
    Waz is speaking or already handling a command.

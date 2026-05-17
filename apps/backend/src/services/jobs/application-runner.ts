@@ -104,18 +104,37 @@ export async function runApplication(
     steps.push(step);
     await onProgress?.(step);
   }
-  // Run the validation probe regardless of provider — Gmail-based
-  // confirmation detection works the same way for all of them.
+  // This runner is the *preview* surface — its terminal "Click submit"
+  // is always recorded as `skipped` with the preview note. That means
+  // no provider POST was issued at this layer. Run the Gmail validator
+  // anyway (it may match an earlier real submission), but if it does
+  // NOT find a confirmation we must NOT label the result as
+  // "Submitted but unverified" — that implies a submission this runner
+  // never made. We override the unverified verdict to `deferred` with
+  // an honest preview-only note in that case.
   let validation: ApplicationValidationResult;
   try {
     const probe = await validate(inputs);
-    validation = {
-      outcome: probe.outcome,
-      reason: probe.reason,
-      channelsChecked: probe.channelsChecked,
-      evidence: probe.evidence,
-      at: new Date().toISOString(),
-    };
+    if (probe.outcome === "unverified") {
+      validation = {
+        outcome: "deferred",
+        reason:
+          "Preview execution path only — no provider POST was issued, " +
+          "so no confirmation is expected. Re-run with live mode enabled " +
+          "to submit.",
+        channelsChecked: probe.channelsChecked,
+        evidence: probe.evidence,
+        at: new Date().toISOString(),
+      };
+    } else {
+      validation = {
+        outcome: probe.outcome,
+        reason: probe.reason,
+        channelsChecked: probe.channelsChecked,
+        evidence: probe.evidence,
+        at: new Date().toISOString(),
+      };
+    }
   } catch (err) {
     validation = {
       outcome: "failed",

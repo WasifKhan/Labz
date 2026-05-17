@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 import type {
   GoogleStatusResponse,
   HealthResponse,
@@ -7,6 +7,13 @@ import type {
 } from "@waz/contracts";
 
 import { api, errorMessage, type Loadable } from "../../lib/api";
+import {
+  ORBIT_SPEED_MAX,
+  ORBIT_SPEED_MIN,
+  ORBIT_SPEED_STEP,
+  WAZBALL_THEMES,
+  useAppearance,
+} from "../../lib/appearance";
 import { useStartupContext } from "../../lib/useStartupContext";
 import { useWakeupGreeting } from "../../lib/useWakeupGreeting";
 import { ErrorBoundary } from "../ErrorBoundary";
@@ -323,6 +330,7 @@ function TopBar({
       </div>
 
       <div className="waz-top-bar-right">
+        <AppearanceControls />
         <span
           className={`sys-pill sys-pill-${systemLevel}`}
           aria-label={`System ${systemLabel}`}
@@ -332,9 +340,137 @@ function TopBar({
         </span>
         <LiveClock />
         <WeatherStatus />
+        <PeopleEntry />
         <IdentityEntry displayName={displayName} />
       </div>
     </header>
+  );
+}
+
+/**
+ * Compact entry chip for the people-memory roster (ADR-0034). Opens
+ * the read-only people view in the Focus Panel. Sits next to
+ * IdentityEntry in the top-bar; the roster itself is small and
+ * stable so a chip is the right surface — no rail needed.
+ */
+function PeopleEntry() {
+  const { focus, toggleFocus } = useFocus();
+  const sel = { kind: "people" as const, id: "roster" };
+  const active = isFocused(focus, sel);
+  return (
+    <button
+      type="button"
+      className={`identity-entry${active ? " identity-entry-active" : ""}`}
+      onClick={() => toggleFocus(sel)}
+      aria-label="Open people we know"
+      aria-current={active}
+    >
+      <span className="identity-entry-dot" aria-hidden="true" />
+      <span className="identity-entry-name">People</span>
+      <span className="identity-entry-hint">roster</span>
+    </button>
+  );
+}
+
+function AppearanceControls() {
+  const {
+    mode,
+    setMode,
+    wazBallTheme,
+    setWazBallTheme,
+    orbitSpeed,
+    setOrbitSpeed,
+  } = useAppearance();
+  const activeTheme = WAZBALL_THEMES.find((theme) => theme.id === wazBallTheme) ?? WAZBALL_THEMES[0]!;
+  const handleOrbitSpeedInput = (event: ChangeEvent<HTMLInputElement>) => {
+    setOrbitSpeed(Number(event.target.value));
+  };
+  return (
+    <details className="appearance-control">
+      <summary
+        className="appearance-control-trigger"
+        aria-label="Open Waz appearance controls"
+      >
+        <span
+          className="appearance-control-swatch"
+          data-wazball-swatch={activeTheme.id}
+          aria-hidden="true"
+        />
+        <span>{mode}</span>
+      </summary>
+      <div className="appearance-popover" aria-label="Waz appearance">
+        <div className="appearance-row">
+          <span className="appearance-label">Mode</span>
+          <span className="appearance-segment" role="group" aria-label="App mode">
+            <button
+              type="button"
+              className={mode === "dark" ? "selected" : undefined}
+              onClick={() => setMode("dark")}
+              aria-pressed={mode === "dark"}
+            >
+              Dark
+            </button>
+            <button
+              type="button"
+              className={mode === "light" ? "selected" : undefined}
+              onClick={() => setMode("light")}
+              aria-pressed={mode === "light"}
+            >
+              Light
+            </button>
+          </span>
+        </div>
+
+        <div className="appearance-row appearance-row-themes">
+          <span className="appearance-label">WazBall</span>
+          <span className="appearance-swatches" role="group" aria-label="WazBall theme">
+            {WAZBALL_THEMES.map((theme) => (
+              <button
+                key={theme.id}
+                type="button"
+                className={theme.id === wazBallTheme ? "selected" : undefined}
+                data-wazball-swatch={theme.id}
+                onClick={() => setWazBallTheme(theme.id)}
+                aria-label={`${theme.label} WazBall`}
+                aria-pressed={theme.id === wazBallTheme}
+                title={theme.label}
+              />
+            ))}
+          </span>
+        </div>
+
+        <div className="appearance-row appearance-row-speed">
+          <span className="appearance-label">Orbit</span>
+          <button
+            type="button"
+            className="appearance-speed-button"
+            onClick={() => setOrbitSpeed(orbitSpeed - 0.15)}
+            aria-label="Slow WazBall orbits"
+          >
+            -
+          </button>
+          <input
+            type="range"
+            min={ORBIT_SPEED_MIN}
+            max={ORBIT_SPEED_MAX}
+            step={ORBIT_SPEED_STEP}
+            value={orbitSpeed}
+            onInput={handleOrbitSpeedInput}
+            onChange={handleOrbitSpeedInput}
+            aria-label="WazBall orbit speed"
+          />
+          <button
+            type="button"
+            className="appearance-speed-button"
+            onClick={() => setOrbitSpeed(orbitSpeed + 0.15)}
+            aria-label="Speed up WazBall orbits"
+          >
+            +
+          </button>
+          <span className="appearance-speed-value">{orbitSpeed.toFixed(2)}x</span>
+        </div>
+      </div>
+    </details>
   );
 }
 
@@ -725,4 +861,3 @@ function toErr(e: unknown): Loadable<never> {
   const { message, code } = errorMessage(e);
   return { state: "error", message, code };
 }
-

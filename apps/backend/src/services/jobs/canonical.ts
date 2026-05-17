@@ -244,7 +244,7 @@ export class CanonicalJobRepository {
 
   upsertFromListing(listing: JobListing): UpsertResult {
     const hash = deriveCanonicalHash(listing);
-    const applyUrl = canonicalApplyUrl(listing.url);
+    const applyUrl = canonicalApplyUrl(listing.applyUrl ?? listing.url);
     const now = new Date().toISOString();
 
     const existing = this.db

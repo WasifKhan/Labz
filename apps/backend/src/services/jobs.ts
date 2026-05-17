@@ -50,7 +50,10 @@ import type { ApprovalsService } from "./approvals.js";
 import type { AuditLog } from "./audit.js";
 import type { GoogleService } from "./google.js";
 import { ApplicationAttemptRepository } from "./jobs/application-attempts.js";
-import { CanonicalJobRepository } from "./jobs/canonical.js";
+import {
+  CanonicalJobRepository,
+  normalizeCompany,
+} from "./jobs/canonical.js";
 import { DismissedJobsRepository } from "./jobs/dismissed.js";
 import { DismissRulesRepository } from "./jobs/dismiss-rules.js";
 import { JobDiscoveryService } from "./jobs/discovery.js";
@@ -78,6 +81,11 @@ import {
 import { assertAllow, authorize } from "./permissions.js";
 
 export { parseJobId } from "./jobs/_jobid.js";
+
+const MAX_LIVE_POSTING_AGE_DAYS = 30;
+
+const MAX_AVAILABLE_JOBS_PER_COMPANY = 2;
+const RECENT_APPLICATION_COMPANY_CAP_DAYS = 14;
 
 /**
  * Jobs service — fixture-first listing providers + per-canonical
@@ -673,6 +681,10 @@ export class JobsService {
    *     next call without any cleanup. Audit visibility of the filter
    *     comes from the rule-create / delete entries, not from
    *     synthetic per-row events on every listing.
+   *
+   *   - Recent successful applications count against the per-company
+   *     cap, so the feed cannot be dominated by a company Wasif has
+   *     already applied to in the last 14 days.
    */
   async listAvailableJobs(perProvider = 5): Promise<AvailableJobsResponse> {
     this.allow("jobs.available.read");
@@ -703,6 +715,24 @@ export class JobsService {
         return m === null;
       });
     }
+    const beforeFreshnessFilter = available.length;
+    available = available.filter((j) => !isStaleLivePosting(j));
+    const staleSuppressedCount = beforeFreshnessFilter - available.length;
+    if (staleSuppressedCount > 0) {
+      this.audit.append({
+        actor: "backend.services.jobs",
+        actionClass: "jobs.available.read",
+        riskClass: "low",
+        reversibility: "reversible",
+        target: "jobs:canonical",
+        outcome: "partial",
+        detail: {
+          staleSuppressedCount,
+          maxAgeDays: MAX_LIVE_POSTING_AGE_DAYS,
+          note: "Filtered live postings older than 30 days before ranking.",
+        },
+      });
+    }
     // Profile-aware ranking with progressive relaxation. The strict
     // pass runs first (hard-reject junior + non-GTA on-site); when the
     // resulting kept set is sparse, we relax one knob at a time until
@@ -725,7 +755,9 @@ export class JobsService {
       { hardRejectJunior: false, hardRejectNonGta: true },
       { hardRejectJunior: false, hardRejectNonGta: false },
     ];
-    type ScoredRow = CanonicalJob & { match: ReturnType<typeof scoreCanonicalJob> };
+    type ScoredRow = CanonicalJob & {
+      match: ReturnType<typeof scoreCanonicalJob>;
+    };
     let scored: ScoredRow[] = [];
     let kept: ScoredRow[] = [];
     let usedPass = 0;
@@ -744,6 +776,26 @@ export class JobsService {
     // list is already returned in `updated_at DESC` order, so a stable
     // sort preserves recency within tied score buckets).
     kept.sort((a, b) => b.match.score - a.match.score);
+    const recentWindowStart = new Date(
+      Date.now() -
+        RECENT_APPLICATION_COMPANY_CAP_DAYS * 24 * 60 * 60 * 1000,
+    );
+    const recentAppliedByCompany =
+      this.attempts.recentAppliedCompanyCounts(recentWindowStart);
+    const visibleByCompany = new Map<string, number>();
+    kept = kept.filter((job) => {
+      const company = normalizeCompany(job.company);
+      if (!company) return true;
+      const recentApplied = recentAppliedByCompany.get(company) ?? 0;
+      const remaining =
+        MAX_AVAILABLE_JOBS_PER_COMPANY -
+        Math.min(recentApplied, MAX_AVAILABLE_JOBS_PER_COMPANY);
+      if (remaining <= 0) return false;
+      const visible = visibleByCompany.get(company) ?? 0;
+      if (visible >= remaining) return false;
+      visibleByCompany.set(company, visible + 1);
+      return true;
+    });
     if (usedPass > 0) {
       this.audit.append({
         actor: "backend.services.jobs",
@@ -1144,11 +1196,43 @@ export class JobsService {
       //     allowlisted posting URL is on the canonical row. The
       //     driver streams progress events; we persist each tick so
       //     the frontend's poll sees live progress.
-      const browserOutcome = await this.maybeRunBrowserApply(
+      //
+      //     A single retry is allowed for transient outcomes
+      //     (`timeout`, `submit-failed`). Outcomes that signal a
+      //     structural mismatch with the page (`form-not-detected`,
+      //     `disallowed-host`, `driver-unavailable`) are NOT retried
+      //     — re-driving the same URL will fail the same way.
+      let browserOutcome = await this.maybeRunBrowserApply(
         claim.record.id,
         canonical,
         resume,
       );
+      if (
+        browserOutcome &&
+        (browserOutcome.outcome === "timeout" ||
+          browserOutcome.outcome === "submit-failed")
+      ) {
+        const retrySeparator: ApplicationProgressStep = {
+          stage: "preparing",
+          label: `Retrying after ${browserOutcome.outcome === "timeout" ? "timeout" : "submit failure"}`,
+          status: "active",
+          at: new Date().toISOString(),
+          note: "One retry allowed for transient browser failures.",
+          detail: { kind: "action", actionId: "browser-retry" },
+        };
+        const priorSteps = browserOutcome.steps;
+        const retry = await this.maybeRunBrowserApply(
+          claim.record.id,
+          canonical,
+          resume,
+        );
+        if (retry) {
+          browserOutcome = {
+            ...retry,
+            steps: [...priorSteps, retrySeparator, ...retry.steps],
+          };
+        }
+      }
       if (browserOutcome && browserOutcome.outcome === "captcha_blocked") {
         this.attempts.update(claim.record.id, {
           status: "needs_user_action",
@@ -1229,10 +1313,147 @@ export class JobsService {
           timestamp: new Date().toISOString(),
         };
       }
-      // 5b. Wire-POST fallback path (ADR-0017). Runs when the browser
-      //     driver was disabled, unavailable, found no form, or
-      //     timed out. We append the browser trail (if any) to the
-      //     synthetic plan so the operator sees both attempts.
+
+      // 5b. Browser was attempted but did not submit, did not block on
+      //     CAPTCHA/auth, and was already retried where retry was
+      //     meaningful. The synthetic preview runner CANNOT honestly
+      //     report on a failed real attempt — it would fabricate
+      //     "First name: …, Email: …, Click submit (skipped)" steps for
+      //     a form that was never found and a submit that never
+      //     happened. Instead, attempt a real wire-POST as the last
+      //     fallback (ADR-0017) when live mode is on, then mark
+      //     `failed` if that also did not submit. No fall-through to
+      //     `runApplication`.
+      if (browserOutcome) {
+        if (this.config.jobs.liveFetch) {
+          let submission: ApplicationSubmissionResponse | null = null;
+          let submissionError: string | null = null;
+          try {
+            submission = await this.submitApplication(
+              prepared.package.id,
+              undefined,
+            );
+          } catch (err) {
+            submissionError =
+              err instanceof Error ? err.message : "Wire-POST threw.";
+          }
+          if (submission && submission.submitted) {
+            const detail = await this.lookupDetailForRunner(
+              primarySource.jobId,
+            );
+            const gmailProbe = await this.validationProbe()({
+              canonical,
+              detail,
+              applicant: this.config.applicant,
+              resume,
+            });
+            const validation = {
+              outcome:
+                gmailProbe.outcome === "verified"
+                  ? ("verified" as const)
+                  : ("unverified" as const),
+              reason:
+                gmailProbe.outcome === "verified"
+                  ? gmailProbe.reason
+                  : "Submitted via wire-POST after browser failed; Gmail confirmation not yet observed.",
+              channelsChecked: [
+                "wire-level-submit" as const,
+                ...gmailProbe.channelsChecked.filter(
+                  (c) => c !== "wire-level-submit",
+                ),
+              ],
+              evidence: gmailProbe.evidence,
+              at: new Date().toISOString(),
+            };
+            const wireStep: ApplicationProgressStep = {
+              stage: "submitted",
+              label: "Wire-POST submitted (fallback)",
+              status: "passed",
+              at: new Date().toISOString(),
+              note:
+                submission.reason ??
+                "Wire-POST succeeded after the browser path failed.",
+              detail: { kind: "action", actionId: "wire-post-submitted" },
+            };
+            this.attempts.update(claim.record.id, {
+              status: "applied",
+              packageState: submission.package.state,
+              lastTransitionAuditId: submission.auditId,
+              preparedAuditId: prepared.package.preparedAuditId,
+              progressSteps: [...browserOutcome.steps, wireStep],
+              validation,
+              completed: true,
+            });
+            const refreshed = this.attempts.get(claim.record.id)!;
+            return {
+              record: refreshed,
+              created: true,
+              warnings: [...ruleOverrideWarnings, ...prepared.warnings],
+              reason: validation.reason,
+              timestamp: new Date().toISOString(),
+            };
+          }
+          // Wire-POST did not submit (or threw). Continue to the
+          // failure path below with a combined reason so the operator
+          // sees both attempts.
+          const wireReason =
+            submissionError ??
+            (submission ? submission.reason : null) ??
+            "Wire-POST fallback did not submit.";
+          const wireStep: ApplicationProgressStep = {
+            stage: "failed",
+            label: "Wire-POST fallback failed",
+            status: "failed",
+            at: new Date().toISOString(),
+            note: wireReason,
+            detail: { kind: "action", actionId: "wire-post-failed" },
+          };
+          const failReason = `${browserOutcome.reason} ${wireReason}`.trim();
+          this.attempts.update(claim.record.id, {
+            status: "failed",
+            failureReason: failReason,
+            progressSteps: [...browserOutcome.steps, wireStep],
+            completed: true,
+          });
+          const refreshed = this.attempts.get(claim.record.id)!;
+          return {
+            record: refreshed,
+            created: true,
+            warnings: [...ruleOverrideWarnings, ...prepared.warnings],
+            reason: failReason,
+            timestamp: new Date().toISOString(),
+          };
+        }
+        // Live mode is off — the wire-POST path is a no-op
+        // (`submission-deferred`) and the browser already failed.
+        // Mark the row as failed with the browser's reason; never
+        // pretend the apply went through.
+        const failReason =
+          browserOutcome.reason ||
+          "Apply failed before any submission could be made.";
+        this.attempts.update(claim.record.id, {
+          status: "failed",
+          failureReason: failReason,
+          progressSteps: browserOutcome.steps,
+          completed: true,
+        });
+        const refreshed = this.attempts.get(claim.record.id)!;
+        return {
+          record: refreshed,
+          created: true,
+          warnings: [...ruleOverrideWarnings, ...prepared.warnings],
+          reason: failReason,
+          timestamp: new Date().toISOString(),
+        };
+      }
+
+      // 5c. Browser was not attempted at all (no live mode + no port,
+      //     or no allowlisted URL on the canonical row). The synthetic
+      //     preview runner is only meaningful here — it documents
+      //     "what would have been sent" for fixture/dev mode. In live
+      //     mode without a browser port we still issue the real
+      //     wire-POST first, and we only claim `applied` if that
+      //     wire-POST actually submitted.
       const submission = await this.submitApplication(
         prepared.package.id,
         undefined,
@@ -1241,13 +1462,10 @@ export class JobsService {
       const runnerLiveSteps: ApplicationProgressStep[] = [];
       const persistRunnerStep = async (step: ApplicationProgressStep) => {
         runnerLiveSteps.push(step);
-        const progressSteps = browserOutcome
-          ? [...browserOutcome.steps, ...runnerLiveSteps]
-          : runnerLiveSteps;
         try {
           this.attempts.update(claim.record.id, {
             status: "applying",
-            progressSteps,
+            progressSteps: [...runnerLiveSteps],
           });
         } catch {
           // The final record update below writes the complete runner
@@ -1265,11 +1483,16 @@ export class JobsService {
         this.validationProbe(),
         persistRunnerStep,
       );
-      const mergedSteps = browserOutcome
-        ? [...browserOutcome.steps, ...runner.steps]
-        : runner.steps;
+      // In live mode, a wire-POST that did not submit is a real
+      // failure — never claim `applied`. In fixture/preview mode
+      // (`liveFetch=false`) the synthetic runner is honest about being
+      // a preview ("Click submit: skipped — preview execution path")
+      // and we keep the legacy `applied` mark so dev UX is preserved;
+      // the validation outcome still drives the verdict.
+      const wirePostFailedLive =
+        this.config.jobs.liveFetch && !submission.submitted;
       const status =
-        runner.validation.outcome === "failed"
+        runner.validation.outcome === "failed" || wirePostFailedLive
           ? "failed"
           : "applied";
       this.attempts.update(claim.record.id, {
@@ -1277,8 +1500,12 @@ export class JobsService {
         packageState: submission.package.state,
         lastTransitionAuditId: submission.auditId,
         preparedAuditId: prepared.package.preparedAuditId,
-        progressSteps: mergedSteps,
+        progressSteps: runner.steps,
         validation: runner.validation,
+        failureReason:
+          status === "failed"
+            ? (submission.reason ?? runner.validation.reason)
+            : undefined,
         completed: true,
       });
       const refreshed = this.attempts.get(claim.record.id)!;
@@ -1286,7 +1513,9 @@ export class JobsService {
         record: refreshed,
         created: true,
         warnings: [...ruleOverrideWarnings, ...prepared.warnings],
-        reason: runner.validation.reason,
+        reason: wirePostFailedLive
+          ? (submission.reason ?? runner.validation.reason)
+          : runner.validation.reason,
         timestamp: new Date().toISOString(),
       };
     } catch (err) {
@@ -1605,4 +1834,16 @@ export class JobsService {
     this.packages.set(id, next);
     return next;
   }
+}
+
+function isStaleLivePosting(job: CanonicalJob): boolean {
+  if (!job.postedAt) return false;
+  if (job.sources.length > 0 && job.sources.every((s) => s.fixture)) {
+    return false;
+  }
+  const posted = Date.parse(job.postedAt);
+  if (!Number.isFinite(posted)) return false;
+  const ageMs = Date.now() - posted;
+  if (ageMs <= 0) return false;
+  return ageMs > MAX_LIVE_POSTING_AGE_DAYS * 24 * 60 * 60 * 1000;
 }

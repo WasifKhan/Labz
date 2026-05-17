@@ -2,6 +2,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./App.js";
+import { AppearanceProvider } from "./lib/appearance";
 import "./styles.css";
 
 const container = document.getElementById("root");
@@ -9,6 +10,8 @@ if (!container) throw new Error("Missing #root mount point");
 
 createRoot(container).render(
   <React.StrictMode>
-    <App />
+    <AppearanceProvider>
+      <App />
+    </AppearanceProvider>
   </React.StrictMode>,
 );

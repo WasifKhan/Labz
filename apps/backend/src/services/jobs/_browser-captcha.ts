@@ -124,8 +124,10 @@ export async function injectChallengeToken(
  */
 export async function detectBlocker(
   page: PuppeteerPage,
+  kind?: BlockerSignature["kind"],
 ): Promise<BlockerSignature | null> {
   for (const sig of BLOCKER_SIGNATURES) {
+    if (kind && sig.kind !== kind) continue;
     try {
       const handle = await page.$(sig.selector);
       if (handle) return sig;

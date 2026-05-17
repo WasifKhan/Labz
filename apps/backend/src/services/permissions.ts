@@ -124,6 +124,16 @@ const CATALOG: Record<string, ActionDescriptor> = {
     description: "List integration descriptors and their authorization state.",
     requiresFreshApproval: false,
   },
+  "waz.people.read": {
+    actionClass: "waz.people.read",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Read the people-memory roster (ADR-0034). Read-only metadata: " +
+      "canonical name, group, relationship summary, traits. Joking / " +
+      "private / serious packets are chat-prompt only and never returned.",
+    requiresFreshApproval: false,
+  },
   "weather.current.read": {
     actionClass: "weather.current.read",
     riskClass: "low",
@@ -546,7 +556,9 @@ const CATALOG: Record<string, ActionDescriptor> = {
     reversibility: "reversible",
     description:
       "Return canonical job rows that have not yet been applied to. " +
-      "Filters out any canonical job with a non-terminal application record.",
+      "Filters out any canonical job with a non-terminal application record " +
+      "and caps recommendations to two per company, counting recent " +
+      "successful applications.",
     requiresFreshApproval: false,
   },
   "jobs.application.apply": {

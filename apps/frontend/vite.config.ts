@@ -2,6 +2,11 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
+const backendProxyTarget =
+  process.env.VITE_PROXY_BACKEND_URL ??
+  process.env.VITE_BACKEND_URL ??
+  "http://backend:4000";
+
 export default defineConfig({
   plugins: [react()],
   // Vitest config — happy path: pure-function tests don't need a DOM,
@@ -20,11 +25,11 @@ export default defineConfig({
       // the dev server on :5173 and never talks to a third-party
       // directly — see apps/frontend/CLAUDE.md §2.
       "/api": {
-        target: process.env.VITE_BACKEND_URL ?? "http://backend:4000",
+        target: backendProxyTarget,
         changeOrigin: true,
       },
       "/health": {
-        target: process.env.VITE_BACKEND_URL ?? "http://backend:4000",
+        target: backendProxyTarget,
         changeOrigin: true,
       },
     },

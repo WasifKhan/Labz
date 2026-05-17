@@ -119,16 +119,22 @@ the runtime.
     Gmail/Drive memory failures must remain visible in readiness;
     chat must not silently answer personal questions from generic
     absence when those sources are empty or unavailable.
-11. **Google services are split by surface (ADR-0027).**
-    `src/services/google.ts` and `src/services/google-mutations.ts`
-    are import-compatible re-export shims. Read implementation lives
-    under `src/services/google/` (`identity`, `oauth`, `gmail-read`,
-    `calendar-read`, `drive-read`); mutation implementation lives
-    under `src/services/google-mutations/` (`gmail-send`,
-    `calendar-mutations`, `drive-permissions`, `docs-edits`,
-    `contacts-mutations`, shared `helpers`). Preserve the public
-    facade method names and the shared identity cache when editing
-    these surfaces.
+11. **Google services are split by surface (ADR-0027, amended
+    2026-05-16).** The canonical entry points are
+    `src/services/google/index.ts` (read surface — `identity`,
+    `oauth`, `gmail-read`, `calendar-read`, `drive-read`) and
+    `src/services/google-mutations/index.ts` (mutation surface —
+    `gmail-send`, `calendar-mutations`, `drive-permissions`,
+    `docs-edits`, `contacts-mutations`, shared `helpers`). The
+    previous sibling re-export shims `src/services/google.ts` and
+    `src/services/google-mutations.ts` are **deleted**; importing
+    from them is a build error. New decompositions in
+    `apps/backend/src/services/` follow the same "folder with
+    `index.ts`, no sibling shim" rule by default — every
+    `services/<name>/` collision with `services/<name>.ts` resolves
+    by deleting the file and importing the folder. Preserve the
+    public facade method names and the shared identity cache when
+    editing these surfaces.
 12. **Gmail send + draft-create may now carry user-supplied
     attachments
     ([ADR-0030](../../docs/adr/0030-gmail-attachments.md)).** Both
@@ -150,6 +156,30 @@ the runtime.
     an audit entry"). Caps (§1, §4), the MIME allowlist (§2), and
     the boot-time `assertGmailAttachmentInvariants` check (§9.1) are
     enforced unconditionally when the flag is on.
+
+13. **Layering.** Dependency direction is one-way:
+    `routes/` → `services/` → `providers/`, and
+    `routes/` → `services/` → `db/`. Services may compose other
+    services (e.g., `JobsService` uses `GoogleService` + the audit
+    service; `ChatRouterService` uses `GmailSendService`); that is
+    intentional composition, not a violation. The reverse
+    directions are violations: providers MUST NOT import from
+    `services/` or `routes/`; services MUST NOT import from
+    `routes/`; `db/` MUST NOT import from any of the three. Each
+    layer's contract is documented in its own scoped `CLAUDE.md`
+    (`src/services/CLAUDE.md`, `src/providers/CLAUDE.md`,
+    `src/routes/CLAUDE.md`).
+
+14. **Naming.** Class names follow role suffixes —
+    `FooService` (business logic), `FooRepository` (SQLite-backed
+    read/write under `db/`), `FooStore` (in-memory or file-backed
+    state), `FooProvider` (external vendor adapter), `FooDriver`
+    (browser / engine adapter). Files that are intended as
+    intra-module privates use the `_underscore.ts` prefix
+    (`_body.ts`, `_progress.ts`, `_logger.ts`, `_fetch.ts`,
+    `_browser-captcha.ts`). The underscore signals "do not import
+    me from outside this folder"; cross-folder imports of an
+    `_x.ts` are a code-review reject.
 
 ## Allowed responsibilities
 

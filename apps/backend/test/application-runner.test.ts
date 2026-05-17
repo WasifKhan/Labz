@@ -191,7 +191,7 @@ describe("runApplication", () => {
     assert.ok(streamed.some((label) => label.startsWith("Attaching resume:")));
   });
 
-  it("emits 'requires_user_input' on the validation step when the probe is uncertain", async () => {
+  it("rewrites an 'unverified' probe to 'deferred' on the preview surface — no submission happened, so 'Submitted but unverified' would be a lie", async () => {
     const inputs = makeInputs("ashby");
     const probe = async () => ({
       outcome: "unverified" as const,
@@ -201,8 +201,12 @@ describe("runApplication", () => {
     });
     const out = await runApplication(inputs, probe);
     const finalStep = out.steps[out.steps.length - 1]!;
-    assert.equal(finalStep.status, "requires_user_input");
-    assert.equal(out.validation.outcome, "unverified");
+    // The preview runner never issues a provider POST; an "unverified"
+    // verdict from Gmail must be surfaced as "deferred" (= "Verification
+    // unavailable") rather than "Submitted but unverified".
+    assert.equal(finalStep.status, "skipped");
+    assert.equal(out.validation.outcome, "deferred");
+    assert.match(out.validation.reason, /preview/i);
   });
 
   it("handles missing resume as `requires_user_input` rather than fabricating a value", async () => {

@@ -46,8 +46,9 @@ npm run typecheck             # tsc --noEmit
 
 Environment variables consumed:
 
-| Var                | Default                | Notes                                                                 |
-|--------------------|------------------------|-----------------------------------------------------------------------|
-| `VITE_BACKEND_URL` | `http://backend:4000`  | Where the Vite dev-server proxy forwards `/api/*` and `/health` to. |
+| Var                      | Default                | Notes                                                                 |
+|--------------------------|------------------------|-----------------------------------------------------------------------|
+| `VITE_BACKEND_URL`       | empty                  | Production backend origin used by browser fetches when frontend/backend are split. |
+| `VITE_PROXY_BACKEND_URL` | `http://backend:4000`  | Dev-server-only proxy target for `/api/*` and `/health`; useful for host-side Vite with `http://127.0.0.1:4000`. |
 
 See [`./CLAUDE.md`](./CLAUDE.md) for the operating rules.

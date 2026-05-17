@@ -270,3 +270,100 @@ The plan:
    "No test suite found" while the tests in fact pass. This is not
    part of this ADR but is noted here because it directly caused the
    false deferral that motivated this decomposition.
+
+## Amendment 2026-05-16 — Shim files removed
+
+**Status:** Accepted (in-session by Wasif, 2026-05-16).
+
+### Decision
+
+The two one-line re-export shim files introduced by the original ADR-0027
+implementation are **deleted**:
+
+- `apps/backend/src/services/google.ts` (was `export * from "./google/index.js";`)
+- `apps/backend/src/services/google-mutations.ts` (was `export * from "./google-mutations/index.js";`)
+
+All consumers import directly from the corresponding directory:
+
+- `from "../services/google/index.js"` (or `./services/google/index.js`)
+- `from "../services/google-mutations/index.js"` (or `./services/google-mutations/index.js"`)
+
+This collapses the directory-with-`index.ts` + sibling-shim-file pair
+into a single canonical entry point per surface, removing the
+"two paths resolve to the same module" footgun that made the layout
+ambiguous in code review.
+
+### General convention adopted
+
+The pattern established here now governs every
+`services/<name>.ts` + `services/<name>/` collision in
+`apps/backend/src/services/`:
+
+> When a service grows from a single file into a folder, the folder's
+> `index.ts` is the **only** public entry point. There is no sibling
+> `<name>.ts` re-export shim. Existing shims are deleted; new
+> decompositions land directly as `<name>/index.ts` with consumers
+> importing the folder path.
+
+This is purely a structural / readability rule. It does **not**
+weaken any safety, permissioning, or audit rule in root `CLAUDE.md`
+§5 or §12. The public method names on `GoogleService` and
+`GoogleMutationsService`, the shared identity cache, the OAuth-
+scope inventory, the approval gates, and the audit-event names are
+all unchanged. ADR-0009, ADR-0007, ADR-0028, and ADR-0022 remain
+authoritative for their respective contracts.
+
+### Import sites that migrate
+
+Grep on 2026-05-16 across `apps/backend/src` and `apps/backend/test`
+finds **6 import sites** of the two shim paths (excluding the shim
+files themselves and the legitimate intra-directory imports under
+`services/google/` and `services/google-mutations/`):
+
+| File                                                            | Symbol imported            | Old path                                | New path                                       |
+|-----------------------------------------------------------------|----------------------------|-----------------------------------------|------------------------------------------------|
+| `apps/backend/src/server.ts:37`                                 | `GoogleService`            | `./services/google.js`                  | `./services/google/index.js`                   |
+| `apps/backend/test/google.test.ts:13`                           | `GoogleService`            | `../src/services/google.js`             | `../src/services/google/index.js`              |
+| `apps/backend/test/chat-router.test.ts:17`                      | `type GoogleService`       | `../src/services/google.js`             | `../src/services/google/index.js`              |
+| `apps/backend/test/adr-0011-draft-suggest.test.ts:278`          | `GoogleService`            | `../src/services/google.js`             | `../src/services/google/index.js`              |
+| `apps/backend/test/adr-0015-orchestration-preferences.test.ts:23` | `GoogleService`            | `../src/services/google.js`             | `../src/services/google/index.js`              |
+| `apps/backend/test/adr-0009-approval-and-audit.test.ts:1122`    | `classifyCalendarModifyAction` | `../src/services/google-mutations.js` | `../src/services/google-mutations/index.js`   |
+
+(The `dist/` build output also references the shim path but is
+regenerated on every build and is not edited by hand.)
+
+The implementation PR that executes this amendment must:
+
+1. Delete the two shim files.
+2. Update the six import sites above.
+3. Update `apps/backend/CLAUDE.md` §11 (see "Consequences" below).
+4. Pass the existing backend test suite (`node --test`) with no
+   logic changes — type-check failures here would indicate a stale
+   build cache, not a real regression.
+
+### Consequences
+
+- `apps/backend/CLAUDE.md` §11 is updated in the same PR. The
+  language "import-compatible re-export shims" no longer applies;
+  the new text names the canonical entry points
+  (`src/services/google/index.ts` and
+  `src/services/google-mutations/index.ts`) and forbids re-introducing
+  sibling shim files.
+- No change to `docs/integrations/google.md` — the public surface
+  is unchanged; only the path of the canonical entry moves.
+- No change to root `CLAUDE.md`. The constitutional rules in §5
+  and §12 are untouched.
+- Subsequent decompositions in `apps/backend/src/services/` (e.g.,
+  if `chat.ts` or `jobs.ts` ever splits into a folder) follow the
+  same "folder with `index.ts`, no sibling shim" rule by default
+  and do not require a new ADR to do so.
+
+### What this amendment does NOT do
+
+- It does not re-open the decomposition decision in §"Decision" above.
+  The surface split, facade pattern, shared identity cache, and audit-
+  event naming are all unchanged.
+- It does not authorise any new outbound action, integration, or
+  scope.
+- It does not change the public method names on either facade. Every
+  caller migrates by path, not by symbol.

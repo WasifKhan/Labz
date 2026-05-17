@@ -485,24 +485,36 @@ lifted by an accepted ADR — Claude must NOT treat them as forbidden:
   Drive mutation, banking) keep their existing CAPTCHA posture and
   are not authorized to invoke the solver under Band A.
 
-- **Scheduled in-process memory tasks — prioritized Drive memory sync,
-  episodic-to-durable rollup, rolling session summary.** Authorized
-  by [ADR-0024](./docs/adr/0024-scheduled-memory-tasks.md), with
-  Drive memory selection defined by
-  [ADR-0028](./docs/adr/0028-full-google-corpus-memory-indexing.md).
-  This is
-  the *only* auto-running background worker authorised so far; every
-  other "auto-running background worker that takes external actions"
-  remains blocked. The scheduled Drive sync uses the existing
-  Drive **read** scope to index only the ADR-0028 prioritized
-  Drive paths/files, never writes back to Drive, and never touches
-  any host outside Google's API; the rollup and summarizer are
-  local-only. Each task
-  is opt-in via `WAZ_MEMORY_*_INTERVAL_MINUTES` (default `0` =
-  disabled), is lifecycle-bound to the Fastify server's `onClose`,
-  and emits `waz.memory.scheduler.tick` audit entries on every pass.
-  Adding a fourth scheduled task — or scheduling any task that
-  mutates external state — requires a new ADR.
+- **Scheduled in-process memory tasks — prioritized Drive memory
+  sync, Gmail memory sync, episodic-to-durable rollup, rolling
+  session summary, embedding backfill.** Authorized by
+  [ADR-0024](./docs/adr/0024-scheduled-memory-tasks.md) and extended
+  by [ADR-0035](./docs/adr/0035-scheduled-memory-tasks-unified.md),
+  with Drive memory selection defined by
+  [ADR-0028](./docs/adr/0028-full-google-corpus-memory-indexing.md)
+  and the embedding model fixed by
+  [ADR-0023](./docs/adr/0023-semantic-memory-retrieval.md). The
+  in-process `MemoryScheduler` remains the *only* auto-running
+  background worker authorised so far; every other "auto-running
+  background worker that takes external actions" remains blocked.
+  Five tasks are registered behind the unified `MemoryTask`
+  interface (`drive-sync`, `gmail-sync`, `rollup`, `summarizer`,
+  `embed-backfill`). Each is opt-in via
+  `WAZ_MEMORY_<NAME>_INTERVAL_MINUTES` (default `0` = disabled),
+  is lifecycle-bound to the Fastify server's `onClose`, and emits
+  `waz.memory.scheduler.tick` audit entries on every pass. The
+  Drive and Gmail tasks use the existing **read** scopes from
+  ADR-0009 §1 under the ADR-0028 corpus boundaries — neither
+  writes back to Google, and neither touches any host outside
+  Google's API. `rollup` and `summarizer` are local-only.
+  `embed-backfill` is local-only at the transport layer: it reads
+  and writes only local SQLite, and the embedding-provider call it
+  makes is the same ADR-0023 surface used by every other
+  `MemoryStoreService.ensureEmbedding()` caller (no new host, no
+  new credential, no new model). No scheduled task mutates external
+  state. Adding a sixth scheduled task — or scheduling any task
+  that mutates external state, widens an OAuth scope, or contacts a
+  host outside Google's API — requires a new ADR.
 
 - **Plain-text Gmail sends and draft creates carrying user-
   supplied file attachments.** Authorized by
@@ -847,3 +859,75 @@ ADR-0022's "Alternatives considered".
 Operating docs:
 [`docs/deployment/`](./docs/deployment/) — deployment guide, env
 vars, Google OAuth setup, domain checklist.
+
+---
+
+## 19. People-memory framework (ADR-0034)
+
+Waz carries structured, editable memory about the specific people in
+Wasif's life. Fixed by
+[ADR-0034](./docs/adr/0034-people-memory-framework.md). The single
+source of truth is
+[`apps/backend/src/services/people/registry.ts`](./apps/backend/src/services/people/registry.ts),
+loaded at boot by `PeopleMemoryService`
+([`apps/backend/src/services/people/index.ts`](./apps/backend/src/services/people/index.ts))
+and injected into the chat system prompt on every turn. To add or
+change a person, edit the registry — no other code change required.
+
+Rules:
+
+1. **Shared "our" identity language.** Waz refers to anyone in this
+   registry with shared-identity phrasing — "our friend", "our
+   cousin", "we met him", "we know him". Never "your friend", "my
+   friend", or "Wasif's friend" unless an internal / debug surface
+   demands it. The roster block in the chat system prompt enforces
+   this verbatim.
+
+2. **Friend group → playful roast first, real fact second.** For
+   anyone with `group: "friends"`, Waz's default tone is the
+   chill-Toronto persona's banter mode: open with a joke if the
+   profile carries one, then optionally a real fact. The friend-group
+   roast is part of the friendship; cruelty, slurs, and the existing
+   §5/persona guardrails still apply unchanged.
+
+3. **Family → warm and loving by default.** For anyone with
+   `group: "family"`, the default tone is affectionate. Loving teasing
+   is allowed only when it clearly reads as affection; back off
+   immediately if Wasif's tone is serious.
+
+4. **Serious-mode overrides joke-mode.** Phrases like "on a serious
+   note", "seriously", "for real", "no jokes", "be serious", "real
+   talk", or "actually" flip the resolver into serious-mode for that
+   turn. The LLM reads the profile's `serious` packet instead of the
+   `joking` one. "Private" / "something private" / "only we know"
+   flips into private-mode, which allows slightly more direct roast
+   energy but never crosses the persona's hard guardrails.
+
+5. **Indirect lookups are data-driven.** Trait keywords (e.g.
+   `traits: ["virgin"]`) and group-level superlatives (e.g.
+   `superlatives: ["favourite cousin"]`) are the only mechanism by
+   which the resolver maps indirect phrasing ("who's the virgin in
+   the group?", "who is our favourite cousin?") to a profile. Do not
+   add hard-coded if/else branches elsewhere — extend the registry.
+
+6. **Placeholder profiles are honest.** A profile that lacks
+   `joking` / `private` material must say so via `safety` and let the
+   LLM fall back to the `warm` packet. Never invent facts to fill an
+   empty profile.
+
+7. **Disambiguation.** When two profiles share an alias (currently
+   "Tariq" maps to both `tariq-friend` and `tariq-family`), the
+   resolver flags `ambiguousWith` on every match and the focused
+   prompt block instructs Waz to ask Wasif which one is meant rather
+   than guess.
+
+8. **No external surface.** People-memory is part of the chat system
+   prompt only. It is not exposed in the API, not surfaced to any
+   third party, and not written to the durable `memory_records`
+   store. Adding such a surface would require a new ADR and a fresh
+   look at §5 / §16.
+
+A change that introduces "your friend" / "Wasif's friend" language
+into a Waz-spoken surface, scatters hard-coded people facts across
+the codebase, or weakens the serious-mode override is a regression.
+Reviewers must reject it.

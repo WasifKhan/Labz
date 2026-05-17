@@ -36,6 +36,14 @@ export interface ChatPromptContext {
    * fine — the section is omitted.
    */
   preferences: ReadonlyArray<{ key: string; description: string }>;
+  /**
+   * People-memory roster block (see `services/people/`). Emitted into
+   * every chat call so Waz has the friend / family group loaded as
+   * standing context. Optional — omitted in older tests that don't
+   * pass it through. The deterministic resolver passes a per-turn
+   * focused block separately at the call site.
+   */
+  peopleRosterBlock?: string;
 }
 
 /** Build the system prompt for a single chat request. */
@@ -55,18 +63,23 @@ export function buildChatSystemPrompt(ctx: ChatPromptContext): string {
   // profile and any future Waz-as-speaker surface stay aligned.
   lines.push(WAZ_PERSONA.prompt);
   lines.push("");
-  lines.push("Identity rules (ADR-0007):");
+  lines.push("Identity rules (ADR-0007 + ADR-0031):");
   lines.push(identityDoctrinePromptBlock());
   lines.push(
     `- Waz has exactly one user: ${displayName}. There is no anonymous-user mode.`,
   );
   lines.push(
-    "- When the user writes \"I\", \"me\", \"my\", \"myself\", \"mine\", " +
-      "\"we\", \"us\", or \"our\", " +
-      `interpret those as references to ${displayName}. "When am I born?" is a ` +
+    "- First-person (\"I\", \"me\", \"my\", \"myself\", \"mine\"), " +
+      "shared (\"we\", \"us\", \"our\", \"ours\", \"ourselves\"), and " +
+      "second-person (\"you\", \"your\", \"yours\", \"yourself\") pronouns all " +
+      `resolve to the same person: ${displayName}. "When am I born?" is a ` +
       `question about ${displayName}'s date of birth. "Email myself" sends to ` +
       `${displayName}'s configured primary email. "Which high school did we go ` +
-      `to?" is a question about ${displayName}'s loaded education/life memory.`,
+      `to?", "your high school days", and "my high school days" are the same ` +
+      `question — answer from ${displayName}'s loaded education/life memory. ` +
+      `If the prompt addresses "you" or asks about "yours", treat it as a ` +
+      `question about ${displayName}'s life unless the context is clearly ` +
+      `about the AI itself (e.g. "what model are you?").`,
   );
   if (ctx.primaryEmail) {
     lines.push(`- ${displayName}'s configured primary email is ${ctx.primaryEmail}.`);
@@ -114,6 +127,12 @@ export function buildChatSystemPrompt(ctx: ChatPromptContext): string {
     lines.push("");
   }
 
+  // --- People memory roster (services/people/) ------------------------
+  if (ctx.peopleRosterBlock && ctx.peopleRosterBlock.trim().length > 0) {
+    lines.push(ctx.peopleRosterBlock.trim());
+    lines.push("");
+  }
+
   // --- Behavioral rules ------------------------------------------------
   lines.push("Behavioral rules:");
   lines.push(
@@ -151,12 +170,13 @@ export function buildChatSystemPrompt(ctx: ChatPromptContext): string {
  * identifier embeds a content hash so audit entries can pin the exact
  * prompt variant served.
  */
-export const FOUNDATION_TEST_SYSTEM_PROMPT_ID = "foundation-test/v5";
+export const FOUNDATION_TEST_SYSTEM_PROMPT_ID = "foundation-test/v7";
 
 /** Convenience for tests / callers that only need a status-of-build view. */
 export function describeChatPromptContext(
   personal: PersonalContextStatus,
   preferences: ReadonlyArray<UserPreference> = [],
+  peopleRosterBlock: string = "",
 ): ChatPromptContext {
   const promptPrefs = preferences.slice(0, 16).map((p) => {
     let description = (p.note ?? "").trim();
@@ -177,5 +197,6 @@ export function describeChatPromptContext(
     primaryEmail: personal.primaryEmail,
     sources: personal.sources,
     preferences: promptPrefs,
+    peopleRosterBlock,
   };
 }

@@ -124,7 +124,9 @@ into one row.
   hash — see ADR-0005 §2 and root `CLAUDE.md` §6.
 - **Sightings** — `job_sources(provider, external_id) UNIQUE` keeps
   the same posting on the same board from inserting twice; multiple
-  boards per canonical job are allowed.
+  boards per canonical job are allowed. Each sighting stores both the
+  public posting URL and the provider-declared application URL when
+  they differ; the browser apply path must prefer the application URL.
 - **Compensation** — each provider mapper extracts a structured
   `JobCompensation` when the upstream payload exposes one
   (Greenhouse `metadata[pay]`, Lever `salaryRange`, Ashby
@@ -146,6 +148,10 @@ constraints guarantee "apply once" semantics:
 
 Every canonical row surfaced through `/api/jobs/available` is run
 through a heuristic ranker before the response leaves the backend.
+Before ranking, live rows with a provider `postedAt` older than 30
+days are filtered out. Rows with unknown provider age and bundled
+fixtures are retained so the feed does not drop fresh-but-undated
+upstream postings or let local fixtures decay over wall-clock time.
 The ranker reads a single source of truth:
 `apps/backend/src/services/jobs/profile.ts` — title bullseye /
 strong / acceptable / junior / non-target tables, agentic-AI /
@@ -182,6 +188,11 @@ Manager" role with strong agentic-AI / leadership signals in the
 description ranks `good` or better. A "Senior AI" title with
 data-analyst responsibilities downranks.
 
+After ranking, `/api/jobs/available` caps active recommendations to
+two jobs per normalized company. Successful applications from the
+previous 14 days count toward that same company budget, so a company
+Wasif has already applied to cannot keep dominating the active feed.
+
 The contract counterpart is `ScoredCanonicalJob` in
 `packages/contracts/src/index.ts`. The frontend renders the tier
 chip + tags on the rail card and a `MatchAnalysis` panel on the
@@ -204,6 +215,12 @@ fetched in parallel under the existing per-request timeout via
 `providers/jobs/multi-board.ts`. Listings from non-primary slugs
 encode the slug into the external id as `<slug>::<id>` so the
 per-job detail fetch can route to the right board.
+
+These slug variables are source configuration, not company ranking
+filters. The currently authorized public ATS endpoints are
+company-board endpoints; removing the slugs does not produce an
+"all companies" feed. Broad company discovery requires a separate
+authorized source or ADR-backed provider expansion.
 
 ## 5. Actions supported
 

@@ -1,17 +1,15 @@
-/* WazPresence — the central agent visual.
+/* WazPresence / WazBall.
  *
- * Pure CSS animation (no JS frames). State classes override timing and
- * hue so the visual identity stays consistent across modes. Respect
- * prefers-reduced-motion: collapse to a soft pulse only.
+ * Reference-derived CSS animation: segmented translucent core,
+ * dark/light paired color tokens, crystalline orbital fragments, and
+ * front/back depth. Motion is transform/opacity driven and collapses
+ * under reduced-motion.
  */
 
 .waz-presence {
   --waz-size: 280px;
-  --hue-a: 220;   /* deep blue */
-  --hue-b: 285;   /* violet */
-  --hue-c: 175;   /* cyan-teal */
-  --tempo: 1;
-  --intensity: 1;
+  --state-speed-scale: 1;
+  --state-intensity: 1;
 
   position: relative;
   width: var(--waz-size);
@@ -19,254 +17,608 @@
   margin: 0 auto;
   isolation: isolate;
   pointer-events: none;
+  transform: translateZ(0);
+  contain: layout paint style;
 }
 
 .waz-sr-only {
   position: absolute;
-  width: 1px; height: 1px;
-  padding: 0; margin: -1px;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
   overflow: hidden;
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
 }
 
-/* --- aura: two soft, breathing radial glows ----------------------- */
-
-.waz-aura {
+.waz-atmosphere {
   position: absolute;
-  inset: -28%;
-  border-radius: 50%;
-  filter: blur(28px);
-  opacity: 0.55;
-  animation: waz-breathe calc(9s / var(--tempo)) ease-in-out infinite;
-}
-.waz-aura-outer {
-  inset: -40%;
-  filter: blur(48px);
-  opacity: 0.4;
-  background: radial-gradient(
-    circle at 50% 50%,
-    hsla(var(--hue-b), 80%, 60%, 0.55) 0%,
-    hsla(var(--hue-a), 90%, 50%, 0.35) 35%,
-    transparent 70%
-  );
-  animation-duration: calc(11s / var(--tempo));
-}
-.waz-aura-inner {
-  background: radial-gradient(
-    circle at 50% 45%,
-    hsla(var(--hue-c), 90%, 65%, 0.6) 0%,
-    hsla(var(--hue-a), 95%, 55%, 0.45) 40%,
-    transparent 72%
-  );
-}
-
-/* --- core: the sphere itself -------------------------------------- */
-
-.waz-core {
-  position: absolute;
-  inset: 8%;
-  border-radius: 50%;
-  overflow: hidden;
-  background:
-    radial-gradient(circle at 35% 30%,
-      hsla(var(--hue-c), 95%, 70%, 0.55) 0%,
-      hsla(var(--hue-b), 90%, 45%, 0.55) 45%,
-      hsla(var(--hue-a), 95%, 18%, 0.85) 80%,
-      hsla(var(--hue-a), 90%, 8%, 1) 100%);
-  box-shadow:
-    inset 0 0 60px hsla(var(--hue-a), 80%, 12%, 0.9),
-    inset 0 0 8px hsla(var(--hue-c), 95%, 75%, 0.4),
-    0 0 40px hsla(var(--hue-b), 90%, 50%, 0.35);
-}
-
-.waz-nebula {
-  position: absolute;
-  inset: -20%;
-  background:
-    radial-gradient(circle at 30% 35%, hsla(var(--hue-c), 90%, 60%, 0.55), transparent 45%),
-    radial-gradient(circle at 70% 65%, hsla(var(--hue-b), 90%, 55%, 0.5), transparent 50%),
-    radial-gradient(circle at 60% 25%, hsla(310, 90%, 65%, 0.35), transparent 55%);
-  mix-blend-mode: screen;
-  filter: blur(6px);
-  animation: waz-drift calc(22s / var(--tempo)) ease-in-out infinite;
-}
-.waz-nebula-alt {
-  background:
-    radial-gradient(circle at 65% 40%, hsla(var(--hue-c), 95%, 70%, 0.35), transparent 45%),
-    radial-gradient(circle at 30% 70%, hsla(var(--hue-a), 100%, 55%, 0.45), transparent 55%);
-  animation-duration: calc(36s / var(--tempo));
-  animation-direction: reverse;
-  opacity: 0.8;
-}
-
-/* mesh: rotating knowledge graph inside the sphere */
-.waz-mesh {
-  position: absolute;
-  inset: 6%;
-  width: 88%; height: 88%;
-  opacity: 0.55;
-  color: hsla(var(--hue-c), 95%, 80%, 0.9);
-  mix-blend-mode: screen;
-}
-.waz-mesh-rot {
-  transform-origin: 50% 50%;
-  animation: waz-spin calc(48s / var(--tempo)) linear infinite;
-}
-.waz-mesh-edges line {
-  stroke: currentColor;
-  stroke-width: 0.4;
-  opacity: 0.45;
-}
-.waz-mesh-nodes circle {
-  fill: currentColor;
-  opacity: 0.85;
-}
-.waz-mesh-center {
-  fill: hsla(var(--hue-c), 95%, 88%, 1);
-  filter: drop-shadow(0 0 3px hsla(var(--hue-c), 95%, 70%, 0.9));
-}
-
-.waz-shine {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 32% 22%,
-      hsla(0, 0%, 100%, 0.6) 0%,
-      hsla(0, 0%, 100%, 0.18) 18%,
-      transparent 32%);
+  border-radius: 999px;
   pointer-events: none;
 }
 
-/* --- orbits: three satellites at different radii ------------------ */
+.waz-atmosphere-back {
+  inset: -20%;
+  background:
+    radial-gradient(circle at 50% 50%, var(--wazball-glow) 0%, transparent 42%),
+    radial-gradient(ellipse at 50% 58%, var(--wazball-glow-2) 0%, transparent 64%);
+  filter: blur(calc(var(--waz-size) * 0.085));
+  opacity: calc(0.52 * var(--state-intensity));
+  animation: waz-atmosphere-breathe calc(9s * var(--wazball-orbit-scale, 1) * var(--state-speed-scale)) ease-in-out infinite;
+}
 
-.waz-orbit {
+.waz-atmosphere-front {
+  inset: 5%;
+  background:
+    radial-gradient(circle at 50% 48%, color-mix(in srgb, var(--wazball-core) 34%, transparent), transparent 52%),
+    radial-gradient(circle at 48% 50%, color-mix(in srgb, var(--wazball-core-soft) 12%, transparent), transparent 72%);
+  filter: blur(calc(var(--waz-size) * 0.032));
+  opacity: calc(0.58 * var(--state-intensity));
+  animation: waz-atmosphere-shimmer calc(7s * var(--wazball-orbit-scale, 1) * var(--state-speed-scale)) ease-in-out infinite;
+}
+
+.waz-orbital-field,
+.waz-micro-field,
+.waz-scan-rings,
+.waz-axis,
+.waz-core,
+.waz-fragment {
+  position: absolute;
+  inset: 0;
+}
+
+.waz-orbit-track {
+  position: absolute;
+  inset: 7%;
+  border-radius: 50%;
+  transform:
+    rotate(var(--orbit-angle))
+    rotateX(var(--orbit-tilt))
+    scaleX(var(--orbit-width));
+  transform-style: preserve-3d;
+  animation: waz-track-precess calc(var(--orbit-duration) * var(--wazball-orbit-scale, 1) * var(--state-speed-scale)) linear infinite;
+  animation-delay: var(--orbit-delay);
+}
+
+.waz-orbit-line {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  animation: waz-spin calc(18s / var(--tempo)) linear infinite;
+  transform: translateZ(0);
 }
-.waz-orbit-1 { transform: rotateZ(0deg) rotateX(72deg); }
-.waz-orbit-2 {
-  transform: rotateZ(60deg) rotateX(58deg);
-  animation-duration: calc(26s / var(--tempo));
-  animation-direction: reverse;
-}
-.waz-orbit-3 {
-  transform: rotateZ(120deg) rotateX(78deg);
-  animation-duration: calc(34s / var(--tempo));
-}
-.waz-orbit .waz-sat {
-  position: absolute;
-  top: 50%; left: -3px;
-  width: 8px; height: 8px;
-  border-radius: 50%;
-  background: hsla(var(--hue-c), 95%, 80%, 1);
+
+.waz-orbit-line-main {
+  border: 1px solid color-mix(in srgb, var(--wazball-ring) 64%, transparent);
   box-shadow:
-    0 0 10px hsla(var(--hue-c), 95%, 70%, 0.9),
-    0 0 18px hsla(var(--hue-b), 90%, 60%, 0.6);
-  transform: translateY(-50%);
+    0 0 calc(var(--waz-size) * 0.03) color-mix(in srgb, var(--wazball-ring) 62%, transparent),
+    inset 0 0 calc(var(--waz-size) * 0.014) color-mix(in srgb, var(--wazball-core-soft) 36%, transparent);
+  mask-image: repeating-conic-gradient(
+    from var(--orbit-phase),
+    #000 0deg 4deg,
+    transparent 4deg 7deg,
+    #000 7deg 14deg,
+    transparent 14deg 20deg
+  );
+  -webkit-mask-image: repeating-conic-gradient(
+    from var(--orbit-phase),
+    #000 0deg 4deg,
+    transparent 4deg 7deg,
+    #000 7deg 14deg,
+    transparent 14deg 20deg
+  );
 }
 
-/* --- rings: outward pulse ----------------------------------------- */
+.waz-orbit-line-ghost {
+  inset: -1.8%;
+  border: 1px dotted color-mix(in srgb, var(--wazball-ring-2) 35%, transparent);
+  opacity: 0.58;
+  filter: blur(0.3px);
+  animation: waz-ghost-flicker calc(4.7s * var(--wazball-orbit-scale, 1) * var(--state-speed-scale)) ease-in-out infinite;
+}
 
-.waz-ring {
+.waz-orbit-track-equator {
+  inset: 16% -18%;
+}
+
+.waz-orbit-track-x-a,
+.waz-orbit-track-x-b {
+  inset: -10% -9%;
+}
+
+.waz-orbit-track-high {
+  inset: -4% 9%;
+  opacity: 0.72;
+}
+
+.waz-axis {
+  display: grid;
+  place-items: center;
+  opacity: 0.74;
+  mix-blend-mode: screen;
+}
+
+.waz-axis::before {
+  content: "";
   position: absolute;
-  inset: 4%;
-  border-radius: 50%;
-  border: 1px solid hsla(var(--hue-c), 90%, 70%, 0.4);
-  opacity: 0;
-  animation: waz-pulse calc(4.5s / var(--tempo)) ease-out infinite;
+  background: linear-gradient(transparent, var(--wazball-ring), transparent);
+  filter: drop-shadow(0 0 5px var(--wazball-glow));
 }
-.waz-ring-b { animation-delay: calc(2.2s / var(--tempo)); }
 
-/* --- state overrides ---------------------------------------------- */
+.waz-axis-vertical::before {
+  width: 1px;
+  height: 86%;
+}
+
+.waz-axis-horizontal::before {
+  width: 80%;
+  height: 1px;
+}
+
+.waz-axis > span {
+  position: absolute;
+  width: calc(var(--waz-size) * 0.035);
+  height: calc(var(--waz-size) * 0.035);
+  border: 1px solid color-mix(in srgb, var(--wazball-core-soft) 70%, transparent);
+  background: radial-gradient(circle, var(--wazball-core-soft), var(--wazball-core) 48%, transparent 70%);
+  box-shadow: 0 0 calc(var(--waz-size) * 0.045) var(--wazball-glow);
+  transform: rotate(45deg);
+}
+
+.waz-axis-vertical > span:nth-child(1) { top: 8%; }
+.waz-axis-vertical > span:nth-child(2) { top: 22%; width: calc(var(--waz-size) * 0.018); height: calc(var(--waz-size) * 0.018); opacity: 0.72; }
+.waz-axis-vertical > span:nth-child(3) { bottom: 8%; }
+.waz-axis-horizontal > span:nth-child(1) { left: 6%; }
+.waz-axis-horizontal > span:nth-child(2) { right: 6%; }
+.waz-axis-horizontal > span:nth-child(3) {
+  left: 50%;
+  transform: translateX(-50%) rotate(45deg);
+  width: calc(var(--waz-size) * 0.026);
+  height: calc(var(--waz-size) * 0.026);
+}
+
+.waz-core {
+  inset: 23%;
+  border-radius: 50%;
+  transform: translateZ(2px);
+  animation:
+    waz-core-breathe calc(5.6s * var(--wazball-orbit-scale, 1) * var(--state-speed-scale)) ease-in-out infinite,
+    waz-core-tilt calc(16s * var(--wazball-orbit-scale, 1) * var(--state-speed-scale)) ease-in-out infinite;
+}
+
+.waz-core-shell,
+.waz-core-energy,
+.waz-core-facets,
+.waz-core-grid,
+.waz-core-rings,
+.waz-core-highlight,
+.waz-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+
+.waz-core-shell-back {
+  background:
+    radial-gradient(circle at 50% 50%, var(--wazball-shadow) 0 28%, transparent 30%),
+    radial-gradient(circle at 47% 48%, color-mix(in srgb, var(--wazball-core) 82%, transparent) 0 43%, transparent 61%),
+    radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--wazball-core-soft) 68%, transparent), transparent 70%);
+  border: 1px solid color-mix(in srgb, var(--wazball-ring) 58%, transparent);
+  box-shadow:
+    0 0 calc(var(--waz-size) * 0.11) var(--wazball-glow),
+    0 0 calc(var(--waz-size) * 0.032) color-mix(in srgb, var(--wazball-core-soft) 70%, transparent) inset,
+    0 0 calc(var(--waz-size) * 0.09) color-mix(in srgb, var(--wazball-ring-2) 36%, transparent) inset;
+}
+
+.waz-core-energy {
+  inset: -9%;
+  mix-blend-mode: screen;
+  filter: blur(2px);
+  opacity: 0.85;
+}
+
+.waz-core-energy-a {
+  background:
+    conic-gradient(from 20deg, transparent 0 18deg, color-mix(in srgb, var(--wazball-core-soft) 78%, transparent) 22deg 34deg, transparent 40deg 78deg, color-mix(in srgb, var(--wazball-core) 75%, transparent) 82deg 98deg, transparent 104deg 162deg, color-mix(in srgb, var(--wazball-core-soft) 70%, transparent) 170deg 186deg, transparent 190deg 360deg);
+  animation: waz-core-spin calc(18s * var(--wazball-orbit-scale, 1) * var(--state-speed-scale)) linear infinite;
+}
+
+.waz-core-energy-b {
+  inset: -15%;
+  background:
+    conic-gradient(from 110deg, transparent 0 12deg, color-mix(in srgb, var(--wazball-ring-2) 70%, transparent) 16deg 28deg, transparent 34deg 82deg, color-mix(in srgb, var(--wazball-core-soft) 54%, transparent) 86deg 102deg, transparent 108deg 180deg, color-mix(in srgb, var(--wazball-ring) 58%, transparent) 190deg 206deg, transparent 214deg 360deg);
+  animation: waz-core-spin-reverse calc(31s * var(--wazball-orbit-scale, 1) * var(--state-speed-scale)) linear infinite;
+}
+
+.waz-core-facets {
+  background:
+    repeating-conic-gradient(from 12deg, color-mix(in srgb, var(--wazball-core-soft) 22%, transparent) 0deg 3deg, transparent 3deg 10deg),
+    radial-gradient(circle at 34% 22%, color-mix(in srgb, #fff 42%, transparent), transparent 24%),
+    radial-gradient(circle at 72% 70%, color-mix(in srgb, var(--wazball-core) 34%, transparent), transparent 30%);
+  mask-image: radial-gradient(circle, transparent 0 33%, #000 34% 73%, transparent 78%);
+  -webkit-mask-image: radial-gradient(circle, transparent 0 33%, #000 34% 73%, transparent 78%);
+  opacity: 0.86;
+  animation: waz-facet-shift calc(11s * var(--wazball-orbit-scale, 1) * var(--state-speed-scale)) steps(8, end) infinite;
+}
+
+.waz-core-grid {
+  inset: 1%;
+  overflow: hidden;
+  background:
+    repeating-radial-gradient(circle, transparent 0 8%, color-mix(in srgb, var(--wazball-core-soft) 42%, transparent) 8.2% 9%, transparent 9.4% 13%),
+    repeating-conic-gradient(from 45deg, transparent 0 8deg, color-mix(in srgb, var(--wazball-ring) 28%, transparent) 8.5deg 9.5deg, transparent 10deg 16deg);
+  mask-image: radial-gradient(circle, transparent 0 31%, #000 33% 80%, transparent 81%);
+  -webkit-mask-image: radial-gradient(circle, transparent 0 31%, #000 33% 80%, transparent 81%);
+  animation: waz-core-spin calc(46s * var(--wazball-orbit-scale, 1) * var(--state-speed-scale)) linear infinite;
+}
+
+.waz-core-grid > span {
+  position: absolute;
+  top: 49%;
+  left: 50%;
+  width: var(--seg-width);
+  height: 1.5px;
+  border-radius: 999px;
+  transform-origin: 0 50%;
+  transform: rotate(var(--seg-angle)) translateX(37%);
+  background: linear-gradient(90deg, transparent, var(--wazball-core-soft), var(--wazball-core), transparent);
+  opacity: calc(0.34 + (var(--seg-depth) * 0.34));
+  box-shadow: 0 0 7px var(--wazball-glow);
+}
+
+.waz-core-rings {
+  border: 1px solid color-mix(in srgb, var(--wazball-core-soft) 70%, transparent);
+  box-shadow:
+    0 0 7px var(--wazball-glow),
+    inset 0 0 7px color-mix(in srgb, var(--wazball-core-soft) 60%, transparent);
+}
+
+.waz-core-rings-a {
+  inset: 24%;
+  opacity: 0.95;
+  animation: waz-ring-jitter calc(4.3s * var(--wazball-orbit-scale, 1) * var(--state-speed-scale)) ease-in-out infinite;
+}
+
+.waz-core-rings-b {
+  inset: 13%;
+  opacity: 0.52;
+  border-style: dashed;
+  animation: waz-core-spin-reverse calc(24s * var(--wazball-orbit-scale, 1) * var(--state-speed-scale)) linear infinite;
+}
+
+.waz-face {
+  inset: 32%;
+  background:
+    radial-gradient(circle at 48% 44%, color-mix(in srgb, var(--wazball-core-deep) 48%, transparent), transparent 0 54%),
+    radial-gradient(circle at 50% 50%, var(--wazball-shadow) 0 73%, color-mix(in srgb, var(--wazball-core-deep) 70%, transparent) 100%);
+  box-shadow:
+    inset 0 0 calc(var(--waz-size) * 0.025) rgba(0, 0, 0, 0.66),
+    0 0 calc(var(--waz-size) * 0.055) color-mix(in srgb, var(--wazball-ring) 70%, transparent);
+  animation: waz-face-glow calc(3.8s * var(--wazball-orbit-scale, 1) * var(--state-speed-scale)) ease-in-out infinite;
+}
+
+.waz-eye {
+  position: absolute;
+  top: 39%;
+  width: 9%;
+  height: 22%;
+  border-radius: 999px;
+  background: var(--wazball-face);
+  box-shadow:
+    0 0 8px var(--wazball-face),
+    0 0 14px var(--wazball-glow);
+}
+
+.waz-eye-left { left: 31%; }
+.waz-eye-right { right: 31%; }
+
+.waz-smile {
+  position: absolute;
+  left: 31%;
+  right: 31%;
+  bottom: 25%;
+  height: 22%;
+  border-bottom: 3px solid var(--wazball-face);
+  border-radius: 0 0 999px 999px;
+  filter:
+    drop-shadow(0 0 5px var(--wazball-face))
+    drop-shadow(0 0 9px var(--wazball-glow));
+}
+
+.waz-core-highlight {
+  background:
+    radial-gradient(circle at 30% 18%, color-mix(in srgb, #fff 58%, transparent), transparent 22%),
+    linear-gradient(115deg, transparent 0 34%, color-mix(in srgb, #fff 18%, transparent) 45%, transparent 57%);
+  mix-blend-mode: screen;
+  opacity: 0.7;
+  animation: waz-highlight-sweep calc(6.8s * var(--wazball-orbit-scale, 1) * var(--state-speed-scale)) ease-in-out infinite;
+}
+
+.waz-fragment {
+  transform:
+    rotate(var(--orbit-angle))
+    rotateX(var(--orbit-tilt))
+    scaleX(var(--orbit-width))
+    rotate(var(--fragment-angle));
+  animation: waz-fragment-orbit calc(var(--orbit-duration) * var(--wazball-orbit-scale, 1) * var(--state-speed-scale)) linear infinite;
+  animation-delay: var(--fragment-delay);
+  will-change: transform, opacity;
+}
+
+.waz-fragment-body {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--fragment-size);
+  height: var(--fragment-size);
+  transform:
+    translateX(calc(var(--waz-size) * 0.45))
+    translateY(-50%)
+    rotate(12deg);
+  border: 1px solid color-mix(in srgb, var(--wazball-core-soft) 76%, transparent);
+  background:
+    radial-gradient(circle at 32% 28%, color-mix(in srgb, #fff 64%, transparent), transparent 16%),
+    linear-gradient(135deg, color-mix(in srgb, var(--wazball-shard) 82%, transparent), color-mix(in srgb, var(--wazball-shard-2) 64%, transparent));
+  box-shadow:
+    0 0 calc(var(--fragment-size) * 1.8) var(--wazball-glow),
+    inset 0 0 calc(var(--fragment-size) * 0.9) color-mix(in srgb, #fff 34%, transparent);
+  opacity: 0.94;
+  animation:
+    waz-fragment-tumble calc(3.7s * var(--wazball-orbit-scale, 1)) ease-in-out infinite,
+    waz-fragment-light calc(2.9s * var(--wazball-orbit-scale, 1)) ease-in-out infinite;
+}
+
+.waz-fragment-back {
+  opacity: 0.42;
+  filter: blur(0.65px);
+}
+
+.waz-fragment-back .waz-fragment-body {
+  transform:
+    translateX(calc(var(--waz-size) * 0.43))
+    translateY(-50%)
+    scale(0.72)
+    rotate(12deg);
+  opacity: 0.65;
+}
+
+.waz-fragment-sphere .waz-fragment-body {
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 30%, #fff, color-mix(in srgb, var(--wazball-shard) 86%, transparent) 22%, transparent 24%),
+    repeating-conic-gradient(from 18deg, color-mix(in srgb, var(--wazball-shard) 72%, transparent) 0 12deg, color-mix(in srgb, var(--wazball-shard-2) 54%, transparent) 12deg 24deg);
+}
+
+.waz-fragment-crystal .waz-fragment-body {
+  transform:
+    translateX(calc(var(--waz-size) * 0.45))
+    translateY(-50%)
+    rotate(45deg);
+  border-radius: 18% 48% 18% 48%;
+  clip-path: polygon(50% 0%, 90% 50%, 50% 100%, 10% 50%);
+}
+
+.waz-fragment-shard .waz-fragment-body {
+  border-radius: 20% 55% 24% 62%;
+  clip-path: polygon(48% 0, 100% 45%, 64% 100%, 0 62%, 22% 20%);
+}
+
+.waz-fragment-block .waz-fragment-body {
+  width: calc(var(--fragment-size) * 0.88);
+  height: calc(var(--fragment-size) * 0.88);
+  border-radius: 22%;
+  transform:
+    translateX(calc(var(--waz-size) * 0.45))
+    translateY(-50%)
+    rotate(26deg);
+}
+
+.waz-micro-particle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--particle-size);
+  height: var(--particle-size);
+  border-radius: 50%;
+  background: var(--wazball-core-soft);
+  box-shadow: 0 0 7px var(--wazball-glow);
+  transform:
+    rotate(var(--particle-angle))
+    translateX(var(--particle-radius))
+    translateY(-50%);
+  opacity: 0.6;
+  animation: waz-micro-drift calc(5.8s * var(--wazball-orbit-scale, 1) * var(--state-speed-scale)) ease-in-out infinite;
+  animation-delay: var(--particle-delay);
+}
+
+.waz-scan-rings {
+  display: grid;
+  place-items: center;
+  opacity: 0.72;
+}
+
+.waz-scan-rings > span {
+  position: absolute;
+  inset: 22%;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--wazball-core-soft) 58%, transparent);
+  box-shadow: 0 0 14px var(--wazball-glow);
+  animation: waz-scan-pulse calc(4.6s * var(--wazball-orbit-scale, 1) * var(--state-speed-scale)) ease-out infinite;
+}
+
+.waz-scan-rings > span:nth-child(2) {
+  animation-delay: calc(-2.3s * var(--wazball-orbit-scale, 1));
+}
 
 .waz-state-idle {
-  --tempo: 1;
-  --intensity: 1;
+  --state-speed-scale: 1;
+  --state-intensity: 1;
 }
+
 .waz-state-thinking {
-  --tempo: 2.4;
-  --intensity: 1.4;
-  --hue-c: 195;
+  --state-speed-scale: 0.58;
+  --state-intensity: 1.22;
 }
+
 .waz-state-listening {
-  --tempo: 1.6;
-  --hue-c: 165;
-  --hue-b: 260;
+  --state-speed-scale: 0.78;
+  --state-intensity: 1.12;
 }
+
 .waz-state-speaking {
-  --tempo: 1.9;
-  --hue-b: 300;
-  --hue-c: 195;
+  --state-speed-scale: 0.7;
+  --state-intensity: 1.18;
 }
+
 .waz-state-attention {
-  --tempo: 0.9;
-  --hue-a: 28;
-  --hue-b: 38;
-  --hue-c: 48;
+  --state-speed-scale: 0.64;
+  --state-intensity: 1.25;
 }
+
 .waz-state-error {
-  --tempo: 0.6;
-  --hue-a: 0;
-  --hue-b: 10;
-  --hue-c: 28;
+  --state-speed-scale: 1.35;
+  --state-intensity: 0.88;
 }
-.waz-state-error .waz-mesh-rot,
-.waz-state-error .waz-orbit {
+
+.waz-state-error .waz-fragment,
+.waz-state-error .waz-orbit-track,
+.waz-state-error .waz-core-energy {
   animation-play-state: paused;
 }
 
-/* --- keyframes ---------------------------------------------------- */
-
-@keyframes waz-spin {
-  to { transform: rotateZ(360deg); }
-}
-.waz-orbit-1 { animation-name: waz-spin-1; }
-.waz-orbit-2 { animation-name: waz-spin-2; }
-.waz-orbit-3 { animation-name: waz-spin-3; }
-@keyframes waz-spin-1 {
-  from { transform: rotateZ(0deg) rotateX(72deg); }
-  to   { transform: rotateZ(360deg) rotateX(72deg); }
-}
-@keyframes waz-spin-2 {
-  from { transform: rotateZ(60deg) rotateX(58deg); }
-  to   { transform: rotateZ(-300deg) rotateX(58deg); }
-}
-@keyframes waz-spin-3 {
-  from { transform: rotateZ(120deg) rotateX(78deg); }
-  to   { transform: rotateZ(480deg) rotateX(78deg); }
+@keyframes waz-track-precess {
+  from {
+    transform:
+      rotate(var(--orbit-angle))
+      rotateX(var(--orbit-tilt))
+      scaleX(var(--orbit-width))
+      rotateZ(0deg);
+  }
+  to {
+    transform:
+      rotate(var(--orbit-angle))
+      rotateX(var(--orbit-tilt))
+      scaleX(var(--orbit-width))
+      rotateZ(360deg);
+  }
 }
 
-@keyframes waz-breathe {
-  0%, 100% { transform: scale(0.96); opacity: calc(0.45 * var(--intensity)); }
-  50%      { transform: scale(1.04); opacity: calc(0.62 * var(--intensity)); }
+@keyframes waz-fragment-orbit {
+  from {
+    transform:
+      rotate(var(--orbit-angle))
+      rotateX(var(--orbit-tilt))
+      scaleX(var(--orbit-width))
+      rotate(var(--fragment-angle));
+  }
+  to {
+    transform:
+      rotate(var(--orbit-angle))
+      rotateX(var(--orbit-tilt))
+      scaleX(var(--orbit-width))
+      rotate(calc(var(--fragment-angle) + 360deg));
+  }
 }
 
-@keyframes waz-drift {
-  0%   { transform: translate(0%, 0%) rotate(0deg); }
-  33%  { transform: translate(6%, -4%) rotate(40deg); }
-  66%  { transform: translate(-4%, 5%) rotate(-30deg); }
-  100% { transform: translate(0%, 0%) rotate(0deg); }
+@keyframes waz-fragment-tumble {
+  0%, 100% { rotate: 0deg; scale: 1; }
+  35% { rotate: 74deg; scale: 1.09; }
+  68% { rotate: -42deg; scale: 0.94; }
 }
 
-@keyframes waz-pulse {
-  0%   { transform: scale(0.72); opacity: 0.0; }
-  20%  { opacity: calc(0.55 * var(--intensity)); }
-  100% { transform: scale(1.35); opacity: 0; }
+@keyframes waz-fragment-light {
+  0%, 100% { filter: brightness(0.9) saturate(1); }
+  48% { filter: brightness(1.38) saturate(1.24); }
+}
+
+@keyframes waz-atmosphere-breathe {
+  0%, 100% { transform: scale(0.94); opacity: calc(0.42 * var(--state-intensity)); }
+  50% { transform: scale(1.04); opacity: calc(0.64 * var(--state-intensity)); }
+}
+
+@keyframes waz-atmosphere-shimmer {
+  0%, 100% { transform: rotate(0deg) scale(0.98); opacity: calc(0.46 * var(--state-intensity)); }
+  50% { transform: rotate(12deg) scale(1.04); opacity: calc(0.66 * var(--state-intensity)); }
+}
+
+@keyframes waz-ghost-flicker {
+  0%, 100% { opacity: 0.38; }
+  45% { opacity: 0.72; }
+  52% { opacity: 0.28; }
+  62% { opacity: 0.62; }
+}
+
+@keyframes waz-core-breathe {
+  0%, 100% { scale: 0.985; }
+  48% { scale: 1.018; }
+}
+
+@keyframes waz-core-tilt {
+  0%, 100% { transform: rotate(-1.6deg); }
+  50% { transform: rotate(1.8deg); }
+}
+
+@keyframes waz-core-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes waz-core-spin-reverse {
+  to { transform: rotate(-360deg); }
+}
+
+@keyframes waz-facet-shift {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes waz-ring-jitter {
+  0%, 100% { transform: scale(0.98); opacity: 0.82; }
+  40% { transform: scale(1.04) rotate(2deg); opacity: 1; }
+  70% { transform: scale(1.01) rotate(-1deg); opacity: 0.72; }
+}
+
+@keyframes waz-face-glow {
+  0%, 100% { filter: brightness(0.96); }
+  50% { filter: brightness(1.15); }
+}
+
+@keyframes waz-highlight-sweep {
+  0%, 100% { transform: translate(-3%, -2%) rotate(0deg); opacity: 0.5; }
+  48% { transform: translate(4%, 2%) rotate(8deg); opacity: 0.86; }
+}
+
+@keyframes waz-micro-drift {
+  0%, 100% { margin-left: 0; margin-top: 0; opacity: 0.28; }
+  44% { margin-left: var(--particle-drift); margin-top: calc(var(--particle-drift) * -0.65); opacity: 0.86; }
+  70% { margin-left: calc(var(--particle-drift) * -0.35); margin-top: calc(var(--particle-drift) * 0.45); opacity: 0.48; }
+}
+
+@keyframes waz-scan-pulse {
+  0% { transform: scale(0.76); opacity: 0; }
+  24% { opacity: calc(0.5 * var(--state-intensity)); }
+  100% { transform: scale(1.84); opacity: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .waz-mesh-rot,
-  .waz-orbit,
-  .waz-nebula,
-  .waz-ring {
+  .waz-presence {
+    --wazball-orbit-scale: 2.2;
+  }
+
+  .waz-fragment,
+  .waz-orbit-track,
+  .waz-core-energy,
+  .waz-core-grid,
+  .waz-core-rings,
+  .waz-core-highlight,
+  .waz-micro-particle,
+  .waz-scan-rings > span {
     animation: none !important;
   }
-  .waz-aura {
-    animation-duration: 12s;
+
+  .waz-atmosphere-back,
+  .waz-atmosphere-front,
+  .waz-core,
+  .waz-face {
+    animation-duration: 14s !important;
   }
 }

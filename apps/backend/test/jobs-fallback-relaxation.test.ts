@@ -298,4 +298,50 @@ describe("listAvailableJobs — progressive relaxation", () => {
     // the ranker, but the widget must not collapse to zero.
     assert.ok(res.jobs.length > 0, "widget must surface junior rows under fallback rather than empty");
   });
+
+  it("filters live postings older than 30 days before ranking", async () => {
+    const old = mkListing({
+      externalId: "old",
+      title: "Staff AI Engineer",
+      company: "StaleCo",
+      location: "Remote · Canada",
+      postedAt: new Date(Date.now() - 31 * 24 * 60 * 60 * 1000).toISOString(),
+      summary: "Multi-agent LLM platform.",
+      fixture: false,
+    });
+    const fresh = mkListing({
+      externalId: "fresh",
+      title: "Staff AI Engineer",
+      company: "FreshCo",
+      location: "Remote · Canada",
+      postedAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
+      summary: "Multi-agent LLM platform.",
+      fixture: false,
+    });
+    const fixtureOld = mkListing({
+      externalId: "fixture-old",
+      title: "Staff AI Engineer",
+      company: "FixtureCo",
+      location: "Remote · Canada",
+      postedAt: new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString(),
+      summary: "Fixture rows stay visible in local/dev mode.",
+      fixture: true,
+    });
+    const { service, audit } = freshService([old, fresh, fixtureOld]);
+    const res = await service.listAvailableJobs(5);
+    const companies = res.jobs.map((j: ScoredCanonicalJob) => j.company);
+
+    assert.ok(!companies.includes("StaleCo"), "stale live posting must be hidden");
+    assert.ok(companies.includes("FreshCo"), "fresh live posting must stay visible");
+    assert.ok(companies.includes("FixtureCo"), "fixture rows are exempt from wall-clock staleness");
+    assert.ok(
+      audit.list({ limit: 100 }).entries.some(
+        (e) =>
+          e.actionClass === "jobs.available.read" &&
+          e.outcome === "partial" &&
+          e.detail?.staleSuppressedCount === 1,
+      ),
+      "stale suppression should be auditable",
+    );
+  });
 });

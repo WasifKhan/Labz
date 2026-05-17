@@ -34,6 +34,7 @@ export type FocusKind =
   | "bank-account"
   | "approval"
   | "profile"
+  | "people"
   | "phone"
   | "health"
   | "social"
@@ -94,6 +95,7 @@ export type FocusSelection =
   | { kind: "bank-account"; id: string; payload?: BankAccount }
   | { kind: "approval"; id: string; payload?: ApprovalRequest }
   | { kind: "profile"; id: string }
+  | { kind: "people"; id: string }
   | { kind: "phone"; id: string }
   | { kind: "health"; id: string }
   | { kind: "social"; id: string; payload?: { platform: SocialPlatform } }

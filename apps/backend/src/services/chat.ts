@@ -11,7 +11,8 @@ import {
   FOUNDATION_TEST_SYSTEM_PROMPT_ID,
 } from "./chat.system-prompt.js";
 import type { ChatRouterService } from "./chat-router/index.js";
-import { directIdentityReply } from "./identity.js";
+import { directIdentityReply, expandIdentityKeywords } from "./identity.js";
+import type { PeopleMemoryService } from "./people/index.js";
 import type { PersonalContextService } from "./personal-context.js";
 import type { ConversationService } from "./memory/conversation.js";
 import type { MemoryExtractionService } from "./memory/extraction.js";
@@ -80,6 +81,13 @@ export interface FoundationChatServiceDeps {
    * non-fatal — chat reply still goes through.
    */
   chatRouter?: ChatRouterService | null;
+  /**
+   * People-memory service (services/people/). When set, every chat
+   * call carries a roster of known people in the system prompt, and
+   * per-turn references inject a focused profile + tone packet.
+   * Optional — older tests omit it.
+   */
+  peopleMemory?: PeopleMemoryService | null;
 }
 
 export class FoundationChatService implements ChatService {
@@ -93,6 +101,7 @@ export class FoundationChatService implements ChatService {
   private readonly sessionSummarizer: SessionSummarizerService | null;
   private readonly contextBootstrap: PersonalContextBootstrapService | null;
   private readonly chatRouter: ChatRouterService | null;
+  private readonly peopleMemory: PeopleMemoryService | null;
 
   constructor(deps: FoundationChatServiceDeps) {
     this.config = deps.config;
@@ -105,6 +114,7 @@ export class FoundationChatService implements ChatService {
     this.sessionSummarizer = deps.sessionSummarizer ?? null;
     this.contextBootstrap = deps.contextBootstrap ?? null;
     this.chatRouter = deps.chatRouter ?? null;
+    this.peopleMemory = deps.peopleMemory ?? null;
   }
 
   async send(input: ChatSendInput): Promise<ChatResponse> {
@@ -222,8 +232,13 @@ export class FoundationChatService implements ChatService {
     const personal = await this.personalContext.describe();
     const preferences = this.personalContext.listPreferences();
     const session = userAppend.session;
+    const peopleRosterBlock = this.peopleMemory?.buildRosterPromptBlock() ?? "";
+    const peopleLookup = this.peopleMemory?.lookup(prompt) ?? null;
+    const peopleFocusBlock = peopleLookup && this.peopleMemory
+      ? this.peopleMemory.buildFocusedPromptBlock(peopleLookup)
+      : "";
     const baseSystem = buildChatSystemPrompt(
-      describeChatPromptContext(personal, preferences),
+      describeChatPromptContext(personal, preferences, peopleRosterBlock),
     );
     const memoryBlock = formatMemoryBlock(retrieved);
     const historyBlock = formatHistoryBlock(historyMessages);
@@ -235,11 +250,15 @@ export class FoundationChatService implements ChatService {
     const routerBlock = routerHint
       ? `Focus Panel side-effect this turn:\n${routerHint}`
       : "";
-    const contextDiagnostic = contextDiagnosticForPersonalQuestion(
-      isPersonalContextQuestion,
-      this.contextBootstrap?.readiness() ?? [],
-      retrieved.length,
-    );
+    const hasPeopleMatch = (peopleLookup?.matches.length ?? 0) > 0;
+    const hasStructuredToolRoute = routerOutput !== null && routerOutput.intent !== "none";
+    const contextDiagnostic = hasPeopleMatch || hasStructuredToolRoute
+      ? null
+      : contextDiagnosticForPersonalQuestion(
+          isPersonalContextQuestion,
+          this.contextBootstrap?.readiness() ?? [],
+          retrieved.length,
+        );
     if (contextDiagnostic) {
       return this.persistLocalReply({
         action,
@@ -260,6 +279,7 @@ export class FoundationChatService implements ChatService {
     const systemPrompt = [
       baseSystem,
       contextStatusBlock,
+      peopleFocusBlock,
       memoryBlock,
       historyBlock,
       sessionSummaryBlock,
@@ -505,16 +525,34 @@ function extractKeywords(prompt: string): string[] {
     out.push(raw);
     if (out.length >= 12) break;
   }
+  // Pronoun-collapse: under the AI-Wasif identity frame, "your high
+  // school" and "our high school" are the same retrieval as "Wasif's
+  // high school". Adding the canonical anchor lets the keyword
+  // ranker surface records that name Wasif explicitly when the
+  // prompt only uses a pronoun. Kept tiny on purpose — see
+  // `expandIdentityKeywords` for why.
+  for (const anchor of expandIdentityKeywords(prompt)) {
+    if (seen.has(anchor)) continue;
+    seen.add(anchor);
+    out.push(anchor);
+    if (out.length >= 14) break;
+  }
   return out;
 }
 
-function looksLikePersonalContextQuestion(prompt: string): boolean {
+export function looksLikePersonalContextQuestion(prompt: string): boolean {
   const text = prompt.trim().toLowerCase();
   if (!text) return false;
-  if (/\b(my|me|i|we|us|our|ours|wasif|diary|memory|remember|relationship|friend|family|mom|dad|sister|brother|partner|wife|girlfriend|boyfriend|school|college|university|priority|priorities|care|working|worked)\b/.test(text)) {
+  // First-person ("my", "me", "I"), shared ("we", "us", "our", "ours"),
+  // AND second-person ("you", "your", "yours", "yourself") — because
+  // Waz is AI Wasif, "your high school" addressed to Waz is a Wasif-
+  // memory question. The identity-resolution rule lives in
+  // `services/identity.ts` and the chat system prompt; this regex is
+  // the upstream gate that lets retrieval treat these as personal.
+  if (/\b(my|me|i|we|us|our|ours|your|yours|yourself|wasif|diary|memory|remember|relationship|friend|family|mom|dad|sister|brother|partner|wife|girlfriend|boyfriend|school|college|university|priority|priorities|care|working|worked)\b/.test(text)) {
     return true;
   }
-  if (/\b(who|what)\s+(do|did)\s+i\s+(know|meet|mention|talk)\b/.test(text)) {
+  if (/\b(who|what)\s+(do|did)\s+(i|you|we)\s+(know|meet|mention|talk)\b/.test(text)) {
     return true;
   }
   const identity = prompt.trim().match(/^who\s+(?:is|are|was|were)\s+([A-Za-z][A-Za-z'-]{1,24})\b/i);

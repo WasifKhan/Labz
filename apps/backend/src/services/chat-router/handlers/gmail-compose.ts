@@ -11,6 +11,8 @@ import type { AppConfig } from "../../../config.js";
 const SELF_TOKENS = new Set([
   "self",
   "me",
+  "my",
+  "mine",
   "myself",
   "i",
   "we",
@@ -18,6 +20,9 @@ const SELF_TOKENS = new Set([
   "our",
   "ours",
   "ourselves",
+  "you",
+  "your",
+  "yours",
   "yourself",
   "yourselves",
   "wasif",

@@ -71,6 +71,13 @@ export interface VoiceCheckRequest {
   features: VoiceCheckFeatures;
   /** Voice profile id active in the frontend, e.g. waz.chill-toronto.v1. */
   profileId?: string;
+  /**
+   * Browser wake/session id for the current Waz wake cycle. When this
+   * changes, the backend resets the in-process failed-attempt
+   * escalation so the first denial after each wake uses the canonical
+   * Wasif-only line again.
+   */
+  wakeSessionId?: string;
 }
 
 export interface VoiceCheckResponse {
@@ -80,5 +87,27 @@ export interface VoiceCheckResponse {
   threshold: number;
   reason: "passed" | "too-short" | "not-voice" | "low-score" | "invalid";
   auditId: string;
-  message?: "Sorry, I only talk to Wasif";
+  /**
+   * Refusal copy shown when `passed` is false. The first failed
+   * attempt always uses the canonical line ("Sorry, I only talk to
+   * Wasif"); subsequent consecutive failures escalate to sharper /
+   * funnier copy. The string is server-authored; the frontend
+   * displays it verbatim.
+   */
+  message?: string;
+  /**
+   * Count of consecutive failed (unauthorized) verifies in the
+   * current wake cycle. On a failed response this includes the
+   * current failure; on a passed response it reports the failures
+   * that happened before the successful verify reset the counter.
+   */
+  failedAttempts?: number;
+  /**
+   * One-time "someone tried to impersonate you" line emitted on the
+   * first successful verify after one or more failed attempts.
+   * Returned only on `passed: true`. The frontend prepends it to
+   * Waz's next reply and then drops it; the server clears the
+   * failed-attempt counter when this is emitted.
+   */
+  welcomeBack?: string;
 }

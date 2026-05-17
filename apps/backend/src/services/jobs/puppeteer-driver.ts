@@ -225,8 +225,10 @@ export class PuppeteerBrowserApplyDriver implements BrowserApplyPort {
         return timeoutResult(emitted, allow.host!);
       }
 
-      // 2. Pre-submit CAPTCHA / auth scan.
-      const blocker = await detectBlocker(page);
+      // 2. Early auth scan. CAPTCHA widgets are often present on the
+      // page before they are executed, so we defer CAPTCHA handling
+      // until after form discovery/fill and just block login/MFA here.
+      const blocker = await detectBlocker(page, "auth");
       if (blocker) {
         const resolved = await this.tryResolveCaptcha(
           page,

@@ -24,6 +24,7 @@ import { registerJobsRoutes } from "./routes/jobs.js";
 import { registerBankingRoutes } from "./routes/banking.js";
 import { registerPhoneRoutes } from "./routes/phone.js";
 import { registerSocialRoutes } from "./routes/social.js";
+import { registerPeopleRoutes } from "./routes/people.js";
 import { registerPreferencesRoutes } from "./routes/preferences.js";
 import { registerVoiceRoutes } from "./routes/voice.js";
 import { registerWeatherRoutes } from "./routes/weather.js";
@@ -42,6 +43,7 @@ import {
   buildOrchestration,
   type OrchestrationService,
 } from "./services/orchestration.js";
+import { PeopleMemoryService } from "./services/people/index.js";
 import { PersonalContextService } from "./services/personal-context.js";
 import { PhoneService } from "./services/phone.js";
 import {
@@ -95,6 +97,7 @@ export interface BackendServices {
   memoryRollup: MemoryRollupService;
   memoryStore: MemoryStoreService;
   orchestration: OrchestrationService;
+  peopleMemory: PeopleMemoryService;
   personalContext: PersonalContextService;
   phone: PhoneService;
   preferences: PreferencesService;
@@ -356,6 +359,7 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
     google,
     memoryStore,
   });
+  const peopleMemory = new PeopleMemoryService({ audit });
   const chat = new FoundationChatService({
     config,
     provider,
@@ -367,6 +371,7 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
     sessionSummarizer,
     contextBootstrap,
     chatRouter,
+    peopleMemory,
   });
   // ADR-0011: second authorised LlmProvider consumer. The seam used here
   // is the same `LlmProvider` interface — no new SDK import.
@@ -422,6 +427,7 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
     memoryRollup,
     memoryStore,
     orchestration,
+    peopleMemory,
     personalContext,
     phone,
     preferences,
@@ -466,6 +472,7 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
   await registerPhoneRoutes(app);
   await registerHealthMetricsRoutes(app);
   await registerSocialRoutes(app);
+  await registerPeopleRoutes(app);
   await registerPreferencesRoutes(app);
   await registerVoiceRoutes(app);
   await registerWeatherRoutes(app);

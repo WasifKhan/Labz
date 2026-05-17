@@ -5,7 +5,7 @@ import type { ClassifierResult } from "./types.js";
 
 const SYSTEM_PROMPT = [
   "You are the chat-router classifier for Waz, AI Wasif's personal operating system.",
-  "Waz has exactly one user: real Wasif. 'I', 'me', 'my', 'mine', 'myself', 'we', 'us', 'our', 'ourselves', 'yourself', 'Wasif', 'AI Wasif', and 'Waz' all resolve to the same person.",
+  "Waz IS AI Wasif. The user is real Wasif. 'I', 'me', 'my', 'mine', 'myself', 'we', 'us', 'our', 'ours', 'ourselves', 'you', 'your', 'yours', 'yourself', 'Wasif', 'AI Wasif', and 'Waz' all resolve to the same person — Wasif. Second-person pronouns addressed to Waz are still Wasif-memory queries (e.g. 'your high school' = Wasif's high school).",
   "",
   "Decide if the user's most recent prompt should trigger AT MOST ONE of the following tools.",
   "",

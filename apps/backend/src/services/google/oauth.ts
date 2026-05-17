@@ -298,6 +298,19 @@ export class GoogleOAuthFlowService extends GoogleIdentityService {
           timestamp,
         };
       }
+      const networkReason = networkErrorReason(err);
+      if (networkReason) {
+        return {
+          state: "error",
+          reason: networkReason,
+          scopes: [],
+          requestedScopes: [...GOOGLE_REQUESTED_SCOPES],
+          surfaces: this.surfaceDescriptors([]),
+          identity: null,
+          connectedAt: null,
+          timestamp,
+        };
+      }
       throw err;
     }
     if (!tokens) {
@@ -334,6 +347,19 @@ export class GoogleOAuthFlowService extends GoogleIdentityService {
           timestamp,
         };
       }
+      const networkReason = networkErrorReason(err);
+      if (networkReason) {
+        return {
+          state: "error",
+          reason: networkReason,
+          scopes: [],
+          requestedScopes: [...GOOGLE_REQUESTED_SCOPES],
+          surfaces: this.surfaceDescriptors([]),
+          identity: null,
+          connectedAt: null,
+          timestamp,
+        };
+      }
       throw err;
     }
     return {
@@ -353,4 +379,41 @@ export class GoogleOAuthFlowService extends GoogleIdentityService {
   // ---- Snippets --------------------------------------------------------
 
 
+}
+
+/**
+ * Detect a raw outbound-network failure (no DNS, no route, no TCP) so
+ * `status()` can surface it as a structured `error` state instead of
+ * throwing into the route's generic 500 handler. The most common
+ * trigger is Docker Desktop losing its bridge to the host network
+ * when a VPN captures the 172.x range — without this, the home page
+ * mis-renders the outage as a permissions problem.
+ */
+function networkErrorReason(err: unknown): string | null {
+  if (!err || typeof err !== "object") return null;
+  const visited = new Set<unknown>();
+  let cursor: unknown = err;
+  while (cursor && typeof cursor === "object" && !visited.has(cursor)) {
+    visited.add(cursor);
+    const code = (cursor as { code?: unknown }).code;
+    if (typeof code === "string") {
+      const upper = code.toUpperCase();
+      if (
+        upper === "ETIMEDOUT" ||
+        upper === "ENOTFOUND" ||
+        upper === "ECONNREFUSED" ||
+        upper === "ENETUNREACH" ||
+        upper === "EHOSTUNREACH" ||
+        upper === "EAI_AGAIN"
+      ) {
+        return `Backend cannot reach Google (${upper}). Check the backend's outbound network — under Docker, restart Docker Desktop and disable any VPN that captures 172.x routes.`;
+      }
+    }
+    cursor = (cursor as { cause?: unknown }).cause;
+  }
+  const message = (err as { message?: unknown }).message;
+  if (typeof message === "string" && message.toLowerCase().includes("fetch failed")) {
+    return "Backend cannot reach Google (network unreachable from backend). Check the backend's outbound network — under Docker, restart Docker Desktop and disable any VPN that captures 172.x routes.";
+  }
+  return null;
 }

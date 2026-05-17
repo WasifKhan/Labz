@@ -92,6 +92,7 @@ import type {
   JobListingsResponse,
   JobProviderStatusResponse,
   JobRestoreResponse,
+  PeopleListResponse,
   SetUserPreferenceRequest,
   SetUserPreferenceResponse,
   StandingDismissRulesResponse,
@@ -383,6 +384,9 @@ export const api = {
         `/api/jobs/standing-rules/${encodeURIComponent(ruleId)}`,
         { method: "DELETE" },
       ),
+  },
+  people: {
+    list: () => request<PeopleListResponse>("/api/people"),
   },
   preferences: {
     list: () => request<UserPreferencesResponse>("/api/preferences"),

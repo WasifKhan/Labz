@@ -106,11 +106,11 @@ export class PersonalContextService {
     let googleSummary: GoogleSummary;
     try {
       googleSummary = await summarizeGoogle(this.google);
-    } catch {
+    } catch (err) {
       googleSummary = {
         connected: false,
         state: "error",
-        reason: "Google status unavailable.",
+        reason: formatGoogleStatusError(err),
         enabledSurfaces: new Set(),
         identityEmail: null,
       };
@@ -260,4 +260,40 @@ function formatDisplayName(first: string, last: string): string {
 
 function capitalize(s: string): string {
   return s.length === 0 ? s : s[0]!.toUpperCase() + s.slice(1);
+}
+
+/**
+ * Produce a human-useful reason when `google.status()` itself throws.
+ * The two common cases are a raw network failure (the backend can't
+ * reach `oauth2.googleapis.com` — DNS, VPN, firewall) and an upstream
+ * 5xx. We distinguish them so the home page doesn't mis-render a
+ * network outage as a permissions problem.
+ */
+function formatGoogleStatusError(err: unknown): string {
+  if (!err || typeof err !== "object") return "Google status unavailable.";
+  const visited = new Set<unknown>();
+  let cursor: unknown = err;
+  while (cursor && typeof cursor === "object" && !visited.has(cursor)) {
+    visited.add(cursor);
+    const code = (cursor as { code?: unknown }).code;
+    if (typeof code === "string") {
+      const upper = code.toUpperCase();
+      if (
+        upper === "ETIMEDOUT" ||
+        upper === "ENOTFOUND" ||
+        upper === "ECONNREFUSED" ||
+        upper === "ENETUNREACH" ||
+        upper === "EHOSTUNREACH" ||
+        upper === "EAI_AGAIN"
+      ) {
+        return `Backend cannot reach Google (${upper}). Check the backend's outbound network — under Docker, restart Docker Desktop and disable any VPN that captures 172.x routes.`;
+      }
+    }
+    cursor = (cursor as { cause?: unknown }).cause;
+  }
+  const message = (err as { message?: unknown }).message;
+  if (typeof message === "string" && message.toLowerCase().includes("fetch failed")) {
+    return "Backend cannot reach Google (network unreachable from backend). Check the backend's outbound network — under Docker, restart Docker Desktop and disable any VPN that captures 172.x routes.";
+  }
+  return "Google status unavailable.";
 }

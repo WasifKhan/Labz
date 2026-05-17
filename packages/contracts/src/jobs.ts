@@ -57,6 +57,13 @@ export interface JobListing {
   employmentType: string | null;
   /** URL to the public posting. Always opens in a new tab on the client. */
   url: string;
+  /**
+   * Provider-declared application URL when distinct from the public
+   * posting URL. Lever commonly serves the description at `/posting`
+   * and the form at `/posting/apply`; the browser driver must use the
+   * latter when available.
+   */
+  applyUrl?: string | null;
   /** ISO timestamp from the provider when available. */
   postedAt: string | null;
   /** Short non-personalised summary, truncated to ~280 chars. */
@@ -703,7 +710,9 @@ export interface AvailableJobsResponse {
    * state). Always cross-board-deduplicated. Excludes jobs Wasif
    * dismissed via "not interested" (ADR-0013). Each row carries a
    * profile-aware `match` score; the array is sorted descending by
-   * score with `reject`-tier rows filtered out by default.
+   * score with `reject`-tier rows filtered out by default, then capped
+   * to at most two active recommendations per company. Successful
+   * applications from the last 14 days count toward that company cap.
    */
   jobs: ScoredCanonicalJob[];
   /** True iff at least one provider was successfully refreshed this call. */

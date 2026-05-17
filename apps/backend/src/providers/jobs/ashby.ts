@@ -264,6 +264,7 @@ function toListing(j: AshbyJob, company: string): JobListing | null {
     team: j.team ?? j.department ?? null,
     employmentType: j.employmentType ?? null,
     url: j.jobUrl,
+    applyUrl: j.applyLink ?? j.jobUrl,
     postedAt: j.publishedAt ?? j.updatedAt ?? null,
     summary: summarisePlain(
       j.descriptionPlain ?? stripHtml(j.descriptionHtml ?? ""),

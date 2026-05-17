@@ -269,7 +269,104 @@ describe("Cross-board deduplication", () => {
       { providers: { greenhouse, lever, ashby } },
     );
     const res = await service.listAvailableJobs(5);
-    assert.equal(res.jobs.length, 2, "distinct titles must produce two canonical rows");
+    assert.equal(
+      res.jobs.length,
+      2,
+      "distinct titles must produce two canonical rows",
+    );
+    db.close();
+  });
+
+  it("caps available jobs at two per company", async () => {
+    const audit = new InMemoryAuditLog(200);
+    const approvals = new InMemoryApprovalsService(60, audit);
+    const db = openDatabase(":memory:");
+    const greenhouse = mkProvider("greenhouse", "Greenhouse", [
+      mkListing({
+        id: "greenhouse:1",
+        provider: "greenhouse",
+        externalId: "1",
+        title: "Senior Backend Engineer",
+        company: "Acme",
+        location: "Remote",
+      }),
+      mkListing({
+        id: "greenhouse:2",
+        provider: "greenhouse",
+        externalId: "2",
+        title: "Senior Frontend Engineer",
+        company: "Acme",
+        location: "Remote",
+      }),
+      mkListing({
+        id: "greenhouse:3",
+        provider: "greenhouse",
+        externalId: "3",
+        title: "Senior Infrastructure Engineer",
+        company: "Acme",
+        location: "Remote",
+      }),
+    ]);
+    const lever = mkProvider("lever", "Lever", []);
+    const ashby = mkProvider("ashby", "Ashby", []);
+    const service = new JobsService(
+      testConfig(),
+      audit,
+      approvals,
+      db,
+      { providers: { greenhouse, lever, ashby } },
+    );
+    const res = await service.listAvailableJobs(5);
+    assert.equal(res.jobs.filter((j) => j.company === "Acme").length, 2);
+    db.close();
+  });
+
+  it("counts recent successful applications toward the per-company cap", async () => {
+    const audit = new InMemoryAuditLog(200);
+    const approvals = new InMemoryApprovalsService(60, audit);
+    const db = openDatabase(":memory:");
+    const greenhouse = mkProvider("greenhouse", "Greenhouse", [
+      mkListing({
+        id: "greenhouse:1",
+        provider: "greenhouse",
+        externalId: "1",
+        title: "Senior Backend Engineer",
+        company: "Acme",
+        location: "Remote",
+      }),
+      mkListing({
+        id: "greenhouse:2",
+        provider: "greenhouse",
+        externalId: "2",
+        title: "Senior Frontend Engineer",
+        company: "Acme",
+        location: "Remote",
+      }),
+      mkListing({
+        id: "greenhouse:3",
+        provider: "greenhouse",
+        externalId: "3",
+        title: "Senior Infrastructure Engineer",
+        company: "Acme",
+        location: "Remote",
+      }),
+    ]);
+    const lever = mkProvider("lever", "Lever", []);
+    const ashby = mkProvider("ashby", "Ashby", []);
+    const service = new JobsService(
+      testConfig(),
+      audit,
+      approvals,
+      db,
+      { providers: { greenhouse, lever, ashby } },
+    );
+    const before = await service.listAvailableJobs(5);
+    await service.applyCanonical(before.jobs[0]!.id, {
+      idempotencyKey: "recent-company-cap-1",
+      resume: STUB_RESUME,
+    });
+    const after = await service.listAvailableJobs(5);
+    assert.equal(after.jobs.filter((j) => j.company === "Acme").length, 1);
     db.close();
   });
 });

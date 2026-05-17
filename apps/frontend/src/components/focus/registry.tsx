@@ -74,6 +74,11 @@ const ProfileRenderer = lazy(() =>
     default: m.ProfileRenderer,
   })),
 );
+const PeopleRenderer = lazy(() =>
+  import("./renderers/PeopleRenderer").then((m) => ({
+    default: m.PeopleRenderer,
+  })),
+);
 const PhoneRenderer = lazy(() =>
   import("./renderers/PhoneRenderer").then((m) => ({
     default: m.PhoneRenderer,
@@ -134,6 +139,8 @@ function pickRenderer(selection: FocusSelection) {
       return <ApprovalRenderer approvalId={selection.id} approval={selection.payload ?? null} />;
     case "profile":
       return <ProfileRenderer />;
+    case "people":
+      return <PeopleRenderer />;
     case "phone":
       return <PhoneRenderer />;
     case "health":

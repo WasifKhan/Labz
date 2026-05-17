@@ -13,6 +13,12 @@ export type StartupVoiceGateState =
 
 export interface StartupVoiceValidatorOptions {
   readonly userInitiated?: boolean;
+  /**
+   * Override the utterance used to validate playback. Callers
+   * (e.g. WazHeader) pass the wakeup greeting so the audio the user
+   * hears on unlock is the personalized line, not a placeholder.
+   */
+  readonly text?: string;
 }
 
 export type StartupVoiceValidator = (
@@ -49,9 +55,10 @@ async function runStartupValidation(
     return state;
   }
 
-  const result = await getVoiceAgent().validateStartup(STARTUP_VALIDATION_TEXT, {
-    userInitiated: opts.userInitiated,
-  });
+  const result = await getVoiceAgent().validateStartup(
+    opts.text?.trim() || STARTUP_VALIDATION_TEXT,
+    { userInitiated: opts.userInitiated },
+  );
   const state = toGateState(result);
   if (state.status === "ready") readyAdapterId = state.adapterId;
   return state;

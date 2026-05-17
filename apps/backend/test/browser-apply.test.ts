@@ -121,12 +121,14 @@ class FakeBrowserPort implements BrowserApplyPort {
   steps: ApplicationProgressStep[] = [];
   outcome: BrowserApplyResult["outcome"] = "submitted";
   confirmation: BrowserApplyResult["confirmationEvidence"] = null;
+  lastInput: BrowserApplyInput | null = null;
 
   async apply(
-    _input: BrowserApplyInput,
+    input: BrowserApplyInput,
     onProgress: BrowserApplyProgressCallback,
     _cfg: BrowserApplyConfig,
   ): Promise<BrowserApplyResult> {
+    this.lastInput = input;
     // Emit a small, realistic trail and stream each step through the
     // caller-supplied callback. The JobsService persists each tick.
     const emit = async (step: ApplicationProgressStep): Promise<void> => {
@@ -330,6 +332,7 @@ function mkListing(over: {
   company: string;
   location: string;
   url: string;
+  applyUrl?: string | null;
 }): JobListing {
   return {
     id: over.id,
@@ -341,6 +344,7 @@ function mkListing(over: {
     team: null,
     employmentType: null,
     url: over.url,
+    applyUrl: over.applyUrl ?? null,
     postedAt: null,
     summary: "test listing",
     compensation: null,
@@ -540,6 +544,53 @@ describe("applyCanonical × BrowserApplyPort", () => {
     // === 1 → driver still emitted the host-rejected step) or it was
     // never invoked. Either way, no real network call was made.
     assert.ok(invocationsThatStreamedSteps <= 1);
+    db.close();
+  });
+
+  it("uses a provider-declared applyUrl for Lever instead of the description URL", async () => {
+    const audit = new InMemoryAuditLog(200);
+    const approvals = new InMemoryApprovalsService(60, audit);
+    const db = openDatabase(":memory:");
+    const port = new FakeBrowserPort();
+    const lever = mkProvider("lever", [
+      mkListing({
+        id: "lever:lv-apply-url",
+        provider: "lever",
+        externalId: "lv-apply-url",
+        title: "Senior Engineer",
+        company: "ApplyCo",
+        location: "Remote",
+        url: "https://jobs.lever.co/applyco/lv-apply-url",
+        applyUrl: "https://jobs.lever.co/applyco/lv-apply-url/apply",
+      }),
+    ]);
+    const service = new JobsService(liveConfig(), audit, approvals, db, {
+      providers: {
+        greenhouse: mkProvider("greenhouse", []),
+        lever,
+        ashby: mkProvider("ashby", []),
+      },
+      browserApply: port,
+    });
+    const avail = await service.listAvailableJobs(5);
+    const canonical = avail.jobs.find((j) => j.company === "ApplyCo");
+    assert.ok(canonical);
+
+    await service.applyCanonical(canonical!.id, {
+      idempotencyKey: "browser-apply-lever-url",
+      resume: {
+        id: "fixture-resume",
+        source: "local-fixture",
+        name: "resume.pdf",
+        mimeType: "application/pdf",
+        webViewLink: null,
+      },
+    });
+
+    assert.equal(
+      port.lastInput?.postingUrl,
+      "https://jobs.lever.co/applyco/lv-apply-url/apply",
+    );
     db.close();
   });
 });

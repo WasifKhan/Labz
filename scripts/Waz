@@ -37,9 +37,10 @@ run_step() {
     return 0
   fi
 
-  local safe_label log_file
+  local safe_label temp_dir log_file
   safe_label="$(printf "%s" "$label" | tr -cs '[:alnum:]' '-' | tr '[:upper:]' '[:lower:]')"
-  log_file="$(mktemp "${TMPDIR:-/tmp}/waz-${safe_label}.XXXXXX.log")"
+  temp_dir="${TMPDIR:-/tmp}"
+  log_file="$(mktemp "${temp_dir%/}/waz-${safe_label}.log.XXXXXX")"
 
   if "$@" >"$log_file" 2>&1; then
     rm -f "$log_file"

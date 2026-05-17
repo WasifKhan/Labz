@@ -4,14 +4,45 @@ import { api } from "../api";
 
 import { getVoiceAgent } from "./agent";
 
+/**
+ * Canonical first-attempt refusal copy. Used as the fallback when
+ * the server doesn't return one (network failure, mic permission
+ * error, etc.). The server is the authority on the *escalation*
+ * sequence — see `services/voice.ts:escalateVoiceDenialMessage`.
+ */
 export const VOICE_DENIAL_MESSAGE = "Sorry, I only talk to Wasif";
 
 export type VoiceGateResult =
-  | { passed: true; score: number }
-  | { passed: false; message: typeof VOICE_DENIAL_MESSAGE; score?: number };
+  | {
+      passed: true;
+      score: number;
+      /**
+       * One-shot "someone tried to impersonate you" prepend emitted
+       * by the server when this is the first successful verify after
+       * a run of failed unauthorized attempts. The header surface
+       * displays it once and then drops it.
+       */
+      welcomeBack?: string;
+    }
+  | {
+      passed: false;
+      /**
+       * Refusal copy. The first failed attempt is the canonical
+       * `VOICE_DENIAL_MESSAGE`; subsequent failures escalate to
+       * sharper / funnier copy served by the backend.
+       */
+      message: string;
+      score?: number;
+      /**
+       * Server-reported count of consecutive failed unauthorized
+       * attempts INCLUDING this one. Useful for telemetry / tests.
+       */
+      failedAttempts?: number;
+    };
 
 const DEFAULT_CAPTURE_MS = 1_300;
 let verifierOverride: (() => Promise<VoiceGateResult>) | null = null;
+let wakeSessionId = newWakeSessionId();
 
 export async function verifyVoiceBeforeCommand(
   captureMs = DEFAULT_CAPTURE_MS,
@@ -22,15 +53,21 @@ export async function verifyVoiceBeforeCommand(
     const result = await api.voice.verify({
       features,
       profileId: getVoiceAgent().getProfile().id,
+      wakeSessionId,
     });
     if (!result.passed) {
       return {
         passed: false,
         message: result.message ?? VOICE_DENIAL_MESSAGE,
         score: result.score,
+        failedAttempts: result.failedAttempts,
       };
     }
-    return { passed: true, score: result.score };
+    return {
+      passed: true,
+      score: result.score,
+      welcomeBack: result.welcomeBack,
+    };
   } catch {
     return { passed: false, message: VOICE_DENIAL_MESSAGE };
   }
@@ -40,6 +77,16 @@ export function __setVoiceCheckVerifierForTests(
   verifier: (() => Promise<VoiceGateResult>) | null,
 ): void {
   verifierOverride = verifier;
+}
+
+export function resetVoiceWakeSession(): void {
+  wakeSessionId = newWakeSessionId();
+}
+
+function newWakeSessionId(): string {
+  const cryptoApi = typeof crypto === "undefined" ? null : crypto;
+  if (cryptoApi?.randomUUID) return cryptoApi.randomUUID();
+  return `wake-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
 async function captureVoiceCheckFeatures(captureMs: number): Promise<VoiceCheckFeatures> {
@@ -155,15 +202,21 @@ function estimatePitchSeries(
 ): { values: number[]; voicedRatio: number } {
   const frameSize = Math.max(256, Math.floor(sampleRate * 0.04));
   const hop = Math.max(128, Math.floor(sampleRate * 0.02));
+  // Pitch search band widened — tired Wasif can dip below the
+  // previous 60 Hz floor, and the backend pre-gate rejects clearly
+  // non-masculine pitches downstream, so capturing a wider range
+  // here just gives the verifier more honest data.
   const minLag = Math.floor(sampleRate / 260);
-  const maxLag = Math.floor(sampleRate / 60);
+  const maxLag = Math.floor(sampleRate / 50);
   const values: number[] = [];
   let frames = 0;
 
   for (let start = 0; start + frameSize < samples.length; start += hop) {
     frames += 1;
     const frame = samples.subarray(start, start + frameSize);
-    if (rootMeanSquare(frame) < 0.008) continue;
+    // Per-frame RMS gate lowered — tired / quiet Wasif speech
+    // should still register as voiced (ADR-0032 generosity bias).
+    if (rootMeanSquare(frame) < 0.004) continue;
     let bestLag = 0;
     let best = 0;
     for (let lag = minLag; lag <= maxLag; lag += 1) {
@@ -183,7 +236,10 @@ function estimatePitchSeries(
         bestLag = lag;
       }
     }
-    if (best >= 0.42 && bestLag > 0) values.push(sampleRate / bestLag);
+    // Autocorrelation acceptance lowered from 0.42 — breathy /
+    // fatigued speech has a softer harmonic peak but is still
+    // legitimately voiced.
+    if (best >= 0.32 && bestLag > 0) values.push(sampleRate / bestLag);
   }
 
   return {

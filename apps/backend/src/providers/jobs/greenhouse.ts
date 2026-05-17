@@ -258,6 +258,7 @@ function toListing(j: GhJob, boardSlug: string): JobListing | null {
     team: j.departments?.[0]?.name ?? null,
     employmentType: null,
     url: j.absolute_url,
+    applyUrl: j.absolute_url,
     postedAt: (j.first_published ?? j.updated_at) ?? null,
     summary: summariseHtml(j.content ?? ""),
     compensation: extractCompensation(j.metadata ?? []),
