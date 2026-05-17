@@ -356,7 +356,14 @@ The implementation PR that executes this amendment must:
 - Subsequent decompositions in `apps/backend/src/services/` (e.g.,
   if `chat.ts` or `jobs.ts` ever splits into a folder) follow the
   same "folder with `index.ts`, no sibling shim" rule by default
-  and do not require a new ADR to do so.
+  and do not require a new ADR to do so. **Note (2026-05-17):**
+  the structural refactor of that date adopted a second acceptable
+  shape — sibling-file façade re-exporting from a folder
+  (`services/jobs.ts` + `services/jobs/…`,
+  `services/permissions.ts` + `services/permissions/…`,
+  `services/memory/store.ts` + `services/memory/store-*.ts`,
+  etc.). The two ADR-0027 shims remain deleted; the broader
+  pattern is documented in `apps/backend/CLAUDE.md` §11.
 
 ### What this amendment does NOT do
 

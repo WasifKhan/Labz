@@ -1,129 +1,17 @@
-import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
+import Fastify, { type FastifyInstance } from "fastify";
 import cors from "@fastify/cors";
 import multipart from "@fastify/multipart";
 import sensible from "@fastify/sensible";
 import { randomUUID } from "node:crypto";
 
+import * as bootstrap from "./bootstrap/index.js";
 import { type AppConfig, loadConfig, redactConfig } from "./config.js";
 import { openDatabase } from "./db/index.js";
-import { AppError, toErrorEnvelope } from "./errors.js";
-import { OpenAiProvider } from "./providers/openai.js";
-import { ElevenLabsSpeechProvider } from "./providers/elevenlabs-speech.js";
-import { OpenAiSpeechProvider } from "./providers/openai-speech.js";
-import type { SpeechProvider } from "./providers/openai-speech.js";
-import { OpenAiEmbeddingProvider } from "./providers/openai-embeddings.js";
-import { registerHealthRoutes } from "./routes/health.js";
-import { registerHealthMetricsRoutes } from "./routes/health-metrics.js";
-import { registerStatusRoutes } from "./routes/status.js";
-import { registerChatRoutes } from "./routes/chat.js";
-import { registerIntegrationsRoutes } from "./routes/integrations.js";
-import { registerApprovalsRoutes } from "./routes/approvals.js";
-import { registerAuditRoutes } from "./routes/audit.js";
-import { registerGoogleRoutes } from "./routes/google.js";
-import { registerJobsRoutes } from "./routes/jobs.js";
-import { registerBankingRoutes } from "./routes/banking.js";
-import { registerPhoneRoutes } from "./routes/phone.js";
-import { registerSocialRoutes } from "./routes/social.js";
-import { registerPeopleRoutes } from "./routes/people.js";
-import { registerPreferencesRoutes } from "./routes/preferences.js";
-import { registerVoiceRoutes } from "./routes/voice.js";
-import { registerWeatherRoutes } from "./routes/weather.js";
-import { InMemoryApprovalsService, type ApprovalsService } from "./services/approvals.js";
-import { InMemoryAuditLog, type AuditLog } from "./services/audit.js";
-import { BankingService } from "./services/banking.js";
-import { FoundationChatService, type ChatService } from "./services/chat.js";
-import { ChatRouterService } from "./services/chat-router/index.js";
-import { GmailDraftSuggestService } from "./services/gmail-draft.js";
-import { GoogleService } from "./services/google/index.js";
-import { HealthService } from "./services/health.js";
-import { IntegrationsRegistry } from "./services/integrations.js";
-import { CaptchaSolverService } from "./services/captcha/solver.js";
-import { JobsService } from "./services/jobs.js";
-import {
-  buildOrchestration,
-  type OrchestrationService,
-} from "./services/orchestration.js";
-import { PeopleMemoryService } from "./services/people/index.js";
-import { PersonalContextService } from "./services/personal-context.js";
-import { PhoneService } from "./services/phone.js";
-import {
-  SqlitePreferencesService,
-  type PreferencesService,
-} from "./services/preferences.js";
-import { SocialService } from "./services/social.js";
-import { OpenAiVoiceService, type VoiceService } from "./services/voice.js";
-import { WeatherService } from "./services/weather.js";
-import { ConversationService } from "./services/memory/conversation.js";
-import { MemoryStoreService } from "./services/memory/store.js";
-import { MemoryExtractionService } from "./services/memory/extraction.js";
-import { WidgetSnapshotService } from "./services/memory/widget-snapshots.js";
-import {
-  DriveTruthSyncService,
-  driveSyncMemoryTask,
-} from "./services/memory/drive-sync.js";
-import {
-  GmailMemorySyncService,
-  gmailSyncMemoryTask,
-} from "./services/memory/gmail-sync.js";
-import { StartupContextService } from "./services/memory/startup.js";
-import { PersonalContextBootstrapService } from "./services/memory/context-bootstrap.js";
-import {
-  EmbeddingBackfillService,
-  embedBackfillMemoryTask,
-} from "./services/memory/embed-backfill.js";
-import {
-  MemoryRollupService,
-  rollupMemoryTask,
-} from "./services/memory/rollup.js";
-import {
-  SessionSummarizerService,
-  summarizerMemoryTask,
-} from "./services/memory/summarizer.js";
-import { MemoryScheduler } from "./services/memory/scheduler.js";
-import { fromFastifyLogger } from "./services/memory/_logger.js";
-import { registerMemoryRoutes } from "./routes/memory.js";
-import { registerConversationRoutes } from "./routes/conversations.js";
-import { registerContextRoutes } from "./routes/context.js";
-import { registerAuthRoutes } from "./routes/auth.js";
-import { AuthService } from "./services/auth/index.js";
-import {
-  assertGmailAttachmentInvariants,
-  assertProductionAuthInvariants,
-  registerSecurityHooks,
-} from "./middleware/security.js";
-import { AttachmentStageService } from "./services/google-mutations/attachment-stage.js";
-import { FileTokenStore } from "./providers/google/index.js";
+import { InMemoryApprovalsService } from "./services/approvals.js";
+import { InMemoryAuditLog } from "./services/audit.js";
 
-export interface BackendServices {
-  audit: AuditLog;
-  approvals: ApprovalsService;
-  auth: AuthService;
-  banking: BankingService;
-  chat: ChatService;
-  conversation: ConversationService;
-  driveTruthSync: DriveTruthSyncService;
-  embedBackfill: EmbeddingBackfillService;
-  gmailMemorySync: GmailMemorySyncService;
-  google: GoogleService;
-  gmailDraftSuggest: GmailDraftSuggestService;
-  health: HealthService;
-  integrations: IntegrationsRegistry;
-  jobs: JobsService;
-  memoryRollup: MemoryRollupService;
-  memoryStore: MemoryStoreService;
-  orchestration: OrchestrationService;
-  peopleMemory: PeopleMemoryService;
-  personalContext: PersonalContextService;
-  phone: PhoneService;
-  preferences: PreferencesService;
-  sessionSummarizer: SessionSummarizerService;
-  social: SocialService;
-  startupContext: StartupContextService;
-  contextBootstrap: PersonalContextBootstrapService;
-  voice: VoiceService;
-  weather: WeatherService;
-  widgetSnapshots: WidgetSnapshotService;
-}
+export type { BackendServices } from "./bootstrap/_types.js";
+import type { BackendServices } from "./bootstrap/_types.js";
 
 export interface BuildServerOptions {
   /** Override config for tests. Otherwise read from env. */
@@ -131,13 +19,16 @@ export interface BuildServerOptions {
 }
 
 export async function buildServer(opts: BuildServerOptions = {}): Promise<FastifyInstance> {
+  // 1. Load config.
   const config = opts.config ?? loadConfig();
 
-  // ADR-0022 — refuse to start a production deployment with an unsafe
+  // 2. ADR-0022 — refuse to start a production deployment with an unsafe
   // auth configuration. Raises early so the error lands in the
-  // container logs instead of a silently-open backend.
-  assertProductionAuthInvariants(config);
+  // container logs instead of a silently-open backend. MUST run before
+  // any service constructor.
+  bootstrap.assertProductionAuthInvariants(config);
 
+  // 3. Fastify init + logger + CORS + multipart.
   const app = Fastify({
     // The startup personal-context bootstrap intentionally runs in
     // Fastify's onReady lifecycle so the backend is not marked ready
@@ -213,354 +104,147 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
     },
   });
 
-  // ---- Services ----
+  // 4. Open the database and register its shutdown hook. Kept inline
+  //    in server.ts so the onClose binding lives next to the handle
+  //    the rest of the boot composes over.
   const db = openDatabase(config.database.sqlitePath);
   app.addHook("onClose", async () => {
     db.close();
   });
+
+  // 5. Audit + approvals.
   const audit = new InMemoryAuditLog(config.audit.bufferSize);
   const approvals = new InMemoryApprovalsService(
     config.approvals.defaultTtlSeconds,
     audit,
   );
-  // ADR-0022 — application sign-in service.
-  const auth = new AuthService(config, audit);
-  await registerSecurityHooks(app, { config, auth });
-  const provider = new OpenAiProvider(config.llm.openaiApiKey);
-  // ADR-0020: third authorized OpenAI consumer — the voice agent's
-  // TTS surface. Distinct provider class so the LlmProvider seam
-  // remains chat-only, and so future SpeechProvider swaps are local
-  // to this slot. Provider is auto-detected from credentials
-  // (ElevenLabs preferred when its key is set); set
-  // `WAZ_TTS_PROVIDER=openai` to force the OpenAI path.
-  const speechProvider: SpeechProvider =
-    config.llm.ttsProvider === "elevenlabs"
-      ? new ElevenLabsSpeechProvider(config.llm.elevenLabsApiKey, {
-          stability: config.llm.elevenLabsStability,
-          similarityBoost: config.llm.elevenLabsSimilarityBoost,
-          style: config.llm.elevenLabsStyle,
-          useSpeakerBoost: config.llm.elevenLabsSpeakerBoost,
-        })
-      : new OpenAiSpeechProvider(config.llm.openaiApiKey);
-  // ADR-0023 — fourth authorised OpenAI consumer (semantic memory
-  // retrieval). The provider is only consumed by MemoryStoreService
-  // and EmbeddingBackfillService; no route embeds user input directly.
-  const embeddingProvider = new OpenAiEmbeddingProvider(config.llm.openaiApiKey);
-  // ADR-0030 — attachment staging service is created BEFORE GoogleService
-  // so the gmail-send + draft-create surfaces can resolve handle ids.
-  const attachmentStage = new AttachmentStageService({
-    audit,
-    liveFlag: () => config.google.attachmentsLive,
-  });
-  app.addHook("onClose", async () => {
-    attachmentStage.dispose();
-  });
-  const google = new GoogleService(config, audit, approvals, { attachmentStage });
 
-  if (config.google.attachmentsLive) {
-    // ADR-0030 §9.1 — refuse to start with the kill-switch on but the
-    // surrounding system unable to honour the contract.
-    let storedScopes: string[] | null = null;
-    try {
-      const store = new FileTokenStore(config.google.tokenPath);
-      const tokens = await store.load();
-      storedScopes = tokens?.scope ? tokens.scope.split(/\s+/).filter(Boolean) : [];
-    } catch {
-      storedScopes = [];
-    }
-    assertGmailAttachmentInvariants(config, {
-      currentScopes: storedScopes,
-      auditHealthy: typeof audit.append === "function",
-    });
-  }
-  const preferences = new SqlitePreferencesService(db, audit);
-  const personalContext = new PersonalContextService(config, google, preferences);
-  // ADR-0021 — persistent multi-layer memory.
-  const conversation = new ConversationService(
+  // 6. ADR-0022 — application sign-in service + security hooks. Hooks
+  //    MUST be registered before route registration so the auth gate
+  //    can intercept anything that isn't on PUBLIC_PATHS.
+  const auth = bootstrap.buildAuth(config, audit);
+  await bootstrap.registerSecurityHooks(app, { config, auth });
+
+  // 7. Provider seam (LLM + speech + embedding).
+  const providers = bootstrap.buildProviders(config);
+
+  // 8. Google read + mutation surfaces. ADR-0030: AttachmentStageService
+  //    is constructed BEFORE GoogleService, the invariant assert runs
+  //    when the kill-switch is on, and `google.ensureBootstrapped()`
+  //    is awaited inside buildGoogle.
+  const { google } = await bootstrap.buildGoogle({ config, audit, approvals, app });
+
+  // 9. Preferences + personal context + memory subsystem.
+  const { preferences, personalContext } = bootstrap.buildPersonalContext({
+    config,
     db,
     audit,
-    config.memory?.conversationRetentionDays ?? 365,
-  );
-  const memoryStore = new MemoryStoreService(db, audit, {
-    embedder: embeddingProvider,
-    embeddingConfig: config.memory?.embeddings ?? null,
-  });
-  const widgetSnapshots = new WidgetSnapshotService(db, audit);
-  const memoryExtraction = new MemoryExtractionService(
-    memoryStore,
-    provider,
-    audit,
-    config.llm.openaiModel,
-    config.llm.openaiTimeoutMs,
-  );
-  const bgLogger = fromFastifyLogger(app.log);
-  const driveTruthSync = new DriveTruthSyncService(
-    config,
     google,
-    memoryStore,
-    audit,
-    provider,
-    bgLogger,
-  );
-  const gmailMemorySync = new GmailMemorySyncService(
-    google,
-    memoryStore,
-    audit,
-    {
-      maxRecordChars: config.memory?.maxRecordChars ?? 1_200,
-    },
-    bgLogger,
-  );
-  const contextBootstrap = new PersonalContextBootstrapService(
-    config,
-    gmailMemorySync,
-    driveTruthSync,
-    memoryStore,
-    audit,
-    bgLogger,
-  );
-  const startupContext = new StartupContextService(
-    personalContext,
-    conversation,
-    memoryStore,
-    widgetSnapshots,
-    audit,
-    contextBootstrap,
-  );
-  // ADR-0023 + ADR-0024 — embedding backfill, rollup, summarizer,
-  // and the scheduler that owns the three intervals.
-  const embedBackfill = new EmbeddingBackfillService(memoryStore, audit);
-  const memoryRollup = new MemoryRollupService(db, memoryStore, audit, {
-    windowDays: config.memory?.rollup?.windowDays ?? 14,
-    minDistinctSessions: config.memory?.rollup?.minDistinctSessions ?? 3,
-    maxMessagesScanned: config.memory?.rollup?.maxMessagesScanned ?? 500,
-    promotedSalience: config.memory?.rollup?.promotedSalience ?? 55,
-    maxPromotedSalience: config.memory?.rollup?.maxPromotedSalience ?? 80,
   });
-  const sessionSummarizer = new SessionSummarizerService(
-    conversation,
-    provider,
-    audit,
-    {
-      refreshEveryMessages: config.memory?.summary?.refreshEveryMessages ?? 4,
-      maxMessagesScanned: config.memory?.summary?.maxMessagesScanned ?? 24,
-      maxSummaryChars: config.memory?.maxSessionSummaryChars ?? 1_200,
-    },
-    config.llm.openaiModel,
-    config.llm.openaiTimeoutMs,
-  );
-  // ADR-0035 — uniform MemoryTask registry. Order is the scheduling
-  // order; the scheduler reads each task's `intervalEnvKey` from the
-  // resolved intervals map and skips tasks whose value is 0.
-  const memoryTasks = [
-    driveSyncMemoryTask(driveTruthSync),
-    gmailSyncMemoryTask(gmailMemorySync),
-    rollupMemoryTask(memoryRollup),
-    summarizerMemoryTask(sessionSummarizer),
-    embedBackfillMemoryTask(embedBackfill),
-  ];
-  const memoryScheduler = new MemoryScheduler(
-    memoryTasks,
-    audit,
-    {
-      intervals: {
-        WAZ_MEMORY_DRIVE_SYNC_INTERVAL_MINUTES:
-          config.memory?.scheduler?.driveSyncIntervalMinutes ?? 0,
-        WAZ_MEMORY_GMAIL_SYNC_INTERVAL_MINUTES:
-          config.memory?.scheduler?.gmailSyncIntervalMinutes ?? 0,
-        WAZ_MEMORY_ROLLUP_INTERVAL_MINUTES:
-          config.memory?.scheduler?.rollupIntervalMinutes ?? 0,
-        WAZ_MEMORY_SUMMARY_INTERVAL_MINUTES:
-          config.memory?.scheduler?.sessionSummaryIntervalMinutes ?? 0,
-        WAZ_MEMORY_EMBED_BACKFILL_INTERVAL_MINUTES:
-          config.memory?.scheduler?.embedBackfillIntervalMinutes ?? 0,
-      },
-      driveSyncAtBoot: config.memory?.scheduler?.driveSyncAtBoot ?? false,
-      startupDelayMs: config.memory?.scheduler?.startupDelayMs ?? 5_000,
-    },
-    bgLogger,
-  );
-  app.addHook("onClose", async () => {
-    memoryScheduler.stop();
-  });
-  const chatRouter = new ChatRouterService({
+  const memory = bootstrap.buildMemory({
+    app,
     config,
-    provider,
+    db,
     audit,
     google,
-    memoryStore,
-  });
-  const peopleMemory = new PeopleMemoryService({ audit });
-  const chat = new FoundationChatService({
-    config,
-    provider,
-    audit,
-    personalContext,
-    conversation,
-    memoryStore,
-    memoryExtraction,
-    sessionSummarizer,
-    contextBootstrap,
-    chatRouter,
-    peopleMemory,
-  });
-  // ADR-0011: second authorised LlmProvider consumer. The seam used here
-  // is the same `LlmProvider` interface — no new SDK import.
-  const gmailDraftSuggest = new GmailDraftSuggestService({
-    config,
-    provider,
-    oauth: google.getOAuthClient(),
-    gmail: google.getGmailClient(),
-    audit,
+    llm: providers.llm,
+    embedding: providers.embedding,
     personalContext,
   });
-  const captchaSolver = new CaptchaSolverService(config, audit);
-  const jobs = new JobsService(config, audit, approvals, db, {
-    google,
-    captchaSolver,
-    llmProvider: provider,
-  });
-  const banking = new BankingService(config, audit);
-  const phone = new PhoneService(config, audit);
-  const voice = new OpenAiVoiceService(config, speechProvider, audit);
-  const weather = new WeatherService(config, audit, {
-    logger: {
-      info: (obj, msg) => app.log.info(obj, msg),
-      warn: (obj, msg) => app.log.warn(obj, msg),
-      error: (obj, msg) => app.log.error(obj, msg),
-    },
-  });
-  const health = new HealthService(config, audit);
-  const social = new SocialService(config, audit);
-  const integrations = new IntegrationsRegistry(config, google, jobs, banking);
-  const orchestration = buildOrchestration();
 
-  // Best-effort token bootstrap on boot. Awaiting here so the first
-  // /api/google/status call after start reflects the bootstrap state
-  // (and any failure is audit-logged) rather than racing with it.
-  await google.ensureBootstrapped();
+  // 10. Chat + Gmail draft suggest.
+  const chatBundle = bootstrap.buildChat({
+    config,
+    llm: providers.llm,
+    audit,
+    google,
+    memoryStore: memory.memoryStore,
+    personalContext,
+    conversation: memory.conversation,
+    memoryExtraction: memory.memoryExtraction,
+    sessionSummarizer: memory.sessionSummarizer,
+    contextBootstrap: memory.contextBootstrap,
+  });
 
+  // 11. Jobs + captcha solver.
+  const { jobs } = bootstrap.buildJobs({
+    config,
+    audit,
+    approvals,
+    db,
+    google,
+    llm: providers.llm,
+  });
+
+  // 12. Banking / phone / voice / weather / health / social / orchestration.
+  const banking = bootstrap.buildBanking({ config, audit });
+  const phone = bootstrap.buildPhone({ config, audit });
+  const voice = bootstrap.buildVoice({ config, speech: providers.speech, audit });
+  const health = bootstrap.buildHealth({ config, audit });
+  const social = bootstrap.buildSocial({ config, audit });
+  const { weather, integrations, orchestration } =
+    bootstrap.buildOrchestrationLayer({
+      app,
+      config,
+      audit,
+      google,
+      jobs,
+      banking,
+    });
+
+  // 13. Decorate the Fastify instance so route handlers can resolve
+  //     `app.services.*`.
   app.decorate("appConfig", config);
-  app.decorate("services", {
+  const services: BackendServices = {
     audit,
     approvals,
     auth,
     banking,
-    chat,
-    conversation,
-    driveTruthSync,
-    embedBackfill,
-    gmailMemorySync,
+    chat: chatBundle.chat,
+    conversation: memory.conversation,
+    driveTruthSync: memory.driveTruthSync,
+    embedBackfill: memory.embedBackfill,
+    gmailMemorySync: memory.gmailMemorySync,
     google,
-    gmailDraftSuggest,
+    gmailDraftSuggest: chatBundle.gmailDraftSuggest,
     health,
     integrations,
     jobs,
-    memoryRollup,
-    memoryStore,
+    memoryRollup: memory.memoryRollup,
+    memoryStore: memory.memoryStore,
     orchestration,
-    peopleMemory,
+    peopleMemory: chatBundle.peopleMemory,
     personalContext,
     phone,
     preferences,
-    sessionSummarizer,
+    sessionSummarizer: memory.sessionSummarizer,
     social,
-    startupContext,
-    contextBootstrap,
+    startupContext: memory.startupContext,
+    contextBootstrap: memory.contextBootstrap,
     voice,
     weather,
-    widgetSnapshots,
-  });
+    widgetSnapshots: memory.widgetSnapshots,
+  };
+  app.decorate("services", services);
 
-  // ADR-0024 — start the memory scheduler after services are
-  // decorated so any tick has every service it could need. The
-  // scheduler's own `start()` is idempotent and waits for the
-  // configured startup delay before the first tick.
+  // 14. ADR-0024 — start the memory scheduler after services are
+  //     decorated so any tick has every service it could need. The
+  //     scheduler's own `start()` is idempotent and waits for the
+  //     configured startup delay before the first tick.
   app.addHook("onReady", async () => {
     try {
-      await contextBootstrap.start("server-ready");
+      await memory.contextBootstrap.start("server-ready");
     } catch (err) {
       app.log.error({ err }, "memory.context-bootstrap.failed");
     }
-    memoryScheduler.start();
+    memory.memoryScheduler.start();
   });
 
-  // ---- Routes ----
-  // Auth routes register first so that PUBLIC_PATHS resolves them
-  // before any gated handler can intercept (Fastify ordering is by
-  // registration, but the security gate is an onRequest hook that
-  // runs before any handler regardless — this order is for
-  // readability only).
-  await registerAuthRoutes(app);
-  await registerHealthRoutes(app);
-  await registerStatusRoutes(app);
-  await registerChatRoutes(app);
-  await registerIntegrationsRoutes(app);
-  await registerApprovalsRoutes(app);
-  await registerAuditRoutes(app);
-  await registerGoogleRoutes(app);
-  await registerJobsRoutes(app);
-  await registerBankingRoutes(app);
-  await registerPhoneRoutes(app);
-  await registerHealthMetricsRoutes(app);
-  await registerSocialRoutes(app);
-  await registerPeopleRoutes(app);
-  await registerPreferencesRoutes(app);
-  await registerVoiceRoutes(app);
-  await registerWeatherRoutes(app);
-  await registerMemoryRoutes(app);
-  await registerConversationRoutes(app);
-  await registerContextRoutes(app);
+  // 15. Register all public route families in the documented order.
+  await bootstrap.registerRoutes(app);
 
-  // ---- Error handler ----
-  app.setErrorHandler((err: FastifyError, req, reply) => {
-    const requestId = req.id;
-
-    if (err instanceof AppError) {
-      // Application errors — expected, typed, safe to surface.
-      req.log.warn(
-        { requestId, code: err.code, statusCode: err.statusCode },
-        err.message,
-      );
-      reply.code(err.statusCode).send(toErrorEnvelope(err, requestId));
-      return;
-    }
-
-    if (err.validation) {
-      // Fastify schema validation — convert to our envelope.
-      req.log.warn({ requestId, validation: err.validation }, "validation_error");
-      reply.code(400).send(
-        toErrorEnvelope(
-          new AppError("validation_error", 400, "Invalid request", {
-            issues: err.validation,
-          }),
-          requestId,
-        ),
-      );
-      return;
-    }
-
-    // Anything else is a 500. Log the full error server-side; respond
-    // with a safe envelope. Never echo upstream stack traces or
-    // request payloads.
-    req.log.error({ requestId, err }, "unhandled_error");
-    reply.code(500).send(
-      toErrorEnvelope(
-        new AppError("internal_error", 500, "Internal server error"),
-        requestId,
-      ),
-    );
-  });
-
-  // 404 envelope.
-  app.setNotFoundHandler((req, reply) => {
-    reply.code(404).send(
-      toErrorEnvelope(
-        new AppError("not_found", 404, `No route for ${req.method} ${req.url}`),
-        req.id,
-      ),
-    );
-  });
+  // 16. Error + 404 envelopes.
+  bootstrap.installErrorHandler(app);
 
   return app;
 }

@@ -162,8 +162,14 @@ Non-blocking follow-ups surfaced by `/review` during the ADR-0009
 implementation cycle. Each is recorded so it survives session
 boundaries; none gate the ADR.
 
-- **Route duplication in `apps/backend/src/routes/google.ts`.** 17
-  prepare/execute pairs (~400 LOC) follow an identical shape. A
+- **Route duplication across `apps/backend/src/routes/google/`.**
+  The 2026-05-17 structural refactor split the former
+  `routes/google.ts` mega-file into per-surface modules under
+  `routes/google/` (`attachment.ts`, `auth.ts`, `gmail-read.ts`,
+  `gmail-write.ts`, `calendar.ts`, `drive.ts`, `docs.ts`,
+  `contacts.ts`, `index.ts`, `_helpers.ts`); `routes/google.ts` is
+  now a 1-line façade. The 17 prepare/execute pairs still follow an
+  identical shape across the new files. A
   `pair(app, "<surface>/<verb>", parser, prepareFn, executeFn)`
   builder would cut the duplication. Source: ADR-0009 `/review`.
 - **`prepares` map eviction in `services/google-mutations/_base.ts`.**

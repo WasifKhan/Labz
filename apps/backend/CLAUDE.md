@@ -134,13 +134,50 @@ the runtime.
     `docs-edits`, `contacts-mutations`, shared `helpers`). The
     previous sibling re-export shims `src/services/google.ts` and
     `src/services/google-mutations.ts` are **deleted**; importing
-    from them is a build error. New decompositions in
-    `apps/backend/src/services/` follow the same "folder with
-    `index.ts`, no sibling shim" rule by default — every
-    `services/<name>/` collision with `services/<name>.ts` resolves
-    by deleting the file and importing the folder. Preserve the
-    public facade method names and the shared identity cache when
-    editing these surfaces.
+    from them is a build error. Preserve the public facade method
+    names and the shared identity cache when editing these
+    surfaces.
+
+    **Decomposition pattern (2026-05-17 refactor).** Subsequent
+    decompositions in `apps/backend/src/services/` and
+    `apps/backend/src/routes/` follow one of two equally
+    acceptable shapes, picked per case:
+
+    a. **Folder-with-`index.ts`, no sibling file** — the original
+       ADR-0027 shape used by `services/google/` and
+       `services/google-mutations/`. The folder's `index.ts` is
+       the only public entry; there is no `<name>.ts` shim.
+
+    b. **Sibling-file façade re-exporting from a folder** — the
+       file is kept as a thin façade (one line, or a small public
+       surface that delegates) and the per-domain submodules live
+       in a sibling folder. Examples now in HEAD:
+       `services/jobs.ts` (343-LOC shell) + `services/jobs/…`;
+       `services/permissions.ts` (21-line façade) +
+       `services/permissions/…`; `services/memory/store.ts`
+       (181-line façade) + `services/memory/store-*.ts`;
+       `services/google-mutations/helpers.ts` (17-line façade) +
+       `services/google-mutations/_*-helpers.ts`;
+       `services/google-mutations/attachment-stage.ts` (18-line
+       façade) + `_attachment-{handle-store,limits,mime}.ts`;
+       `services/google-mutations/drive-permissions.ts` (111-LOC
+       shell) + `_drive-*.ts`; `services/google/drive-read.ts`
+       (97-LOC shell) + `drive-read/_list-metadata.ts`,
+       `_content-preview.ts`; `services/jobs/puppeteer-driver.ts`
+       (11-line façade) + `puppeteer-driver/_{entry,pipeline,…}.ts`;
+       `providers/google/surfaces.ts` (15-line façade) +
+       `{gmail,calendar,drive,docs,people}-surface.ts`; `routes/google.ts`
+       (1-line façade) + `routes/google/…`; `server.ts` (309-LOC
+       composition root) + `bootstrap/…`.
+
+    In either shape: the public symbol names exported from the
+    historical path do not change, intra-module private files use
+    the `_underscore.ts` prefix (Rule #14), and "folder collides
+    with file" is no longer automatically resolved by deleting the
+    file — it is resolved by whichever shape best serves the
+    domain. The two ADR-0027 shims (`services/google.ts`,
+    `services/google-mutations.ts`) remain deleted; that
+    invariant is unchanged.
 12. **Gmail send + draft-create may now carry user-supplied
     attachments
     ([ADR-0030](../../docs/adr/0030-gmail-attachments.md)).** Both

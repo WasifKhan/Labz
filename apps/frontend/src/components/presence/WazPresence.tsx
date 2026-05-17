@@ -28,13 +28,6 @@ const STATE_HINTS: Record<WazState, string> = {
   error: "Waz hit an error.",
 };
 
-const RING_SEGMENTS = Array.from({ length: 28 }, (_, index) => ({
-  index,
-  angle: index * (360 / 28),
-  width: index % 4 === 0 ? 9 : index % 3 === 0 ? 5 : 3,
-  depth: index % 5 === 0 ? 1.1 : index % 2 === 0 ? 0.82 : 0.55,
-}));
-
 const ORBIT_TRACKS = [
   {
     name: "wide",
@@ -127,6 +120,32 @@ const ORBIT_TRACKS = [
     opacity: 0.46,
     radius: 0.38,
   },
+  {
+    name: "depth-near",
+    angle: -8,
+    tilt: 82,
+    duration: 16,
+    delay: -6,
+    width: 0.58,
+    phase: 18,
+    spin: "360deg",
+    inset: "13% 23%",
+    opacity: 0.34,
+    radius: 0.29,
+  },
+  {
+    name: "depth-far",
+    angle: 86,
+    tilt: 81,
+    duration: 24,
+    delay: -12,
+    width: 0.5,
+    phase: 148,
+    spin: "-360deg",
+    inset: "4% 26%",
+    opacity: 0.26,
+    radius: 0.33,
+  },
 ] as const;
 
 const ORBIT_FRAGMENTS = [
@@ -160,15 +179,39 @@ const ORBIT_FRAGMENTS = [
   { track: "vertical", angle: 270, size: 5, shape: "sphere", depth: "back", delay: -18.8 },
   { track: "particle", angle: 66, size: 3, shape: "sphere", depth: "front", delay: -3.4 },
   { track: "particle", angle: 252, size: 3, shape: "sphere", depth: "back", delay: -12.4 },
+  { track: "depth-near", angle: 16, size: 7, shape: "sphere", depth: "front", delay: -2.1 },
+  { track: "depth-near", angle: 154, size: 4, shape: "block", depth: "front", delay: -7.7 },
+  { track: "depth-near", angle: 286, size: 9, shape: "shard", depth: "front", delay: -11.9 },
+  { track: "depth-far", angle: 42, size: 4, shape: "sphere", depth: "back", delay: -4.8 },
+  { track: "depth-far", angle: 210, size: 5, shape: "block", depth: "back", delay: -13.5 },
 ] as const;
 
-const MICRO_PARTICLES = Array.from({ length: 34 }, (_, index) => ({
+const MICRO_PARTICLES = Array.from({ length: 46 }, (_, index) => {
+  const layer = index % 6;
+  const isBackLayer = layer === 0 || layer === 4;
+
+  return {
+    index,
+    angle: (index * 137.5 + (index % 4) * 11) % 360,
+    radius: 0.27 + (index % 8) * 0.038,
+    size: 1.25 + (index % 5) * 0.48,
+    delay: -index * 0.43,
+    drift: 5.5 + (index % 6) * 1.15,
+    opacity: isBackLayer ? 0.22 + (index % 3) * 0.06 : 0.42 + (index % 4) * 0.07,
+    blur: isBackLayer ? 0.85 : index % 7 === 0 ? 0.35 : 0,
+    z: isBackLayer ? -28 - layer * 3 : 12 + layer * 4,
+    scale: isBackLayer ? 0.7 : layer === 5 ? 1.18 : 1,
+    duration: 13.5 + (index % 7) * 1.35,
+  };
+});
+
+const CORE_SPARKS = Array.from({ length: 18 }, (_, index) => ({
   index,
-  angle: (index * 137.5) % 360,
-  radius: 0.3 + (index % 7) * 0.045,
-  size: 1.4 + (index % 4) * 0.55,
-  delay: -index * 0.47,
-  drift: 7 + (index % 5) * 1.4,
+  angle: (index * 113 + (index % 3) * 19) % 360,
+  radius: 0.055 + (index % 5) * 0.018,
+  size: 1.7 + (index % 4) * 0.45,
+  delay: -index * 0.31,
+  opacity: 0.38 + (index % 5) * 0.09,
 }));
 
 const DATA_TRACES = [
@@ -195,9 +238,9 @@ const NODE_BEACONS = [
 
 /**
  * The central, ambient representation of Waz. The visual language is
- * reference-derived: a segmented translucent energy core, a deep inner
- * command aperture, crystalline orbiting fragments, crossing orbital rails,
- * data traces, and layered front/back motion.
+ * reference-derived: a transparent glowing AI core, a deep inner command
+ * aperture, crystalline orbiting fragments, crossing orbital rails, data
+ * traces, and layered front/back motion.
  */
 export function WazPresence({
   state = "idle",
@@ -272,24 +315,22 @@ export function WazPresence({
       </span>
 
       <span className="waz-core" aria-hidden="true">
-        <span className="waz-core-shell waz-core-shell-back" />
-        <span className="waz-core-energy waz-core-energy-a" />
-        <span className="waz-core-energy waz-core-energy-b" />
-        <span className="waz-core-facets" />
-        <span className="waz-core-grid">
-          {RING_SEGMENTS.map((segment) => (
+        <span className="waz-core-aura" />
+        <span className="waz-core-spark-field">
+          {CORE_SPARKS.map((spark) => (
             <span
-              key={segment.index}
+              key={spark.index}
+              className="waz-core-spark"
               style={{
-                ["--seg-angle" as string]: `${segment.angle}deg`,
-                ["--seg-width" as string]: `${segment.width}%`,
-                ["--seg-depth" as string]: String(segment.depth),
+                ["--spark-angle" as string]: `${spark.angle}deg`,
+                ["--spark-radius" as string]: `calc(var(--waz-size) * ${spark.radius})`,
+                ["--spark-size" as string]: `${spark.size}px`,
+                ["--spark-delay" as string]: `${spark.delay}s`,
+                ["--spark-opacity" as string]: String(spark.opacity),
               }}
             />
           ))}
         </span>
-        <span className="waz-core-rings waz-core-rings-a" />
-        <span className="waz-core-rings waz-core-rings-b" />
         <span className="waz-face">
           <span className="waz-face-reticle" />
           <span className="waz-face-pulse" />
@@ -315,14 +356,16 @@ export function WazPresence({
               ["--particle-size" as string]: `${particle.size}px`,
               ["--particle-delay" as string]: `${particle.delay}s`,
               ["--particle-drift" as string]: `${particle.drift}px`,
+              ["--particle-opacity" as string]: String(particle.opacity),
+              ["--particle-blur" as string]: `${particle.blur}px`,
+              ["--particle-z" as string]: `${particle.z}px`,
+              ["--particle-scale" as string]: String(particle.scale),
+              ["--particle-duration" as string]: `${particle.duration}s`,
             }}
-          />
+          >
+            <span />
+          </span>
         ))}
-      </span>
-
-      <span className="waz-scan-rings" aria-hidden="true">
-        <span />
-        <span />
       </span>
 
       <span className="waz-node-field" aria-hidden="true">
