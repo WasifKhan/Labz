@@ -1,5 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import type {
   ApplicationProgressStep,
   ApplyCanonicalResponse,
@@ -26,6 +28,10 @@ import type {
   BrowserApplyProgressCallback,
   BrowserApplyResult,
 } from "../src/services/jobs/browser-apply-port.js";
+import {
+  detectBlocker,
+  TEST_ONLY as PUPPETEER_TEST_ONLY,
+} from "../src/services/jobs/puppeteer-driver.js";
 
 /**
  * Coverage for ADR-0018 browser-driver path.
@@ -115,7 +121,218 @@ describe("maskForLog", () => {
   });
 });
 
-// ---- 4–6. JobsService × fake browser port --------------------------
+// ---- 4. Actual form-field planning ----------------------------------
+
+describe("detected form field planning", () => {
+  const applicant = {
+    firstName: "Wasif",
+    lastName: "K",
+    email: "wasif.test@example.invalid",
+    phone: "+14165551234",
+    location: "Toronto, ON",
+    linkedinUrl: "https://linkedin.example/wasif",
+    portfolioUrl: null,
+    githubUrl: "https://github.example/wasif",
+    salaryExpectation: "CAD 220,000 base",
+  };
+
+  it("fills a required full-name field without inventing missing first/last field logs", () => {
+    const plans = PUPPETEER_TEST_ONLY.buildDetectedFieldPlans(
+      [
+        detected("full_name", "Full name", "full-name", true),
+        detected("email", "Email", "email", true),
+      ],
+      applicant,
+    );
+    assert.equal(plans.find((p) => p.field.category === "full-name")?.value, "Wasif K");
+    assert.equal(
+      plans.some((p) => p.field.category === "first-name" || p.field.category === "last-name"),
+      false,
+      "page has only Full name, so first/last are not logged as missing",
+    );
+    assert.equal(PUPPETEER_TEST_ONLY.formReadiness(plans).ready, true);
+  });
+
+  it("fills separate first-name and last-name fields when the page exposes them", () => {
+    const plans = PUPPETEER_TEST_ONLY.buildDetectedFieldPlans(
+      [
+        detected("first_name", "First name", "first-name", true),
+        detected("last_name", "Last name", "last-name", true),
+      ],
+      applicant,
+    );
+    assert.equal(plans.find((p) => p.field.category === "first-name")?.value, "Wasif");
+    assert.equal(plans.find((p) => p.field.category === "last-name")?.value, "K");
+  });
+
+  it("skips optional middle-name and unsupported optional fields while holding required custom fields for review", () => {
+    const plans = PUPPETEER_TEST_ONLY.buildDetectedFieldPlans(
+      [
+        detected("middle_name", "Middle name", "custom-question", false),
+        detected("custom_required", "Why do you want this job?", "custom-question", true),
+        detected("unsupported_optional", "Optional profile video", "unsupported", false, "unsupported"),
+      ],
+      applicant,
+    );
+    assert.equal(plans.find((p) => p.field.fieldId === "middle_name")?.status, "skip-optional");
+    assert.equal(plans.find((p) => p.field.fieldId === "custom_required")?.status, "manual-review");
+    assert.equal(plans.find((p) => p.field.fieldId === "unsupported_optional")?.status, "unsupported");
+    assert.equal(PUPPETEER_TEST_ONLY.formReadiness(plans).ready, false);
+  });
+
+  it("handles required work authorization dropdowns with a detected decline option", () => {
+    const plans = PUPPETEER_TEST_ONLY.buildDetectedFieldPlans(
+      [
+        detected(
+          "work_auth",
+          "Are you legally authorized to work?",
+          "work-authorization",
+          true,
+          "select",
+          ["Yes", "No", "Prefer not to say"],
+        ),
+      ],
+      applicant,
+    );
+    assert.equal(plans[0]!.status, "fillable");
+    assert.equal(plans[0]!.value, "Prefer not to say");
+  });
+
+  it("detects required resume uploads as handled only when resume bytes are available upstream", () => {
+    const plans = PUPPETEER_TEST_ONLY.buildDetectedFieldPlans(
+      [detected("resume", "Resume upload", "resume", true, "file")],
+      applicant,
+    );
+    assert.equal(plans[0]!.status, "upload");
+    assert.equal(PUPPETEER_TEST_ONLY.formReadiness(plans).ready, true);
+  });
+
+  it("fills required salary expectation fields when a configured answer exists", () => {
+    const plans = PUPPETEER_TEST_ONLY.buildDetectedFieldPlans(
+      [detected("salary", "Salary expectation", "salary", true)],
+      applicant,
+    );
+    assert.equal(plans[0]!.status, "fillable");
+    assert.equal(plans[0]!.value, "CAD 220,000 base");
+  });
+
+  it("still holds salary fields for review when no salary answer is configured", () => {
+    const plans = PUPPETEER_TEST_ONLY.buildDetectedFieldPlans(
+      [detected("salary", "Salary expectation", "salary", true)],
+      { ...applicant, salaryExpectation: null },
+    );
+    assert.equal(plans[0]!.status, "manual-review");
+    assert.match(plans[0]!.reason, /salary/i);
+  });
+});
+
+// ---- 5. DOM-level browser fixture coverage --------------------------
+
+describe("browser form fixtures", () => {
+  it("detects and fills a full-name form, then picks up a dynamic salary field", async (t) => {
+    await withFixturePage(t, "full-name-dynamic.html", async (page) => {
+      const firstFields = await PUPPETEER_TEST_ONLY.discoverFormFields(page);
+      const firstPlans = PUPPETEER_TEST_ONLY.buildDetectedFieldPlans(firstFields, fixtureApplicant());
+      assert.equal(firstPlans.some((p) => p.field.category === "full-name"), true);
+      assert.equal(firstPlans.some((p) => p.field.category === "first-name"), false);
+      assert.equal(firstPlans.some((p) => p.field.category === "last-name"), false);
+
+      for (const plan of firstPlans) {
+        if (plan.status !== "fillable" || !plan.value) continue;
+        assert.equal(await PUPPETEER_TEST_ONLY.fillDetectedField(page, plan.field, plan.value, 0), true);
+      }
+
+      const dynamicFields = await PUPPETEER_TEST_ONLY.discoverFormFields(page);
+      const dynamicPlans = PUPPETEER_TEST_ONLY.buildDetectedFieldPlans(dynamicFields, fixtureApplicant());
+      const salary = dynamicPlans.find((p) => p.field.category === "salary");
+      assert.ok(salary, "salary field should appear after work-auth selection");
+      assert.equal(salary!.status, "fillable");
+      assert.equal(salary!.value, "CAD 220,000 base");
+      assert.equal(PUPPETEER_TEST_ONLY.formReadiness(dynamicPlans).ready, true);
+    });
+  });
+
+  it("detects split first/last-name fields and pauses on CAPTCHA-style verification", async (t) => {
+    await withFixturePage(t, "split-name-captcha.html", async (page) => {
+      const fields = await PUPPETEER_TEST_ONLY.discoverFormFields(page);
+      const plans = PUPPETEER_TEST_ONLY.buildDetectedFieldPlans(fields, fixtureApplicant());
+      assert.equal(plans.some((p) => p.field.category === "first-name"), true);
+      assert.equal(plans.some((p) => p.field.category === "last-name"), true);
+      assert.equal(plans.some((p) => p.field.category === "full-name"), false);
+
+      const blocker = await detectBlocker(page);
+      assert.ok(blocker, "CAPTCHA-like iframe should be detected");
+      assert.equal(blocker!.kind, "captcha");
+      assert.match(blocker!.selector, /recaptcha/);
+    });
+  });
+});
+
+// ---- 6–8. JobsService × fake browser port --------------------------
+
+async function withFixturePage(
+  t: { skip: (reason?: string) => void },
+  fixtureName: string,
+  fn: (page: any) => Promise<void>,
+): Promise<void> {
+  let mod: any;
+  try {
+    mod = await import("puppeteer");
+  } catch {
+    t.skip("Puppeteer is not installed; skipping DOM-level fixture test.");
+    return;
+  }
+  const puppeteer = mod.default ?? mod;
+  const browser = await puppeteer.launch({
+    headless: "new",
+    args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"],
+  });
+  const page = await browser.newPage();
+  try {
+    const html = await readFile(
+      join(process.cwd(), "test", "fixtures", "browser-apply", fixtureName),
+      "utf8",
+    );
+    await page.setContent(html, { waitUntil: "domcontentloaded" });
+    await fn(page);
+  } finally {
+    await browser.close();
+  }
+}
+
+function fixtureApplicant() {
+  return {
+    firstName: "Wasif",
+    lastName: "K",
+    email: "wasif.test@example.invalid",
+    phone: "+14165551234",
+    location: "Toronto, ON",
+    linkedinUrl: "https://linkedin.example/wasif",
+    portfolioUrl: null,
+    githubUrl: "https://github.example/wasif",
+    salaryExpectation: "CAD 220,000 base",
+  };
+}
+
+function detected(
+  fieldId: string,
+  label: string,
+  category: string,
+  required: boolean,
+  kind = "text",
+  options: string[] = [],
+): Parameters<typeof PUPPETEER_TEST_ONLY.buildDetectedFieldPlans>[0][number] {
+  return {
+    fieldId,
+    selector: `#${fieldId}`,
+    kind: kind as Parameters<typeof PUPPETEER_TEST_ONLY.buildDetectedFieldPlans>[0][number]["kind"],
+    label,
+    normalizedLabel: label.toLowerCase(),
+    required,
+    category: category as Parameters<typeof PUPPETEER_TEST_ONLY.buildDetectedFieldPlans>[0][number]["category"],
+    options,
+  };
+}
 
 class FakeBrowserPort implements BrowserApplyPort {
   steps: ApplicationProgressStep[] = [];
@@ -253,9 +470,9 @@ function liveConfig(): AppConfig {
       greenhouseBoard: null,
       leverCompany: null,
       ashbyOrg: null,
-      greenhouseBoards: [],
-      leverCompanies: [],
-      ashbyOrgs: [],
+      greenhouseBoards: ["test"],
+      leverCompanies: ["test"],
+      ashbyOrgs: ["test"],
       timeoutMs: 1_000,
       browserApplyEnabled: true,
     },
@@ -282,6 +499,7 @@ function liveConfig(): AppConfig {
       linkedinUrl: null,
       portfolioUrl: null,
       githubUrl: null,
+      salaryExpectation: "CAD 220,000 base",
       resumeNameHint: "resume",
     },
     phone: {
@@ -338,7 +556,10 @@ function mkListing(over: {
     id: over.id,
     provider: over.provider,
     externalId: over.externalId,
-    title: over.title,
+    title:
+      over.title === "Senior Engineer"
+        ? "Staff AI Platform Engineer"
+        : over.title,
     company: over.company,
     location: over.location,
     team: null,
@@ -346,7 +567,9 @@ function mkListing(over: {
     url: over.url,
     applyUrl: over.applyUrl ?? null,
     postedAt: null,
-    summary: "test listing",
+    summary:
+      "Senior/staff backend role building agentic AI platform infrastructure, " +
+      "LLM systems, RAG, distributed systems, and engineering leadership.",
     compensation: null,
     fixture: false,
   };

@@ -1,4 +1,4 @@
-# Job Boards (Greenhouse, Lever, Ashby) — Integration Spec
+# Job Boards (Greenhouse, Lever, Ashby, Remotive) — Integration Spec
 
 Implements the [integration template](./integration-template.md).
 Authorised by [`ADR-0005`](../adr/0005-job-boards-foundation.md),
@@ -14,14 +14,17 @@ driver authorized for supported postings when live mode is enabled).
 
 ## 1. Purpose
 
-Give Waz a one-click apply surface across the three job boards Wasif
-most often encounters (Greenhouse, Lever, Ashby). The home page
-renders a single cross-board-deduplicated list; clicking Apply on a
-row creates a durable, audit-logged application attempt. In fixture
-mode (`JOB_BOARDS_LIVE=false`) the submit step is preview-only and no
+Give Waz a one-click apply surface across public job sources. The
+original slice covers company-scoped ATS boards (Greenhouse, Lever,
+Ashby). Live discovery also includes Remotive's public remote-jobs API
+as a broad, no-company-preset source. The home page renders a single
+cross-board-deduplicated list; clicking Apply on a row creates a
+durable, audit-logged application attempt. In fixture mode
+(`JOB_BOARDS_LIVE=false`) the submit step is preview-only and no
 third-party traffic is issued. In live mode (`JOB_BOARDS_LIVE=true`)
 the apply flow may use the ADR-0017 wire-submit path or the ADR-0018
-browser-driver path, both under the `jobs.application.*` carve-out.
+browser-driver path for supported sources, both under the
+`jobs.application.*` carve-out.
 
 Consumers (current and planned):
 
@@ -90,6 +93,18 @@ public unauthenticated endpoint family:
   - Widened equivalent (forbidden): the authenticated GraphQL admin
     API. Requires a separate ADR.
 
+- **Remotive — public remote-jobs endpoint**
+  - Allows: read active remote job listings across companies.
+  - Why: broad discovery without a preset company list, followed by
+    local last-30-days freshness filtering and profile-aware ranking.
+  - Source contract: public no-auth API at
+    `https://remotive.com/api/remote-jobs`, documented as active
+    remote listings sorted by publication date.
+  - Usage constraints: keep the Remotive URL as the listing URL,
+    preserve Remotive as the provider/source label, and avoid frequent
+    polling. The provider caches live results in-process for six
+    hours.
+
 ## 4. Data classes produced
 
 - **Public** — job listings (`JobListing`), job details (`JobDetail`),
@@ -156,15 +171,20 @@ The ranker reads a single source of truth:
 `apps/backend/src/services/jobs/profile.ts` — title bullseye /
 strong / acceptable / junior / non-target tables, agentic-AI /
 LLM-platform / RAG / ML-platform / leadership keyword tables,
-comp threshold (CAD 250K), GTA city set, North-America tokens,
+comp threshold (CAD 220K), GTA city set, North-America tokens,
 and a currency→CAD FX table.
 
-Three pure helpers compose the verdict:
+Four pure helpers compose the verdict:
 
 - `salary.ts` → `classifyCompensation(job)` →
   `{ cadUpperPerYear, fit, reasoning, … }`. Buckets:
   `confirmed_above_target | likely_above_target | unknown_salary |
   unknown_salary_but_plausible | below_target | clearly_too_low`.
+- `eligibility.ts` → `decideJobEligibility(job)` rejects
+  non-engineering roles, junior / low-seniority roles, known salaries
+  below CAD 220K, and unknown-salary roles without strong Wasif-profile
+  keyword alignment before jobs reach the UI. It also emits audit
+  detail with accepted / rejected samples and reason codes.
 - `location.ts` → `classifyLocation(job)` →
   `{ fit, isRemote, inGta, reasoning }`. Buckets:
   `remote_preferred | remote_acceptable | gta_hybrid_or_onsite |
@@ -178,35 +198,65 @@ the active feed; the count lands on
 `AvailableJobsResponse.rankRejectedCount` so the history view can
 show "N hidden — poor fit" honestly. Rejection conditions:
 
+- Non-engineering roles: sales, customer success, business
+  development, recruiting, HR, general operations, marketing,
+  product-only roles, and non-technical analyst roles.
 - Junior / intern / co-op / new-grad title.
 - Hybrid or on-site outside the GTA.
-- `compensation.fit === "clearly_too_low"` (upper bound < 50% of
-  CAD 250K target).
+- Known compensation upper bound below CAD 220K.
+- Unknown salary without strong senior/staff/principal AI, ML,
+  backend, data infrastructure, distributed systems, or engineering
+  leadership alignment.
 
 Title is a **signal**, not a hard filter. A bare "Engineering
 Manager" role with strong agentic-AI / leadership signals in the
-description ranks `good` or better. A "Senior AI" title with
-data-analyst responsibilities downranks.
+description ranks `good` or better. A "Senior AI" title with sales,
+product-only, or data-analyst responsibilities is rejected or
+downranked before it can appear in the active board.
 
 After ranking, `/api/jobs/available` caps active recommendations to
 two jobs per normalized company. Successful applications from the
 previous 14 days count toward that same company budget, so a company
 Wasif has already applied to cannot keep dominating the active feed.
+Rows hidden by that budget are counted in
+`AvailableJobsResponse.companyCapSuppressedCount`; live postings hidden
+by the 30-day freshness gate are counted in
+`AvailableJobsResponse.staleSuppressedCount`.
+
+The active feed target is 10 eligible jobs whenever the configured
+upstream sources contain enough valid matches. The backend therefore
+over-fetches from each configured provider before applied/dismissed/
+standing-rule/freshness/ranking/company-cap filters run, and reports
+`AvailableJobsResponse.targetMinimumJobs` so the frontend can explain
+low-result states honestly instead of looking empty or broken.
 
 The contract counterpart is `ScoredCanonicalJob` in
 `packages/contracts/src/index.ts`. The frontend renders the tier
 chip + tags on the rail card and a `MatchAnalysis` panel on the
 focus view (`apps/frontend/src/components/focus/renderers/JobRenderer.tsx`).
 
-### 4d. Multi-board live-mode fan-out
+### 4d. Broad live discovery + optional ATS fan-out
+
+When `JOB_BOARDS_LIVE=true`, Remotive is the default broad discovery
+source. It does not require company slugs. Its provider fetches a
+bounded page of active remote jobs, drops rows without a provider
+publication date, drops rows older than 30 days, and hands the
+remaining rows to the existing canonical store and profile-aware
+ranker. That is the path for no-preset-company discovery.
+
+The Greenhouse / Lever / Ashby providers remain available for
+explicit company-board fan-out, but they are source-specific
+configuration, not broad discovery. In live mode, if no slugs are
+configured for one of those ATS providers, Waz skips that provider
+instead of falling back to invented fixtures.
 
 `ProviderConfig.liveBoardSlugs?: string[]` lets each provider
 fan-out across several public boards per pass. Config wires it
 through three optional env variables:
 
-- `JOB_BOARDS_GREENHOUSE_BOARDS=anthropic,cohere,databricks`
-- `JOB_BOARDS_LEVER_COMPANIES=mistral,perplexity,runway`
-- `JOB_BOARDS_ASHBY_ORGS=ramp,replicate,inflection`
+- `JOB_BOARDS_GREENHOUSE_BOARDS=`
+- `JOB_BOARDS_LEVER_COMPANIES=`
+- `JOB_BOARDS_ASHBY_ORGS=`
 
 The existing `JOB_BOARDS_*_BOARD` / `_COMPANY` / `_ORG` keys still
 designate the primary slug (always first; preserved for
@@ -218,9 +268,13 @@ per-job detail fetch can route to the right board.
 
 These slug variables are source configuration, not company ranking
 filters. The currently authorized public ATS endpoints are
-company-board endpoints; removing the slugs does not produce an
-"all companies" feed. Broad company discovery requires a separate
-authorized source or ADR-backed provider expansion.
+company-board endpoints; broad discovery comes from Remotive unless a
+future authorized source supersedes it.
+
+The no-preset-company path must keep those ATS slug variables empty.
+Waz then scans the broad Remotive pool for postings from the last 30
+days and applies the profile, compensation, location, dismissal, and
+application-history filters after discovery.
 
 ## 5. Actions supported
 

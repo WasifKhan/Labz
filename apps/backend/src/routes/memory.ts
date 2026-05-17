@@ -10,7 +10,8 @@ import type {
   MemoryUpsertResponse,
 } from "@waz/contracts";
 
-import { NotFoundError, ValidationError } from "../errors.js";
+import { NotFoundError } from "../errors.js";
+import { jsonObject } from "./_body.js";
 
 /**
  * Memory inspection + scheduled-task entry points
@@ -29,10 +30,7 @@ export async function registerMemoryRoutes(app: FastifyInstance): Promise<void> 
   app.put<{ Body: MemoryUpsertRequest; Reply: MemoryUpsertResponse }>(
     "/api/memory",
     async (req, reply) => {
-      const body = req.body as Partial<MemoryUpsertRequest> | null | undefined;
-      if (!body || typeof body !== "object") {
-        throw new ValidationError("request body must be a JSON object");
-      }
+      const body = jsonObject<MemoryUpsertRequest>(req.body);
       const record = app.services.memoryStore.upsert({
         id: body.id,
         kind: body.kind as MemoryUpsertRequest["kind"],

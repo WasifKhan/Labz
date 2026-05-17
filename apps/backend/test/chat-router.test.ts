@@ -14,7 +14,7 @@ import { openDatabase, type DatabaseHandle } from "../src/db/index.js";
 import type { LlmCompletionInput, LlmProvider } from "../src/providers/openai.js";
 import { InMemoryAuditLog } from "../src/services/audit.js";
 import { ChatRouterService } from "../src/services/chat-router/index.js";
-import type { GoogleService } from "../src/services/google.js";
+import type { GoogleService } from "../src/services/google/index.js";
 import { MemoryStoreService } from "../src/services/memory/store.js";
 import { describeAction } from "../src/services/permissions.js";
 

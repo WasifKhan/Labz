@@ -34,7 +34,7 @@ import { BankingService } from "./services/banking.js";
 import { FoundationChatService, type ChatService } from "./services/chat.js";
 import { ChatRouterService } from "./services/chat-router/index.js";
 import { GmailDraftSuggestService } from "./services/gmail-draft.js";
-import { GoogleService } from "./services/google.js";
+import { GoogleService } from "./services/google/index.js";
 import { HealthService } from "./services/health.js";
 import { IntegrationsRegistry } from "./services/integrations.js";
 import { CaptchaSolverService } from "./services/captcha/solver.js";

@@ -159,7 +159,7 @@ export function scoreCanonicalJob(
         tags.push("Comp not listed");
         concerns.push(
           "Salary not listed — but senior/leadership roles in this band " +
-            "typically meet the CAD 250K target. Worth asking the recruiter.",
+            "typically meet the CAD 220K minimum. Worth asking the recruiter.",
         );
       } else {
         concerns.push("Salary not listed and seniority signals are mixed.");
@@ -252,7 +252,7 @@ export function scoreCanonicalJob(
 
   // -------- Wasif core-profile combo --------------------------------
   // Operator invariant (root CLAUDE.md §1): a posting that pays toward
-  // the CAD 250K target AND is an AI-related role AND is GTA-based or
+  // the CAD 220K minimum AND is an AI-related role AND is GTA-based or
   // remote-friendly is ALWAYS at least a strong match. Codify it here
   // so single-signal misses (e.g. an "ML Engineer" title that lands
   // only at the acceptable tier) can't drag the verdict to weak when
@@ -282,7 +282,7 @@ export function scoreCanonicalJob(
     if (score < 60) score = 60;
     tags.push("Core profile combo");
     reasons.push(
-      "Core profile combo: pays toward CAD 250K, AI-related, GTA/remote — promoted to strong by default.",
+      "Core profile combo: pays toward CAD 220K, AI-related, GTA/remote — promoted to strong by default.",
     );
   }
 

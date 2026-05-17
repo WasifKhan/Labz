@@ -493,10 +493,10 @@ export function WazHeader({
       status: "pending",
     });
     try {
-      // Persistent conversation thread (ADR-0021). The session id
-      // lives in localStorage so a refresh stays in the same
-      // thread; the backend echoes the canonical id back which we
-      // re-latch in case a fresh session was minted.
+      // Live conversation thread. The backend persists the rows as
+      // episodic memory, but the frontend latches the id only for
+      // this app instance; refresh/reopen starts a fresh visible
+      // session unless a deliberate history surface is opened.
       const value: ChatResponse = await api.chat({
         prompt: text,
         sessionId: readSessionId() ?? undefined,

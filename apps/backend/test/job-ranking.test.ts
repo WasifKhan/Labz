@@ -6,6 +6,12 @@ import type { CanonicalJob, JobCompensation } from "@waz/contracts";
 import { classifyLocation } from "../src/services/jobs/location.js";
 import { scoreCanonicalJob } from "../src/services/jobs/ranking.js";
 import { classifyCompensation } from "../src/services/jobs/salary.js";
+import {
+  decideJobEligibility,
+  detectEngineeringRole,
+  evaluateSalaryThreshold,
+  scoreKeywordAlignment,
+} from "../src/services/jobs/eligibility.js";
 
 /**
  * Unit tests for the profile-aware job ranking stack:
@@ -58,10 +64,10 @@ describe("classifyCompensation — CAD normalisation", () => {
     );
     assert.equal(r.fit, "confirmed_above_target");
     assert.equal(r.sourceCurrency, "CAD");
-    assert.ok(r.cadUpperPerYear! >= 250_000);
+    assert.ok(r.cadUpperPerYear! >= 220_000);
   });
 
-  it("converts USD 220k to likely_above_target (>= CAD 250k after FX)", () => {
+  it("converts USD 220k to likely_above_target (>= CAD 220k after FX)", () => {
     const r = classifyCompensation(
       makeJob({
         compensation: comp({ min: 200_000, max: 220_000, currency: "USD" }),
@@ -69,14 +75,14 @@ describe("classifyCompensation — CAD normalisation", () => {
     );
     // 220k * 1.35 ≈ 297k CAD — comfortably above target.
     assert.ok(r.fit === "confirmed_above_target" || r.fit === "likely_above_target");
-    assert.ok(r.cadUpperPerYear! >= 250_000);
+    assert.ok(r.cadUpperPerYear! >= 220_000);
   });
 
   it("flags USD 100k as below target", () => {
     const r = classifyCompensation(
       makeJob({ compensation: comp({ min: 90_000, max: 110_000, currency: "USD" }) }),
     );
-    // 110k * 1.35 ≈ 148.5k CAD — below 85% of 250k.
+    // 110k * 1.35 ≈ 148.5k CAD — below 85% of 220k.
     assert.equal(r.fit, "below_target");
   });
 
@@ -245,10 +251,10 @@ describe("scoreCanonicalJob — seniority + domain", () => {
     );
   });
 
-  it("promotes the Wasif core profile combo (≈250K + AI + GTA) to strong", () => {
+  it("promotes the Wasif core profile combo (>=220K + AI + GTA) to strong", () => {
     // Mirrors the ashby fixture for Helix Memory Labs — bare "ML
     // Engineer" title that historically scored as weak despite hitting
-    // every core signal (comp toward 250K, agentic AI description,
+    // every core signal (comp above 220K, agentic AI description,
     // Toronto). The CLAUDE.md §1 invariant says this is always strong.
     const job = makeJob({
       title: "ML Engineer — Memory & Retrieval",
@@ -304,6 +310,108 @@ describe("scoreCanonicalJob — seniority + domain", () => {
       }),
     );
     assert.ok(r.summary.length > 0);
+  });
+});
+
+describe("job eligibility — stricter engineering and compensation gate", () => {
+  it("excludes clearly non-engineering roles before ranking", () => {
+    const job = makeJob({
+      title: "Customer Success Manager, AI",
+      summary: "Own renewals and expansion for AI platform customers.",
+      location: "Remote · Canada",
+      compensation: comp({ min: 260_000, max: 290_000, currency: "CAD" }),
+    });
+    const engineering = detectEngineeringRole(job);
+    const decision = decideJobEligibility(job);
+    assert.equal(engineering.isEngineering, false);
+    assert.equal(decision.eligible, false);
+    assert.equal(decision.reasonCode, "non_engineering_role");
+  });
+
+  it("excludes engineering roles with known salary below CAD 220K", () => {
+    const job = makeJob({
+      title: "Senior Backend Engineer",
+      summary: "Build distributed backend systems in Python and Postgres.",
+      location: "Remote · Canada",
+      compensation: comp({ min: 170_000, max: 210_000, currency: "CAD" }),
+    });
+    const salary = evaluateSalaryThreshold(job);
+    const decision = decideJobEligibility(job);
+    assert.equal(salary.status, "known_below_threshold");
+    assert.equal(decision.eligible, false);
+    assert.equal(decision.reasonCode, "known_salary_below_threshold");
+  });
+
+  it("allows engineering roles with known salary at or above CAD 220K", () => {
+    const job = makeJob({
+      title: "Senior Platform Engineer",
+      summary: "Own backend infrastructure, distributed systems, AWS, Redis, and Postgres.",
+      location: "Remote · Canada",
+      compensation: comp({ min: 210_000, max: 220_000, currency: "CAD" }),
+    });
+    const decision = decideJobEligibility(job);
+    assert.equal(decision.eligible, true);
+    assert.equal(decision.reasonCode, "eligible_known_salary");
+  });
+
+  it("treats vague competitive comp as unknown and rejects weak product fit", () => {
+    const job = makeJob({
+      title: "AI Product Manager",
+      summary: "Competitive salary. Define roadmap and customer requirements.",
+      location: "Remote · Canada",
+      compensation: null,
+    });
+    const salary = evaluateSalaryThreshold(job);
+    const decision = decideJobEligibility(job);
+    assert.equal(salary.status, "unknown");
+    assert.equal(decision.eligible, false);
+    assert.equal(decision.reasonCode, "non_engineering_role");
+  });
+
+  it("allows unknown salary only with strong senior ML / AI engineering alignment", () => {
+    const job = makeJob({
+      title: "Staff ML Engineer, Ranking and Personalization",
+      summary:
+        "Build production ML systems for recommender systems, ranking, " +
+        "personalization, search, LLM evaluation, Python services, AWS, " +
+        "Snowflake, Redis, Postgres, FastAPI, and distributed systems.",
+      location: "Remote · Canada",
+      compensation: null,
+    });
+    const alignment = scoreKeywordAlignment(job);
+    const decision = decideJobEligibility(job);
+    assert.equal(alignment.strongUnknownSalaryFit, true);
+    assert.equal(decision.eligible, true);
+    assert.equal(decision.reasonCode, "eligible_unknown_salary_strong_fit");
+  });
+
+  it("allows unknown-salary engineering leadership only when technical fit is strong", () => {
+    const job = makeJob({
+      title: "Head of AI Engineering",
+      summary:
+        "Lead engineers building production LLM systems, retrieval, RAG, " +
+        "model serving, backend Python infrastructure, AWS, and MLOps.",
+      location: "Remote · Canada",
+      compensation: null,
+    });
+    const decision = decideJobEligibility(job);
+    assert.equal(decision.eligible, true);
+    assert.equal(decision.reasonCode, "eligible_unknown_salary_strong_fit");
+  });
+
+  it("rejects weakly related AI-adjacent roles with unknown salary", () => {
+    const job = makeJob({
+      title: "AI Program Manager",
+      summary: "Coordinate AI launches and stakeholder communications.",
+      location: "Remote · Canada",
+      compensation: null,
+    });
+    const decision = decideJobEligibility(job);
+    assert.equal(decision.eligible, false);
+    assert.ok(
+      decision.reasonCode === "non_engineering_role" ||
+        decision.reasonCode === "unknown_salary_weak_fit",
+    );
   });
 });
 

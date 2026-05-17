@@ -43,6 +43,7 @@ export interface DismissOptions {
 const REFRESH_MS = 30_000;
 /** Frequency of poll-during-apply (ms). */
 const APPLY_POLL_MS = 1_500;
+const TARGET_JOB_POOL = 10;
 
 interface RowState {
   status: JobApplicationStatus;
@@ -67,7 +68,7 @@ export function JobsModule() {
 
   const reloadAvailable = useCallback(async () => {
     try {
-      const v = await api.jobs.available(5);
+      const v = await api.jobs.available(TARGET_JOB_POOL);
       setState({ state: "ok", value: v });
     } catch (e) {
       const { message, code } = errorMessage(e);
@@ -333,11 +334,12 @@ function Body({
 
   const dismissedCount = state.value.dismissedCount;
   const appliedCount = state.value.appliedCount;
+  const lowResultText = explainLowResult(state.value);
 
   if (state.value.jobs.length === 0) {
     return (
       <div className="jobs-rail-empty">
-        <p className="muted">No new jobs right now.</p>
+        <p className="muted">{lowResultText ?? "No new jobs right now."}</p>
         {appliedCount > 0 || dismissedCount > 0 ? (
           <button
             type="button"
@@ -351,30 +353,70 @@ function Body({
     );
   }
   return (
-    <ul className="rail-module-list jobs-rail-list">
-      {state.value.jobs.map((job: ScoredCanonicalJob) => {
-        const sel = { kind: "job" as const, id: job.id, payload: job };
-        const row = rowByCanonical.get(job.id);
-        return (
-          <li key={job.id}>
-            <JobRailCard
-              job={job}
-              status={row?.status ?? "available"}
-              steps={row?.steps ?? []}
-              reason={row?.reason ?? null}
-              error={errorByRow.get(job.id) ?? null}
-              busy={busy.has(job.id)}
-              dismissing={dismissingIds.has(job.id)}
-              active={isFocused(focus, sel)}
-              onOpen={() => toggleFocus(sel)}
-              onApply={() => onApply(job)}
-              onDismiss={(opts) => onDismiss(job, opts)}
-            />
-          </li>
-        );
-      })}
-    </ul>
+    <>
+      {lowResultText ? (
+        <p className="jobs-rail-low-result muted">{lowResultText}</p>
+      ) : null}
+      <ul className="rail-module-list jobs-rail-list">
+        {state.value.jobs.map((job: ScoredCanonicalJob) => {
+          const sel = { kind: "job" as const, id: job.id, payload: job };
+          const row = rowByCanonical.get(job.id);
+          return (
+            <li key={job.id}>
+              <JobRailCard
+                job={job}
+                status={row?.status ?? "available"}
+                steps={row?.steps ?? []}
+                reason={row?.reason ?? null}
+                error={errorByRow.get(job.id) ?? null}
+                busy={busy.has(job.id)}
+                dismissing={dismissingIds.has(job.id)}
+                active={isFocused(focus, sel)}
+                onOpen={() => toggleFocus(sel)}
+                onApply={() => onApply(job)}
+                onDismiss={(opts) => onDismiss(job, opts)}
+              />
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
+}
+
+function explainLowResult(res: AvailableJobsResponse): string | null {
+  const target = res.targetMinimumJobs ?? TARGET_JOB_POOL;
+  const visible = res.jobs.length;
+  if (visible >= target) return null;
+
+  const reasons: string[] = [];
+  if (res.appliedCount > 0) {
+    reasons.push(`${res.appliedCount} already applied`);
+  }
+  if (res.dismissedCount > 0) {
+    reasons.push(`${res.dismissedCount} dismissed`);
+  }
+  if (res.standingRuleSuppressedCount > 0) {
+    reasons.push(`${res.standingRuleSuppressedCount} hidden by standing rules`);
+  }
+  const companyCapSuppressedCount = res.companyCapSuppressedCount ?? 0;
+  if (companyCapSuppressedCount > 0) {
+    reasons.push(`${companyCapSuppressedCount} hidden by the company cap`);
+  }
+  if (res.rankRejectedCount > 0) {
+    reasons.push(`${res.rankRejectedCount} rejected by fit filters`);
+  }
+  const staleSuppressedCount = res.staleSuppressedCount ?? 0;
+  if (staleSuppressedCount > 0) {
+    reasons.push(`${staleSuppressedCount} stale postings hidden`);
+  }
+
+  const jobWord = visible === 1 ? "job" : "jobs";
+  if (reasons.length > 0) {
+    return `Showing ${visible} eligible ${jobWord}; ${reasons.join(", ")}.`;
+  }
+  const postingWord = res.discoveredCount === 1 ? "posting" : "postings";
+  return `Showing ${visible} eligible ${jobWord}; configured sources returned ${res.discoveredCount} ${postingWord} this refresh.`;
 }
 
 function historyChip(applied: number, dismissed: number): string {

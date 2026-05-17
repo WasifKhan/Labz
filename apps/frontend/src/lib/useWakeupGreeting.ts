@@ -99,7 +99,7 @@ export function useWakeupGreeting(opts: WakeupOptions): WakeupGreeting | null {
       .finally(maybeCommit);
 
     void api.jobs
-      .available(5)
+      .available(10)
       .then((res) => {
         if (cancelled || latchedRef.current) return;
         collected.pendingJobsCount = res.jobs.length;

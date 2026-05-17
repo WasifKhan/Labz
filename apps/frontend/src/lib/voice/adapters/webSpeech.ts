@@ -12,6 +12,7 @@ import {
   webSpeechRateFor,
   type VoiceProfile,
 } from "../profile";
+import { applyPronunciationHintsForSpeech } from "../pronunciation";
 import { emitVoiceStatus } from "../status";
 
 import type {
@@ -70,7 +71,9 @@ export class WebSpeechAdapter implements VoiceAdapter {
         detail: { stage: "speech-synthesis", textChars: trimmed.length },
       });
       if (opts.interrupt) w.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(trimmed);
+      const u = new SpeechSynthesisUtterance(
+        applyPronunciationHintsForSpeech(trimmed),
+      );
       const voice = this.ensureVoice(profile);
       if (voice) u.voice = voice;
       u.rate = clamp(webSpeechRateFor(profile), 0.5, 2.0);
@@ -104,7 +107,9 @@ export class WebSpeechAdapter implements VoiceAdapter {
     if (!trimmed) return this.result("unknown-failure", { stage: "empty-text" });
 
     try {
-      const u = new SpeechSynthesisUtterance(trimmed);
+      const u = new SpeechSynthesisUtterance(
+        applyPronunciationHintsForSpeech(trimmed),
+      );
       const voice = this.ensureVoice(profile);
       if (voice) u.voice = voice;
       u.rate = clamp(webSpeechRateFor(profile), 0.5, 2.0);

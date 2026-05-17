@@ -20,13 +20,16 @@ import type {
   CaptchaChallenge,
 } from "../captcha/solver.js";
 import {
-  buildFieldSpecs,
+  buildDetectedFieldPlans,
   CONFIRMATION_SIGNATURES,
   detectConfirmation,
   discoverForm,
-  findFieldSelector,
+  discoverFormFields,
+  fillDetectedField,
   findFileInputSelector,
   findSubmitSelector,
+  formReadiness,
+  type DetectedFieldPlan,
 } from "./_browser-form-discovery.js";
 import {
   detectBlocker,
@@ -299,82 +302,133 @@ export class PuppeteerBrowserApplyDriver implements BrowserApplyPort {
         detail: { kind: "browser", eventId: "form-detected", urlHost: allow.host! },
       });
 
-      // 4. Fill every recognised text field.
-      const fieldSpecs = buildFieldSpecs(input.applicant);
-      for (const spec of fieldSpecs) {
+      // 4. Inspect the actual page fields, then fill/log only fields
+      // that exist on this form. A second pass catches fields that
+      // appear after a dropdown/radio choice triggers validation logic.
+      const handledFieldKeys = new Set<string>();
+      const manualReviewPlans: DetectedFieldPlan[] = [];
+      for (let pass = 0; pass < 2; pass += 1) {
         if (remaining() === 0) return timeoutResult(emitted, allow.host!);
-        if (!spec.value) {
-          await emit({
-            stage: "filling_form",
-            label: `${spec.fieldLabel}: (not configured)`,
-            status: "skipped",
-            at: new Date().toISOString(),
-            detail: {
-              kind: "field",
-              fieldId: spec.fieldId,
-              fieldLabel: spec.fieldLabel,
-              displayValue: "(not configured)",
-              redacted: false,
-            },
-          });
-          continue;
-        }
-        const selector = await findFieldSelector(page, spec.synonyms);
-        if (!selector) {
-          await emit({
-            stage: "filling_form",
-            label: `${spec.fieldLabel}: (field not found on page)`,
-            status: "skipped",
-            at: new Date().toISOString(),
-            detail: {
-              kind: "field",
-              fieldId: spec.fieldId,
-              fieldLabel: spec.fieldLabel,
-              displayValue: "(not on page)",
-              redacted: false,
-            },
-          });
-          continue;
-        }
-        try {
-          await page.type(selector, spec.value, { delay: 5 });
-        } catch (err) {
-          await emit({
-            stage: "filling_form",
-            label: `${spec.fieldLabel}: type failed`,
-            status: "failed",
-            at: new Date().toISOString(),
-            note: err instanceof Error ? err.message : "type() threw",
-            detail: {
-              kind: "field",
-              fieldId: spec.fieldId,
-              fieldLabel: spec.fieldLabel,
-              displayValue: "(type failed)",
-              redacted: false,
-            },
-          });
-          continue;
-        }
-        const display =
-          spec.redact === "none"
-            ? spec.value
-            : maskForLog(spec.value, spec.redact);
+        const fields = await discoverFormFields(page);
+        const plans = buildDetectedFieldPlans(fields, input.applicant);
+        const readiness = formReadiness(plans);
         await emit({
           stage: "filling_form",
-          label: `${spec.fieldLabel}: ${display}`,
+          label:
+            pass === 0
+              ? `Detected ${readiness.requiredCount} required and ${readiness.optionalCount} optional field(s)`
+              : `Dynamic field check: ${readiness.requiredCount} required and ${readiness.optionalCount} optional field(s)`,
           status: "passed",
           at: new Date().toISOString(),
+          note:
+            `${readiness.unsupportedCount} optional unsupported; ` +
+            `${readiness.manualReviewCount} requiring manual review.`,
           detail: {
-            kind: "field",
-            fieldId: spec.fieldId,
-            fieldLabel: spec.fieldLabel,
-            displayValue: display,
-            redacted: spec.redact !== "none",
+            kind: "browser",
+            eventId: pass === 0 ? "fields-detected" : "dynamic-fields-detected",
+            urlHost: allow.host!,
           },
         });
+
+        let filledThisPass = 0;
+        for (const plan of plans) {
+          const fieldKey = `${plan.field.selector}:${plan.field.normalizedLabel}`;
+          if (handledFieldKeys.has(fieldKey)) continue;
+          if (plan.status === "upload") continue;
+          handledFieldKeys.add(fieldKey);
+
+          if (plan.status === "skip-optional" || plan.status === "unsupported") {
+            await emit({
+              stage: "filling_form",
+              label: `${plan.field.label}: skipped`,
+              status: "skipped",
+              at: new Date().toISOString(),
+              note: plan.reason,
+              detail: {
+                kind: "field",
+                fieldId: plan.field.fieldId,
+                fieldLabel: plan.field.label,
+                displayValue: "(skipped)",
+                redacted: false,
+              },
+            });
+            continue;
+          }
+
+          if (plan.status === "manual-review" || !plan.value) {
+            manualReviewPlans.push(plan);
+            await emit({
+              stage: "filling_form",
+              label: `${plan.field.label}: manual review required`,
+              status: "requires_user_input",
+              at: new Date().toISOString(),
+              note: plan.reason,
+              detail: {
+                kind: "field",
+                fieldId: plan.field.fieldId,
+                fieldLabel: plan.field.label,
+                displayValue: "(needs review)",
+                redacted: false,
+              },
+            });
+            continue;
+          }
+
+          try {
+            await delayForInteraction(cfg);
+            const ok = await fillDetectedField(
+              page,
+              plan.field,
+              plan.value,
+              randomInteractionDelay(cfg),
+            );
+            if (!ok) {
+              throw new Error("No matching page control option was available.");
+            }
+          } catch (err) {
+            manualReviewPlans.push(plan);
+            await emit({
+              stage: "filling_form",
+              label: `${plan.field.label}: fill failed`,
+              status: "requires_user_input",
+              at: new Date().toISOString(),
+              note: err instanceof Error ? err.message : "field fill threw",
+              detail: {
+                kind: "field",
+                fieldId: plan.field.fieldId,
+                fieldLabel: plan.field.label,
+                displayValue: "(fill failed)",
+                redacted: false,
+              },
+            });
+            continue;
+          }
+
+          filledThisPass += 1;
+          const display =
+            plan.redaction === "none"
+              ? plan.value
+              : maskForLog(plan.value, plan.redaction);
+          await emit({
+            stage: "filling_form",
+            label: `${plan.field.label}: ${display}`,
+            status: "passed",
+            at: new Date().toISOString(),
+            note: plan.field.required ? "Required field filled." : "Optional field filled.",
+            detail: {
+              kind: "field",
+              fieldId: plan.field.fieldId,
+              fieldLabel: plan.field.label,
+              displayValue: display,
+              redacted: plan.redaction !== "none",
+            },
+          });
+        }
+        if (filledThisPass === 0) break;
+        await delayForInteraction(cfg);
       }
 
-      // 5. Upload resume.
+      // 5. Upload resume when the actual page exposes a file input.
       if (input.resume) {
         const fileSelector = await findFileInputSelector(page);
         if (!fileSelector) {
@@ -439,6 +493,53 @@ export class PuppeteerBrowserApplyDriver implements BrowserApplyPort {
           detail: { kind: "browser", eventId: "resume-missing", urlHost: allow.host! },
         });
       }
+
+      const finalFields = await discoverFormFields(page);
+      const finalPlans = buildDetectedFieldPlans(finalFields, input.applicant);
+      const finalReadiness = formReadiness(finalPlans);
+      const uploadManualPlans = finalPlans.filter(
+        (p) =>
+          p.status === "upload" &&
+          p.field.required &&
+          (!input.resume || !input.resume.bytes),
+      );
+      const finalManual = [
+        ...manualReviewPlans,
+        ...finalPlans.filter((p) => p.status === "manual-review"),
+        ...uploadManualPlans,
+      ];
+      const manualLabels = Array.from(
+        new Set(finalManual.map((p) => p.field.label)),
+      );
+      if (!finalReadiness.ready || manualLabels.length > 0) {
+        const reason =
+          manualLabels.length > 0
+            ? `Manual review required for: ${manualLabels.join(", ")}.`
+            : "Required fields remain unresolved.";
+        await emit({
+          stage: "needs_review",
+          label: "Form is not ready to submit",
+          status: "requires_user_input",
+          at: new Date().toISOString(),
+          note: reason,
+          detail: { kind: "browser", eventId: "submission-not-ready", urlHost: allow.host! },
+        });
+        return {
+          outcome: "manual-review-required",
+          finalStatus: httpStatus,
+          reason,
+          confirmationEvidence: null,
+          steps: emitted,
+        };
+      }
+      await emit({
+        stage: "filling_form",
+        label: "Form ready to submit",
+        status: "passed",
+        at: new Date().toISOString(),
+        note: "All detected required fields were filled or handled.",
+        detail: { kind: "browser", eventId: "submission-ready", urlHost: allow.host! },
+      });
 
       // 6. Final pre-submit blocker scan (covers dynamically-rendered widgets).
       const lateBlocker = await detectBlocker(page);
@@ -733,6 +834,18 @@ function timeoutResult(
   };
 }
 
+function randomInteractionDelay(cfg: BrowserApplyConfig): number {
+  const min = Math.max(0, cfg.interactionDelayMs.min);
+  const max = Math.max(min, cfg.interactionDelayMs.max);
+  return Math.floor(min + Math.random() * (max - min + 1));
+}
+
+async function delayForInteraction(cfg: BrowserApplyConfig): Promise<void> {
+  const ms = randomInteractionDelay(cfg);
+  if (ms <= 0) return;
+  await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 /**
  * Spool the resume bytes to a tmpdir path so Puppeteer's `uploadFile`
  * can pick them up. The file is unlinked on shutdown via the OS
@@ -753,6 +866,9 @@ async function writeTempResume(
 }
 
 export const TEST_ONLY = {
-  buildFieldSpecs,
+  buildDetectedFieldPlans,
+  discoverFormFields,
+  fillDetectedField,
+  formReadiness,
   CONFIRMATION_SIGNATURES,
 };

@@ -45,26 +45,26 @@
 }
 
 :root[data-app-theme="light"] {
-  --bg: #f7f9fb;
-  --bg-2: #eef3f7;
-  --panel: rgba(255, 255, 255, 0.68);
-  --panel-strong: rgba(255, 255, 255, 0.9);
-  --border: rgba(41, 63, 82, 0.13);
-  --border-strong: rgba(33, 54, 74, 0.22);
-  --text: #142130;
-  --text-dim: #4d6174;
-  --muted: #768799;
+  --bg: #e4ebf1;
+  --bg-2: #d7e0e8;
+  --panel: rgba(240, 245, 249, 0.76);
+  --panel-strong: rgba(231, 239, 246, 0.94);
+  --border: rgba(31, 52, 70, 0.16);
+  --border-strong: rgba(28, 46, 64, 0.26);
+  --text: #111c29;
+  --text-dim: #405568;
+  --muted: #687b8d;
   --accent: #176cce;
   --accent-2: #8a55d7;
   --ok: #087f55;
   --warn: #9a5b08;
   --err: #ba3046;
-  --shadow: 0 12px 34px rgba(26, 42, 59, 0.12);
-  --shadow-glow: 0 0 34px rgba(39, 121, 190, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.78);
-  --body-bg-layer-1: radial-gradient(1200px 720px at 50% -12%, rgba(89, 180, 201, 0.20), transparent 60%);
-  --body-bg-layer-2: radial-gradient(1100px 620px at 98% 112%, rgba(218, 169, 86, 0.14), transparent 58%);
-  --body-bg-layer-3: radial-gradient(900px 520px at 0% 110%, rgba(126, 95, 199, 0.11), transparent 60%);
-  --grid-line: rgba(24, 55, 78, 0.045);
+  --shadow: 0 12px 34px rgba(22, 36, 52, 0.16);
+  --shadow-glow: 0 0 34px rgba(39, 121, 190, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.46);
+  --body-bg-layer-1: radial-gradient(1200px 720px at 50% -12%, rgba(64, 142, 165, 0.18), transparent 60%);
+  --body-bg-layer-2: radial-gradient(1100px 620px at 98% 112%, rgba(173, 130, 62, 0.11), transparent 58%);
+  --body-bg-layer-3: radial-gradient(900px 520px at 0% 110%, rgba(94, 74, 158, 0.10), transparent 60%);
+  --grid-line: rgba(20, 46, 66, 0.055);
 
   color-scheme: light;
 }
@@ -260,40 +260,40 @@ code {
   margin: 0;
   font-size: inherit;
   font-weight: 600;
+}
+.brand-refresh {
   display: inline-flex;
   align-items: center;
   gap: 12px;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 3px 4px;
+  margin: -3px -4px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.brand-refresh:hover {
+  background: color-mix(in srgb, var(--panel-soft) 72%, transparent);
+}
+.brand-refresh:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--wazball-ring) 74%, white);
+  outline-offset: 3px;
 }
 .brand-mark {
   position: relative;
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  overflow: visible;
 }
-.brand-mark-ring {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: conic-gradient(from 220deg, #8ab4ff, #c39bff 50%, #6ee7a5 80%, #8ab4ff);
-  filter: blur(0.5px);
-  opacity: 0.85;
-  animation: brand-mark-spin 18s linear infinite;
-}
-.brand-mark-core {
-  position: absolute;
-  inset: 5px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #d8e0ff, #7c9bff 55%, #4a2e9a);
-  box-shadow:
-    0 0 14px rgba(138, 110, 255, 0.6),
-    inset 0 0 8px rgba(255, 255, 255, 0.35);
-}
-@keyframes brand-mark-spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .brand-mark-ring { animation: none; }
+.brand-mark .waz-presence {
+  margin: 0;
+  transform: scale(0.92);
+  transform-origin: center;
 }
 .brand-text {
   display: inline-flex;
@@ -417,8 +417,8 @@ code {
 }
 :root[data-app-theme="light"] .sources-popover {
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(246, 249, 252, 0.98));
-  box-shadow: 0 18px 42px rgba(28, 49, 70, 0.16);
+    linear-gradient(180deg, rgba(238, 244, 249, 0.98), rgba(226, 235, 243, 0.98));
+  box-shadow: 0 18px 42px rgba(24, 42, 60, 0.20);
 }
 :root[data-app-theme="light"] .sources-popover-head {
   border-bottom-color: rgba(41, 63, 82, 0.09);
@@ -2396,19 +2396,6 @@ button.status-pill.status-pill-action:focus-visible {
   font-size: 11.5px;
   line-height: 1.4;
 }
-/* Inside the right-rail Approvals module the outer rail-module head
- * (`<h3>Approvals</h3>`) already labels the panel; collapse the inner
- * ApprovalInbox header so the rail body isn't double-titled. The h2 is
- * kept in the accessibility tree (aria-label on the surrounding
- * <section>) so screen readers still hear "Pending approvals". */
-.rail-module-approvals .approval-inbox-head { display: none; }
-.rail-module-approvals .approval-inbox-empty {
-  padding: 14px 4px 4px;
-  text-align: left;
-  font-size: 12px;
-  color: var(--muted);
-}
-.rail-module-approvals .approval-inbox-list { margin-top: 4px; }
 .approval-inbox-dev {
   margin: 6px 0 0;
   padding: 4px 8px;
@@ -4141,8 +4128,8 @@ button.status-pill.status-pill-action:focus-visible {
 
 :root[data-app-theme="light"] .appearance-popover {
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(247, 250, 252, 0.98));
-  box-shadow: 0 22px 48px rgba(29, 48, 67, 0.18);
+    linear-gradient(180deg, rgba(238, 244, 249, 0.98), rgba(226, 235, 243, 0.98));
+  box-shadow: 0 22px 48px rgba(24, 42, 60, 0.22);
 }
 
 .appearance-row {
@@ -4607,6 +4594,11 @@ button.status-pill.status-pill-action:focus-visible {
  * ------------------------------------------------------------------ */
 .rail-module-jobs .rail-module-body { padding-top: 4px; }
 .jobs-rail-list { gap: 6px; }
+.jobs-rail-low-result {
+  margin: 0 0 6px;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
 .jobs-rail-card {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -6275,11 +6267,10 @@ button.status-pill.status-pill-action:focus-visible {
 .waz-rail-left .hud-widget-google { flex: 7 1 0; min-height: 420px; max-height: none; }
 .waz-rail-left .rail-module[aria-label="Finance"] { flex: 1.6 1 0; min-height: 108px; max-height: 220px; }
 
-/* Right rail: Jobs (large, top) — Approvals — Phone — Social. */
-.waz-rail-right .rail-module[aria-label="Jobs"]      { flex: 5 1 0; min-height: 220px; max-height: none; }
-.waz-rail-right .rail-module[aria-label="Approvals"] { flex: 2.4 1 0; min-height: 140px; }
-.waz-rail-right .rail-module[aria-label="Phone"]     { flex: 2 1 0; min-height: 116px; max-height: 240px; }
-.waz-rail-right .rail-module[aria-label="Social"]    { flex: 3 1 0; min-height: 140px; max-height: 280px; }
+/* Right rail: Jobs (expanded, top) — Phone — Social. */
+.waz-rail-right .rail-module[aria-label="Jobs"]      { flex: 7.4 1 0; min-height: 360px; max-height: none; }
+.waz-rail-right .rail-module[aria-label="Phone"]     { flex: 1.8 1 0; min-height: 116px; max-height: 220px; }
+.waz-rail-right .rail-module[aria-label="Social"]    { flex: 2.8 1 0; min-height: 140px; max-height: 260px; }
 
 /* On very small screens, let the home grow vertically (root
  * CLAUDE.md §13 allows a stack on small viewports). */

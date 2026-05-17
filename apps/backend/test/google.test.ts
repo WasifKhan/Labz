@@ -10,7 +10,7 @@ import type { AppConfig } from "../src/config.js";
 import { GoogleOAuthClient, InMemoryTokenStore } from "../src/providers/google/index.js";
 import { InMemoryApprovalsService } from "../src/services/approvals.js";
 import { InMemoryAuditLog } from "../src/services/audit.js";
-import { GoogleService } from "../src/services/google.js";
+import { GoogleService } from "../src/services/google/index.js";
 
 /**
  * Google integration smoke tests (ADR-0004).

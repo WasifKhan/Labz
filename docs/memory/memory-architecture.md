@@ -187,6 +187,17 @@ Backing services (`apps/backend/src/services/memory/`):
   turn; explicit `/api/context/sync` and scheduled Drive sync own
   refreshes after boot.
 
+Frontend live-session state is separate from this durable store.
+The main widget's visible chat log, active Focus Panel selection,
+voice/listening/speaking/thinking flags, loading/error flags, and
+in-flight tool-call state are disposable. A browser refresh, app
+reopen, or frontend restart initializes those surfaces from scratch:
+no `sessionId` is read from browser storage, stale `#focus=...`
+state is cleared before React mounts, and live API calls are issued
+with browser caching disabled. Persistent conversation rows,
+memory records, preferences, and intentional history surfaces remain
+available through their explicit APIs.
+
 ### Wasif-first transparency principle
 
 Per ADR-0021 §1 and root `CLAUDE.md` §16:

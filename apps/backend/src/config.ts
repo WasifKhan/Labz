@@ -346,6 +346,8 @@ export interface AppConfig {
     linkedinUrl: string | null;
     portfolioUrl: string | null;
     githubUrl: string | null;
+    /** Free-form salary expectation answer used only when an apply page asks. */
+    salaryExpectation?: string | null;
     /** Substring used to detect resume PDFs in Drive (case-insensitive). */
     resumeNameHint: string;
   };

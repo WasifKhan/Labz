@@ -14,6 +14,7 @@ export function loadApplicant(): ApplicantConfig {
     linkedinUrl: readOptional("WAZ_APPLICANT_LINKEDIN_URL"),
     portfolioUrl: readOptional("WAZ_APPLICANT_PORTFOLIO_URL"),
     githubUrl: readOptional("WAZ_APPLICANT_GITHUB_URL"),
+    salaryExpectation: readOptional("WAZ_APPLICANT_SALARY_EXPECTATION"),
     resumeNameHint: readString("WAZ_APPLICANT_RESUME_HINT", "resume"),
   };
 }
@@ -30,5 +31,6 @@ export function redactApplicant(c: ApplicantConfig): Record<string, unknown> {
     linkedinUrlPresent: Boolean(c.linkedinUrl),
     portfolioUrlPresent: Boolean(c.portfolioUrl),
     githubUrlPresent: Boolean(c.githubUrl),
+    salaryExpectationPresent: Boolean(c.salaryExpectation),
   };
 }

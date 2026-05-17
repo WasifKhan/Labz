@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import type { WakeupGreeting } from "../../lib/greeting";
+import { resetSessionId } from "../../lib/sessionId";
 import { __setVoiceCheckVerifierForTests } from "../../lib/voice/check";
 import { __resetStartupVoiceForTests } from "../../lib/voice/startup";
 import { emitVoiceStatus } from "../../lib/voice/status";
@@ -36,6 +37,8 @@ const speakCalls: string[] = [];
 
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
+  window.localStorage.clear();
+  resetSessionId();
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -52,6 +55,8 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  resetSessionId();
+  window.localStorage.clear();
   globalThis.fetch = originalFetch!;
   __setVoiceCheckVerifierForTests(null);
 });
@@ -210,6 +215,35 @@ describe("WazHeader", () => {
     ]);
   });
 
+  it("does not resume a stale persisted chat session after refresh", async () => {
+    const bodies: unknown[] = [];
+    window.localStorage.setItem(
+      "waz.chat.sessionId",
+      "stale-session-from-last-load",
+    );
+    installChatFetch("Fresh Waz instance.", (body) => bodies.push(body));
+    renderHeader();
+    const input = container.querySelector<HTMLTextAreaElement>(
+      "textarea.waz-header-input",
+    )!;
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLTextAreaElement.prototype,
+      "value",
+    )!.set!;
+    await act(async () => {
+      setter.call(input, "fresh start?");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(bodies).toEqual([{ prompt: "fresh start?" }]);
+    expect(window.localStorage.getItem("waz.chat.sessionId")).toBeNull();
+  });
+
   it("hides Claude transcript subtext in the visible reply slot", async () => {
     installChatFetch(
       "● Typecheck clean. Now tests.\n\n" +
@@ -348,7 +382,7 @@ describe("WazHeader", () => {
       "Sorry, I only talk to Wasif",
     );
     expect(commandDriver().sessionMessages).toHaveLength(0);
-    expect(speakCalls).toContain("Sorry, I only talk to Wasif");
+    expect(speakCalls).toContain("Sorry, I only talk to Wa-sif");
   });
 
   it("prepends the 'someone tried to impersonate you' welcomeBack to Waz's next reply after Wasif returns", async () => {
@@ -405,7 +439,7 @@ describe("WazHeader", () => {
       "Nice try. Still not Wasif.",
     );
     expect(commandDriver().sessionMessages).toHaveLength(0);
-    expect(speakCalls).toContain("Nice try. Still not Wasif.");
+    expect(speakCalls).toContain("Nice try. Still not Wa-sif.");
   });
 
   it("ignores passive background speech that is not addressed to Waz", async () => {
@@ -450,9 +484,15 @@ describe("WazHeader", () => {
   });
 });
 
-function installChatFetch(content: string) {
-  globalThis.fetch = (async () =>
-    new Response(
+function installChatFetch(
+  content: string,
+  onBody?: (body: unknown) => void,
+) {
+  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    if (onBody && typeof init?.body === "string") {
+      onBody(JSON.parse(init.body) as unknown);
+    }
+    return new Response(
       JSON.stringify({
         auditId: "audit-test",
         model: "test-model",
@@ -465,7 +505,8 @@ function installChatFetch(content: string) {
         memoryUsed: 1,
       }),
       { status: 200, headers: { "Content-Type": "application/json" } },
-    )) as typeof fetch;
+    );
+  }) as typeof fetch;
 }
 
 class FakeRecognition {

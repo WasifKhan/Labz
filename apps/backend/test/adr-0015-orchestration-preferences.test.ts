@@ -20,7 +20,7 @@ import { GmailDraftSuggestService } from "../src/services/gmail-draft.js";
 import { InMemoryAuditLog } from "../src/services/audit.js";
 import { SqlitePreferencesService } from "../src/services/preferences.js";
 import { PersonalContextService } from "../src/services/personal-context.js";
-import { GoogleService } from "../src/services/google.js";
+import { GoogleService } from "../src/services/google/index.js";
 import { InMemoryApprovalsService } from "../src/services/approvals.js";
 import {
   GoogleOAuthClient,

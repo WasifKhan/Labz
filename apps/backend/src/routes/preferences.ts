@@ -7,6 +7,7 @@ import type {
 } from "@waz/contracts";
 
 import { NotFoundError, ValidationError } from "../errors.js";
+import { jsonObject } from "./_body.js";
 
 /**
  * Durable user-preferences surface (ADR-0015).
@@ -39,10 +40,7 @@ export async function registerPreferencesRoutes(
     Reply: SetUserPreferenceResponse;
   }>("/api/preferences/:key", async (req, reply) => {
     const key = req.params.key;
-    const body = req.body as Partial<SetUserPreferenceRequest> | null | undefined;
-    if (!body || typeof body !== "object") {
-      throw new ValidationError("request body must be a JSON object");
-    }
+    const body = jsonObject<SetUserPreferenceRequest>(req.body);
     if (!("value" in body)) {
       throw new ValidationError("request body must include `value`");
     }

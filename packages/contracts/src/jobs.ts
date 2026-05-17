@@ -1,7 +1,7 @@
 // ---------- Job boards (ADR-0005, Greenhouse / Lever / Ashby) ---------
 
 /** Stable identifier per supported provider. Extending requires an ADR. */
-export type JobProviderId = "greenhouse" | "lever" | "ashby";
+export type JobProviderId = "greenhouse" | "lever" | "ashby" | "remotive";
 
 /** Connection / readiness state for a single job-board provider. */
 export type JobProviderState =
@@ -731,11 +731,21 @@ export interface AvailableJobsResponse {
    */
   standingRuleSuppressedCount: number;
   /**
+   * Number of otherwise eligible rows hidden by the active
+   * two-per-company recommendation budget, including recent successful
+   * applications from the same company.
+   */
+  companyCapSuppressedCount?: number;
+  /** Number of live postings hidden because the provider age exceeded policy. */
+  staleSuppressedCount?: number;
+  /**
    * Number of canonical jobs hidden because the ranking engine
    * produced a `reject` tier (junior, far-below-target comp, non-GTA
    * on-site, …).
    */
   rankRejectedCount: number;
+  /** Target pool size the UI should treat as healthy when enough jobs exist. */
+  targetMinimumJobs?: number;
   timestamp: string;
 }
 

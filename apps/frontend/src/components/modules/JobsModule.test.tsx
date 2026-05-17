@@ -190,6 +190,98 @@ async function renderModule() {
 }
 
 describe("JobsModule rail card — provider labels are hidden", () => {
+  it("requests the healthy target pool and renders every returned eligible job", async () => {
+    const jobs = Array.from({ length: 10 }, (_, i) =>
+      makeJob({
+        id: `cj-${i}`,
+        title: `Eligible Role ${i}`,
+        company: `Company ${i}`,
+        sources: [liveSource("greenhouse")],
+      }),
+    );
+    apiMock.jobs.available.mockResolvedValueOnce({
+      jobs,
+      liveFetchUsed: true,
+      providers: [],
+      discoveredCount: 10,
+      appliedCount: 0,
+      dismissedCount: 0,
+      rankRejectedCount: 0,
+      standingRuleSuppressedCount: 0,
+      targetMinimumJobs: 10,
+      timestamp: "2026-05-14T00:00:00Z",
+    });
+
+    await renderModule();
+
+    expect(apiMock.jobs.available).toHaveBeenCalledWith(10);
+    for (let i = 0; i < 10; i += 1) {
+      expect(container.textContent ?? "").toContain(`Eligible Role ${i}`);
+    }
+    expect(
+      container.querySelectorAll(".jobs-rail-card").length,
+    ).toBe(10);
+  });
+
+  it("explains why the returned eligible pool is below target", async () => {
+    apiMock.jobs.available.mockResolvedValueOnce({
+      jobs: [
+        makeJob({
+          id: "cj-low",
+          title: "Only Visible Role",
+          company: "Low Pool Co",
+          sources: [liveSource("lever")],
+        }),
+      ],
+      liveFetchUsed: true,
+      providers: [],
+      discoveredCount: 12,
+      appliedCount: 2,
+      dismissedCount: 1,
+      rankRejectedCount: 3,
+      standingRuleSuppressedCount: 0,
+      companyCapSuppressedCount: 5,
+      staleSuppressedCount: 0,
+      targetMinimumJobs: 10,
+      timestamp: "2026-05-14T00:00:00Z",
+    });
+
+    await renderModule();
+
+    const txt = container.textContent ?? "";
+    expect(txt).toContain("Only Visible Role");
+    expect(txt).toContain("Showing 1 eligible job");
+    expect(txt).toContain("2 already applied");
+    expect(txt).toContain("5 hidden by the company cap");
+    expect(txt).toContain("3 rejected by fit filters");
+  });
+
+  it("explains an empty eligible pool instead of only saying no jobs", async () => {
+    apiMock.jobs.available.mockResolvedValueOnce({
+      jobs: [],
+      liveFetchUsed: true,
+      providers: [],
+      discoveredCount: 8,
+      appliedCount: 1,
+      dismissedCount: 2,
+      rankRejectedCount: 4,
+      standingRuleSuppressedCount: 1,
+      companyCapSuppressedCount: 0,
+      staleSuppressedCount: 0,
+      targetMinimumJobs: 10,
+      timestamp: "2026-05-14T00:00:00Z",
+    });
+
+    await renderModule();
+
+    const txt = container.textContent ?? "";
+    expect(txt).toContain("Showing 0 eligible jobs");
+    expect(txt).toContain("1 already applied");
+    expect(txt).toContain("2 dismissed");
+    expect(txt).toContain("1 hidden by standing rules");
+    expect(txt).toContain("4 rejected by fit filters");
+  });
+
   it("never renders provider names on a fixture-only row", async () => {
     apiMock.jobs.available.mockResolvedValueOnce({
       jobs: [

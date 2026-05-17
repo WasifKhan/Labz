@@ -16,6 +16,7 @@
 // spoken form only narrates the first ~240 characters.
 
 import type { VoiceProfile } from "./profile";
+import { applyPronunciationHintsForSpeech } from "./pronunciation";
 
 const FENCE_BLOCK_RE = /```[\s\S]*?```/g;
 const INLINE_CODE_RE = /`([^`]+)`/g;
@@ -70,5 +71,5 @@ export function prepareForSpeech(
   if (typeof text !== "string") return null;
   const stripped = stripForSpeech(text);
   if (stripped.length === 0) return null;
-  return truncateToProfile(stripped, profile);
+  return truncateToProfile(applyPronunciationHintsForSpeech(stripped), profile);
 }

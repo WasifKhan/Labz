@@ -184,6 +184,8 @@ export function buildPlan(
       return buildLeverPlan(inputs);
     case "ashby":
       return buildAshbyPlan(inputs);
+    case "remotive":
+      return buildRemotivePlan(inputs);
   }
 }
 
@@ -242,6 +244,24 @@ function buildAshbyPlan(inputs: RunnerInputs): ApplicationProgressStep[] {
   pushResumeStep(steps, now, inputs.resume);
   pushEeoDefaults(steps, now);
   pushSubmitDeferred(steps, now);
+  return steps;
+}
+
+function buildRemotivePlan(inputs: RunnerInputs): ApplicationProgressStep[] {
+  const steps: ApplicationProgressStep[] = [];
+  const now = new Date().toISOString();
+  pushPreparing(steps, now, "Remotive listing");
+  pushApplicantFields(steps, now, inputs.applicant);
+  pushResumeStep(steps, now, inputs.resume);
+  steps.push({
+    stage: "submitting",
+    label: "Open external application link",
+    status: "requires_user_input",
+    at: now,
+    note:
+      "Remotive is a discovery source; the final application happens on the linked employer form.",
+    detail: { kind: "action", actionId: "open-external-apply" },
+  });
   return steps;
 }
 

@@ -120,8 +120,37 @@ describe("OpenAiVoiceService", () => {
     assert.equal(provider.lastInput?.voice, "ash");
     assert.equal(provider.lastInput?.format, "mp3");
     assert.match(provider.lastInput?.instructions ?? "", /chill|laid-back|young/i);
+    assert.match(provider.lastInput?.instructions ?? "", /Wa-sif/);
+    assert.match(provider.lastInput?.instructions ?? "", /Waz-if/);
+    assert.equal(provider.lastInput?.text, "Hey Wa-sif, you're back.");
     assert.equal(result.audio.byteLength, provider.audio.byteLength);
     assert.equal(result.format, "mp3");
+  });
+
+  it("applies Wasif pronunciation hints only to spoken TTS text", async () => {
+    await service.speak({
+      text: "Sorry, I only talk to Wasif. Wasif's profile is ready. Email wasif@example.com stays literal.",
+      instructions: "Keep it relaxed.",
+      profileId: "waz.chill-toronto.v1",
+    });
+
+    assert.equal(
+      provider.lastInput?.text,
+      "Sorry, I only talk to Wa-sif. Wa-sif's profile is ready. Email wasif@example.com stays literal.",
+    );
+    assert.match(provider.lastInput?.instructions ?? "", /soft "Wa\/Was" sound/);
+    assert.match(provider.lastInput?.instructions ?? "", /not "Waz-if"/);
+    assert.match(provider.lastInput?.instructions ?? "", /not .*"Was-eef".*"Wah-seef"/);
+
+    const entries = audit.list({ limit: 16 }).entries;
+    const last = entries[entries.length - 1];
+    assert.ok(last);
+    const detail = last.detail as Record<string, unknown>;
+    assert.equal(
+      detail.textChars,
+      "Sorry, I only talk to Wasif. Wasif's profile is ready. Email wasif@example.com stays literal.".length,
+    );
+    assert.equal("text" in detail, false);
   });
 
   it("honors per-call voice / model / format overrides", async () => {

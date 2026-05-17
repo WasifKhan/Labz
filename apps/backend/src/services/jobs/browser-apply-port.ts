@@ -38,6 +38,7 @@ export type BrowserApplyOutcome =
   | "submitted"
   | "captcha_blocked"
   | "auth_blocked"
+  | "manual-review-required"
   | "disallowed-host"
   | "form-not-detected"
   | "submit-failed"
@@ -71,6 +72,7 @@ export interface BrowserApplyInput {
     linkedinUrl: string | null;
     portfolioUrl: string | null;
     githubUrl: string | null;
+    salaryExpectation?: string | null;
   };
   /** Resume bytes when available; null forces the URL-field fallback. */
   resume: {
@@ -108,6 +110,8 @@ export interface BrowserApplyConfig {
   actionTimeoutMs: number;
   /** Force headless or headful. Default: true (headless). */
   headless: boolean;
+  /** Small reliability delay before/after DOM-dependent interactions. */
+  interactionDelayMs: { min: number; max: number };
 }
 
 export interface BrowserApplyPort {
@@ -143,6 +147,7 @@ export const ALLOWED_HOSTS: Record<JobProviderId, ReadonlySet<string>> = {
   ]),
   lever: new Set(["jobs.lever.co", "hire.lever.co"]),
   ashby: new Set(["jobs.ashbyhq.com"]),
+  remotive: new Set(["remotive.com", "www.remotive.com"]),
 };
 
 /**
@@ -169,6 +174,7 @@ export const DEFAULT_BROWSER_APPLY_CONFIG: BrowserApplyConfig = {
   totalTimeoutMs: 90_000,
   actionTimeoutMs: 15_000,
   headless: true,
+  interactionDelayMs: { min: 15, max: 60 },
 };
 
 /**

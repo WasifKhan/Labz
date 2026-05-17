@@ -152,6 +152,7 @@ export interface CommandContextValue {
     id: string,
     patch: Partial<Omit<CurrentSessionMessage, "id" | "role" | "speaker">>,
   ) => void;
+  clearSessionMessages: () => void;
 }
 
 const CommandCtx = createContext<CommandContextValue | null>(null);
@@ -206,6 +207,10 @@ export function CommandProvider({ children }: { children: ReactNode }) {
     setSessionMessages((prev) => [...prev, message]);
   }, []);
 
+  const clearSessionMessages = useCallback(() => {
+    setSessionMessages([]);
+  }, []);
+
   const updateSessionMessage = useCallback(
     (
       id: string,
@@ -241,9 +246,11 @@ export function CommandProvider({ children }: { children: ReactNode }) {
       sessionMessages,
       appendSessionMessage,
       updateSessionMessage,
+      clearSessionMessages,
     }),
     [
       appendSessionMessage,
+      clearSessionMessages,
       registerHandlers,
       registerEntries,
       registerActiveContext,

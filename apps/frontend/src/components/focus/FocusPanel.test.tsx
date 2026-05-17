@@ -104,10 +104,14 @@ describe("FocusPanel", () => {
     input.remove();
   });
 
-  it("hydrates from #focus=… on mount", () => {
+  it("ignores stale #focus=… on fresh mount so Waz starts idle", () => {
     window.history.replaceState(null, "", "#focus=job:cj-from-url");
     renderHome();
-    expect(driver().focus).toEqual({ kind: "job", id: "cj-from-url" });
+    expect(driver().focus).toBeNull();
+    expect(window.location.hash).toBe("");
+    expect(container.querySelector(".focus-panel")?.getAttribute("data-mode")).toBe(
+      "idle",
+    );
   });
 
   it("writes #focus=… to the URL when focus changes", () => {
@@ -146,6 +150,34 @@ describe("FocusPanel", () => {
     expect(
       container.querySelector('.focus-chat-message-assistant[data-side="incoming"]'),
     ).not.toBeNull();
+  });
+
+  it("returns to Wazball when focus and current-session messages are cleared", () => {
+    renderHome();
+    act(() => {
+      driver().setFocus({ kind: "job", id: "cj-test" });
+      commandDriver().appendSessionMessage({
+        id: "u1",
+        role: "user",
+        speaker: "Wasif",
+        content: "Open this job.",
+        status: "sent",
+      });
+    });
+    expect(container.querySelector(".focus-panel")?.getAttribute("data-mode")).toBe(
+      "active",
+    );
+
+    act(() => {
+      driver().clearFocus();
+      commandDriver().clearSessionMessages();
+    });
+
+    expect(container.querySelector(".focus-panel")?.getAttribute("data-mode")).toBe(
+      "idle",
+    );
+    expect(container.querySelector(".focus-idle")).not.toBeNull();
+    expect(container.querySelector(".focus-chat-log")).toBeNull();
   });
 
   it("shows only top-level Claude bullets from assistant transcript output", () => {

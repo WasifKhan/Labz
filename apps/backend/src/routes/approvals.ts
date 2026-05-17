@@ -6,6 +6,7 @@ import type {
 } from "@waz/contracts";
 
 import { NotFoundError, ValidationError } from "../errors.js";
+import { jsonObject } from "./_body.js";
 
 export async function registerApprovalsRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Reply: ApprovalsListResponse }>("/api/approvals", async () => {
@@ -28,10 +29,7 @@ export async function registerApprovalsRoutes(app: FastifyInstance): Promise<voi
     Reply: ApprovalDecisionResponse;
   }>("/api/approvals/:id/decision", async (req) => {
     const id = req.params.id;
-    const body = req.body as Partial<ApprovalDecisionRequest> | null;
-    if (!body || typeof body !== "object") {
-      throw new ValidationError("request body must be a JSON object");
-    }
+    const body = jsonObject<ApprovalDecisionRequest>(req.body);
     if (body.decision !== "grant" && body.decision !== "deny") {
       throw new ValidationError('decision must be "grant" or "deny"');
     }

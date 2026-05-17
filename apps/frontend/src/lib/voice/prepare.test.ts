@@ -93,4 +93,15 @@ describe("prepareForSpeech", () => {
       "Email sent. Threading preserved. Original message marked read.";
     expect(prepareForSpeech(reply, profile)).toBe(reply);
   });
+
+  it("uses a natural Wa-sif spoken form without changing unrelated text", () => {
+    expect(
+      prepareForSpeech(
+        "Sorry, I only talk to Wasif. Wasif's voice is ready. wasif@example.com stays literal.",
+        profile,
+      ),
+    ).toBe(
+      "Sorry, I only talk to Wa-sif. Wa-sif's voice is ready. wasif@example.com stays literal.",
+    );
+  });
 });

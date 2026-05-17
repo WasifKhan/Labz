@@ -48,7 +48,7 @@ lives here.
      viewing surface — generic, not Google-specific) whose idle
      state shows Waz presence + chat,
    - **module rails** on the left and right with compact glanceable
-     panels (Google, Jobs, Finance, Approvals, …),
+     panels (Google, Jobs, Finance, Phone, Social, …),
    - items clicked in any rail panel render into the Focus Panel.
 
    The page must fit a normal desktop viewport without producing a
@@ -75,7 +75,7 @@ lives here.
     `GmailComposeRenderer`) and live under
     `src/components/focus/renderers/`. Rail-mounted glanceable
     modules are `FooModule` (`JobsModule`, `FinanceModule`,
-    `ApprovalsModule`) and live under `src/components/modules/`.
+    `PhoneModule`) and live under `src/components/modules/`.
     Larger top-level surfaces are `FooPanel` (`FocusPanel`,
     `GooglePanel`, `BankingPanel`). Every file under
     `src/lib/api/` may issue `fetch()` calls; nothing else in the

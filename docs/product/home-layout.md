@@ -498,9 +498,19 @@ inventing them.
 
 `FocusState = FocusSelection | null`. `null` is the idle state and
 renders a calm, decorative WazPresence orb (no helper copy) inside
-the panel body. Clearing focus (Escape, or a `clear` command) brings
-the panel back to idle — but Waz never leaves the screen because the
-header above is the permanent home for the agent.
+the panel body. Fresh page/app instances always start at `null`,
+regardless of any stale URL hash from a previous run; the hash is
+only an in-session navigation aid after the command center mounts.
+Clearing focus (Escape, or a `clear` command) brings the panel back
+to idle — but Waz never leaves the screen because the header above is
+the permanent home for the agent.
+
+The visible chat log in the idle panel is also current-live-session
+state. It is intentionally not restored from `conversation_messages`
+on refresh. The backend persists conversation rows for memory,
+summaries, auditability, and explicit history surfaces, but the main
+widget sends the first chat after a refresh without a previously
+latched `sessionId`, so Wasif sees a clean Waz instance.
 
 ### Renderers
 
@@ -543,11 +553,12 @@ left or right rail. Today's modules:
 
 | Module     | File                                                          | Rail   | Click dispatches                |
 |------------|---------------------------------------------------------------|--------|---------------------------------|
-| Identity   | `components/App.tsx` (`IdentityEntry`)                        | Left   | `profile`                       |
+| Identity   | `components/home/WazHome.tsx` (`IdentityEntry`)               | Top bar | `profile`                      |
 | Google     | `components/GoogleWorkspace.tsx` (`GoogleRails`)              | Left   | `gmail-message` / `calendar-event` / `drive-file` |
 | Jobs       | `components/modules/JobsModule.tsx`                           | Right  | `job` (rail click opens detail; inline Apply button **also** focuses the job and runs the apply workflow inside the Focus Panel) |
-| Finance    | `components/modules/FinanceModule.tsx`                        | Right  | `bank-account`                  |
-| Approvals  | `components/modules/ApprovalsModule.tsx`                      | Right  | `approval` *(via the inbox)*    |
+| Finance    | `components/modules/FinanceModule.tsx`                        | Left   | `bank-account`                  |
+| Phone      | `components/modules/PhoneModule.tsx`                          | Right  | phone presence/status           |
+| Social     | `components/modules/SocialModule.tsx`                         | Right  | social presence/status          |
 
 ### Identity entry
 
@@ -712,7 +723,7 @@ export function MyModule() {
 2. Add a renderer for the kind(s) it dispatches (see §4).
 3. Drop the new module into `App.tsx`'s left or right rail.
 
-Rails are unordered lists conceptually. If the right rail starts to
+Rails are unordered lists conceptually. If either rail starts to
 host more than ~4 modules in practice, it should grow a **tab strip**
 or **collapsible group headers** rather than an even longer scroll
 column — but the page-level rule (no body scroll) still applies.

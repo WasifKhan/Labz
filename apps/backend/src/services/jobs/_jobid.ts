@@ -18,7 +18,12 @@ export function parseJobId(jobId: string): {
   }
   const provider = jobId.slice(0, idx);
   const externalId = jobId.slice(idx + 1);
-  if (provider !== "greenhouse" && provider !== "lever" && provider !== "ashby") {
+  if (
+    provider !== "greenhouse" &&
+    provider !== "lever" &&
+    provider !== "ashby" &&
+    provider !== "remotive"
+  ) {
     throw new ValidationError(`Unsupported provider "${provider}".`);
   }
   if (externalId.length === 0) {

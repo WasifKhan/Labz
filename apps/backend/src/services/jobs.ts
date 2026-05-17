@@ -42,6 +42,7 @@ import {
   AshbyProvider,
   GreenhouseProvider,
   LeverProvider,
+  RemotiveProvider,
   type JobProvider,
   type ProviderConfig,
 } from "../providers/jobs/index.js";
@@ -57,6 +58,10 @@ import {
 import { DismissedJobsRepository } from "./jobs/dismissed.js";
 import { DismissRulesRepository } from "./jobs/dismiss-rules.js";
 import { JobDiscoveryService } from "./jobs/discovery.js";
+import {
+  decideJobEligibility,
+  type JobEligibilityDecision,
+} from "./jobs/eligibility.js";
 import { JobUrlValidator } from "./jobs/url-validator.js";
 import { SqliteUrlVerdictStore } from "./jobs/url-verdict-store.js";
 import { runApplication, type ValidationProbe } from "./jobs/application-runner.js";
@@ -86,6 +91,9 @@ const MAX_LIVE_POSTING_AGE_DAYS = 30;
 
 const MAX_AVAILABLE_JOBS_PER_COMPANY = 2;
 const RECENT_APPLICATION_COMPANY_CAP_DAYS = 14;
+const TARGET_AVAILABLE_JOBS = 10;
+const AVAILABLE_DISCOVERY_OVERFETCH_FACTOR = 20;
+const MAX_AVAILABLE_DISCOVERY_PER_PROVIDER = 200;
 
 /**
  * Jobs service — fixture-first listing providers + per-canonical
@@ -175,11 +183,38 @@ export class JobsService {
       liveBoardSlugs: config.jobs.ashbyOrgs,
       timeoutMs,
     };
-    this.providers = new Map<JobProviderId, JobProvider>([
-      ["greenhouse", overrides.providers?.greenhouse ?? new GreenhouseProvider(ghCfg)],
-      ["lever", overrides.providers?.lever ?? new LeverProvider(lvCfg)],
-      ["ashby", overrides.providers?.ashby ?? new AshbyProvider(ashCfg)],
-    ]);
+    const providers: Array<[JobProviderId, JobProvider]> = [];
+    if (mode === "fixture" || config.jobs.greenhouseBoards.length > 0) {
+      providers.push([
+        "greenhouse",
+        overrides.providers?.greenhouse ?? new GreenhouseProvider(ghCfg),
+      ]);
+    }
+    if (mode === "fixture" || config.jobs.leverCompanies.length > 0) {
+      providers.push([
+        "lever",
+        overrides.providers?.lever ?? new LeverProvider(lvCfg),
+      ]);
+    }
+    if (mode === "fixture" || config.jobs.ashbyOrgs.length > 0) {
+      providers.push([
+        "ashby",
+        overrides.providers?.ashby ?? new AshbyProvider(ashCfg),
+      ]);
+    }
+    if (mode === "live") {
+      providers.push([
+        "remotive",
+        overrides.providers?.remotive ??
+          new RemotiveProvider({
+            mode,
+            liveBoardSlug: null,
+            liveBoardSlugs: [],
+            timeoutMs,
+          }),
+      ]);
+    }
+    this.providers = new Map<JobProviderId, JobProvider>(providers);
     this.urlValidator =
       overrides.urlValidator ??
       new JobUrlValidator({ store: new SqliteUrlVerdictStore(db) });
@@ -686,15 +721,30 @@ export class JobsService {
    *     cap, so the feed cannot be dominated by a company Wasif has
    *     already applied to in the last 14 days.
    */
-  async listAvailableJobs(perProvider = 5): Promise<AvailableJobsResponse> {
+  async listAvailableJobs(
+    perProvider = TARGET_AVAILABLE_JOBS,
+  ): Promise<AvailableJobsResponse> {
     this.allow("jobs.available.read");
-    const refresh = await this.discovery.refreshAll(perProvider);
+    const targetCount = clamp(perProvider, TARGET_AVAILABLE_JOBS, 50);
+    const discoveryPerProvider = clamp(
+      targetCount * AVAILABLE_DISCOVERY_OVERFETCH_FACTOR,
+      TARGET_AVAILABLE_JOBS,
+      MAX_AVAILABLE_DISCOVERY_PER_PROVIDER,
+    );
+    const refresh = await this.discovery.refreshAll(discoveryPerProvider);
     const applied = this.attempts.liveCanonicalJobIds();
     const dismissedIds = this.dismissed.dismissedCanonicalJobIds();
     const dismissedHashes = this.dismissed.dismissedCanonicalHashes();
     const excluded = new Set<string>(applied);
     for (const id of dismissedIds) excluded.add(id);
     let available = this.canonical.listAvailable(excluded);
+    // The canonical store is durable, so it can contain rows from a
+    // previously configured source. The active feed must reflect the
+    // currently configured provider set; otherwise old company-slug
+    // rows can leak back after switching to broad discovery.
+    available = available.filter((j) =>
+      j.sources.some((s) => this.providers.has(s.provider)),
+    );
     // Hash-level filter catches the case where the canonical row is
     // re-discovered under a new id but the same identity hash. The
     // dismissed row's `canonical_hash` mirrors the canonical row's
@@ -733,27 +783,37 @@ export class JobsService {
         },
       });
     }
+    const eligibilityRows = available.map((job) => ({
+      job,
+      eligibility: decideJobEligibility(job),
+    }));
+    const eligibleRows = eligibilityRows.filter((row) => row.eligibility.eligible);
+    const eligibilityRejected = eligibilityRows.filter(
+      (row) => !row.eligibility.eligible,
+    );
+    available = eligibleRows.map((row) => row.job);
+    this.auditEligibilityDecisions(eligibilityRows);
+
     // Profile-aware ranking with progressive relaxation. The strict
-    // pass runs first (hard-reject junior + non-GTA on-site); when the
+    // pass runs first (hard-reject non-GTA on-site); when the
     // resulting kept set is sparse, we relax one knob at a time until
     // we have at least MIN_KEPT rows or run out of relaxations. The
     // user's brief is explicit: "Do not apply strict filters that make
     // the widget empty unless there is genuinely no available source
-    // data." Title-only relaxation isn't a knob here — the ranker
-    // already lets weak/non-target titles through; only the two
-    // hard-reject gates are progressively softened.
+    // data." Title-only relaxation is not a knob here, and the
+    // eligibility gate above never relaxes non-engineering, junior,
+    // or known-below-threshold compensation rejects.
     //
     // Order of relaxations:
     //   1. strict (default policy)
-    //   2. relax junior reject (lets senior-adjacent titles surface)
-    //   3. relax both junior + non-GTA reject (lets distant on-site
-    //      surface; matching jobs still rank low and carry the
+    //   2. relax non-GTA reject (lets distant on-site surface when
+    //      there are otherwise too few eligible roles; matching jobs
+    //      still rank low and carry the
     //      "Wrong location" tag so the UI is honest about why)
     const MIN_KEPT = 5;
     const PASSES: { hardRejectJunior: boolean; hardRejectNonGta: boolean }[] = [
       { hardRejectJunior: true, hardRejectNonGta: true },
-      { hardRejectJunior: false, hardRejectNonGta: true },
-      { hardRejectJunior: false, hardRejectNonGta: false },
+      { hardRejectJunior: true, hardRejectNonGta: false },
     ];
     type ScoredRow = CanonicalJob & {
       match: ReturnType<typeof scoreCanonicalJob>;
@@ -771,7 +831,7 @@ export class JobsService {
       usedPass = i;
       if (kept.length >= MIN_KEPT) break;
     }
-    const rankRejectedCount = scored.length - kept.length;
+    const rankRejectedCount = eligibilityRejected.length + scored.length - kept.length;
     // Sort by score descending. Ties break by recency (the canonical
     // list is already returned in `updated_at DESC` order, so a stable
     // sort preserves recency within tied score buckets).
@@ -783,6 +843,7 @@ export class JobsService {
     const recentAppliedByCompany =
       this.attempts.recentAppliedCompanyCounts(recentWindowStart);
     const visibleByCompany = new Map<string, number>();
+    let companyCapSuppressedCount = 0;
     kept = kept.filter((job) => {
       const company = normalizeCompany(job.company);
       if (!company) return true;
@@ -790,9 +851,15 @@ export class JobsService {
       const remaining =
         MAX_AVAILABLE_JOBS_PER_COMPANY -
         Math.min(recentApplied, MAX_AVAILABLE_JOBS_PER_COMPANY);
-      if (remaining <= 0) return false;
+      if (remaining <= 0) {
+        companyCapSuppressedCount += 1;
+        return false;
+      }
       const visible = visibleByCompany.get(company) ?? 0;
-      if (visible >= remaining) return false;
+      if (visible >= remaining) {
+        companyCapSuppressedCount += 1;
+        return false;
+      }
       visibleByCompany.set(company, visible + 1);
       return true;
     });
@@ -821,9 +888,57 @@ export class JobsService {
       appliedCount: applied.size,
       dismissedCount: dismissedIds.size,
       standingRuleSuppressedCount,
+      companyCapSuppressedCount,
+      staleSuppressedCount,
       rankRejectedCount,
+      targetMinimumJobs: TARGET_AVAILABLE_JOBS,
       timestamp: new Date().toISOString(),
     };
+  }
+
+  private auditEligibilityDecisions(
+    rows: Array<{ job: CanonicalJob; eligibility: JobEligibilityDecision }>,
+  ): void {
+    if (rows.length === 0) return;
+    const accepted = rows.filter((row) => row.eligibility.eligible);
+    const rejected = rows.filter((row) => !row.eligibility.eligible);
+    const rejectedByReason: Record<string, number> = {};
+    for (const row of rejected) {
+      rejectedByReason[row.eligibility.reasonCode] =
+        (rejectedByReason[row.eligibility.reasonCode] ?? 0) + 1;
+    }
+    this.audit.append({
+      actor: "backend.services.jobs",
+      actionClass: "jobs.available.read",
+      riskClass: "low",
+      reversibility: "reversible",
+      target: "jobs:eligibility",
+      outcome: rejected.length > 0 ? "partial" : "success",
+      detail: {
+        evaluatedCount: rows.length,
+        acceptedCount: accepted.length,
+        rejectedCount: rejected.length,
+        rejectedByReason,
+        acceptedSamples: accepted.slice(0, 5).map((row) => ({
+          id: row.job.id,
+          title: row.job.title,
+          company: row.job.company,
+          reasonCode: row.eligibility.reasonCode,
+          salaryStatus: row.eligibility.salary.status,
+          alignmentScore: row.eligibility.alignment.score,
+        })),
+        rejectedSamples: rejected.slice(0, 8).map((row) => ({
+          id: row.job.id,
+          title: row.job.title,
+          company: row.job.company,
+          reasonCode: row.eligibility.reasonCode,
+          salaryStatus: row.eligibility.salary.status,
+          engineering: row.eligibility.engineering.isEngineering,
+          alignmentScore: row.eligibility.alignment.score,
+          concerns: row.eligibility.concerns.slice(0, 4),
+        })),
+      },
+    });
   }
 
   // ---- Dismissals (ADR-0013) ------------------------------------------
@@ -1252,6 +1367,25 @@ export class JobsService {
       if (browserOutcome && browserOutcome.outcome === "auth_blocked") {
         this.attempts.update(claim.record.id, {
           status: "needs_user_action",
+          needsUserReviewReason: browserOutcome.reason,
+          progressSteps: browserOutcome.steps,
+          completed: true,
+        });
+        const refreshed = this.attempts.get(claim.record.id)!;
+        return {
+          record: refreshed,
+          created: true,
+          warnings: [...ruleOverrideWarnings, ...prepared.warnings],
+          reason: browserOutcome.reason,
+          timestamp: new Date().toISOString(),
+        };
+      }
+      if (
+        browserOutcome &&
+        browserOutcome.outcome === "manual-review-required"
+      ) {
+        this.attempts.update(claim.record.id, {
+          status: "needs_user_review",
           needsUserReviewReason: browserOutcome.reason,
           progressSteps: browserOutcome.steps,
           completed: true,
@@ -1702,6 +1836,7 @@ export class JobsService {
         linkedinUrl: applicant.linkedinUrl,
         portfolioUrl: applicant.portfolioUrl,
         githubUrl: applicant.githubUrl,
+        salaryExpectation: applicant.salaryExpectation,
       },
       resume: resume
         ? {

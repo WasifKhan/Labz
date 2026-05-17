@@ -94,6 +94,7 @@ export function buildProviderPreview(
     greenhouse: "greenhouse:application",
     lever: "lever:application",
     ashby: "ashby:application",
+    remotive: "remotive:external-apply",
   };
   const lines = [
     `Role: ${jobTitle}`,

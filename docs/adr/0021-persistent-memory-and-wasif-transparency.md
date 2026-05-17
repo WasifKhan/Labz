@@ -104,10 +104,11 @@ Eight new action classes, all low-risk + no fresh approval:
 
 ### 5. Wire-up
 
-- `POST /api/chat` now threads `sessionId` (client-stable, latched
-  in localStorage). The chat service appends the user turn, runs
-  retrieval, injects memory + history + rolling-summary blocks into
-  the system prompt, appends the assistant turn, and runs
+- `POST /api/chat` now threads `sessionId` (client-stable for the
+  current live frontend instance only). The chat service appends the
+  user turn, runs retrieval, injects memory + history +
+  rolling-summary blocks into the system prompt, appends the
+  assistant turn, and runs
   best-effort extraction. The response echoes the canonical
   `sessionId` and per-message ids.
 - New routes: `GET /api/context/startup`, `GET /api/memory`,
@@ -133,6 +134,11 @@ recall without changing callers. Default cap is 12 records and
 - Reloads, restarts, and new sessions all keep Wasif's
   preferences, corrections, instructions, and ongoing-thread
   context.
+- Refreshing, reopening, or restarting the frontend does **not**
+  visually resume a stale live chat thread. The persisted
+  conversation log remains available through deliberate history /
+  memory surfaces, but the main widget starts each app instance with
+  no latched `sessionId` and an empty current-session chat log.
 - Drive truth/diary content is honoured incrementally — no
   redundant LLM passes on unchanged files.
 - The audit log records every memory read/write/delete so an

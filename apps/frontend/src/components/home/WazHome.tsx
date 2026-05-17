@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useState, type ChangeEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ChangeEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import type {
   GoogleStatusResponse,
   HealthResponse,
@@ -17,15 +24,14 @@ import {
 import { useStartupContext } from "../../lib/useStartupContext";
 import { useWakeupGreeting } from "../../lib/useWakeupGreeting";
 import { ErrorBoundary } from "../ErrorBoundary";
-import { type WazState } from "../WazPresence";
+import { WazPresence, type WazState } from "../WazPresence";
 import { GoogleRails, InboxRefreshProvider } from "../GoogleWorkspace";
 import { FocusProvider, useFocus, isFocused } from "../focus/context";
 import { FocusPanel } from "../focus/FocusPanel";
-import { CommandProvider } from "../command/context";
+import { CommandProvider, useCommand } from "../command/context";
 import { WazHeader } from "../command/WazHeader";
 import { JobsModule } from "../modules/JobsModule";
 import { FinanceModule } from "../modules/FinanceModule";
-import { ApprovalsModule } from "../modules/ApprovalsModule";
 import { PhoneModule } from "../modules/PhoneModule";
 import { HealthModule } from "../modules/HealthModule";
 import { SocialModule } from "../modules/SocialModule";
@@ -52,10 +58,22 @@ import { WeatherStatus } from "../WeatherStatus";
  * named banner under the top bar, not as silently-degraded panels.
  */
 export function WazHome() {
+  return (
+    <FocusProvider>
+      <CommandProvider>
+        <WazHomeContent />
+      </CommandProvider>
+    </FocusProvider>
+  );
+}
+
+function WazHomeContent() {
   const [wazState, setWazState] = useState<WazState>("idle");
   const [health, setHealth] = useState<Loadable<HealthResponse>>({ state: "loading" });
   const [status, setStatus] = useState<Loadable<StatusResponse>>({ state: "loading" });
   const [gstatus, setGstatus] = useState<Loadable<GoogleStatusResponse>>({ state: "loading" });
+  const { clearFocus } = useFocus();
+  const { clearSessionMessages } = useCommand();
 
   const devMode = useMemo(() => {
     if (typeof window === "undefined") return false;
@@ -117,11 +135,19 @@ export function WazHome() {
     appMode: devMode ? "dev" : "prod",
   });
 
+  const handleBackgroundPointerDown = useCallback(
+    (event: ReactPointerEvent<HTMLElement>) => {
+      if (event.button !== 0) return;
+      if (!isBackgroundFocusResetTarget(event.target)) return;
+      clearFocus();
+      clearSessionMessages();
+    },
+    [clearFocus, clearSessionMessages],
+  );
+
   return (
-    <FocusProvider>
-      <CommandProvider>
-        <InboxRefreshProvider>
-        <main className="waz-home">
+    <InboxRefreshProvider>
+      <main className="waz-home" onPointerDownCapture={handleBackgroundPointerDown}>
           <TopBar
             health={health}
             status={status}
@@ -141,8 +167,7 @@ export function WazHome() {
             aria-label="Waz command center"
           >
             {/* Left rail (top-to-bottom): Google (Inbox / Calendar /
-                Drive) and Finance. Jobs lives in the right rail
-                alongside Approvals. */}
+                Drive) and Finance. Jobs lives in the right rail. */}
             <aside className="waz-rail waz-rail-left" aria-label="Left rail">
               <ErrorBoundary label="Google module">
                 <section
@@ -185,14 +210,11 @@ export function WazHome() {
               {devMode ? <StatePicker value={wazState} onChange={setWazState} /> : null}
             </div>
 
-            {/* Right rail (top-to-bottom): Jobs (top, sized to mirror
-                what Approvals used to occupy), Approvals just below
-                it, then Phone and Social. */}
+            {/* Right rail (top-to-bottom): Jobs, Phone, Social. */}
             <aside className="waz-rail waz-rail-right" aria-label="Right rail">
               <ErrorBoundary label="Jobs module">
                 <JobsModule />
               </ErrorBoundary>
-              <ApprovalsModule />
               <ErrorBoundary label="Phone module">
                 <PhoneModule />
               </ErrorBoundary>
@@ -203,11 +225,34 @@ export function WazHome() {
           </section>
 
           <StatusFooter health={health} status={status} />
-        </main>
-        </InboxRefreshProvider>
-      </CommandProvider>
-    </FocusProvider>
+      </main>
+    </InboxRefreshProvider>
   );
+}
+
+const FOCUS_RESET_PROTECTED_SELECTOR = [
+  "a",
+  "button",
+  "details",
+  "input",
+  "select",
+  "summary",
+  "textarea",
+  "[role='button']",
+  "[data-focus-reset-boundary]",
+  ".appearance-popover",
+  ".config-banner",
+  ".focus-panel",
+  ".hud-widget",
+  ".rail-module",
+  ".waz-header",
+  ".waz-status-footer",
+  ".waz-top-bar",
+].join(",");
+
+export function isBackgroundFocusResetTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  return !target.closest(FOCUS_RESET_PROTECTED_SELECTOR);
 }
 
 /**
@@ -301,13 +346,7 @@ function TopBar({
     <header className="waz-top-bar">
       <div className="waz-top-bar-left">
         <h1 className="brand" aria-label="Waz">
-          <span className="brand-mark" aria-hidden="true">
-            <span className="brand-mark-ring" />
-            <span className="brand-mark-core" />
-          </span>
-          <span className="brand-text">
-            <span className="brand-name">Waz</span>
-          </span>
+          <WazBrandButton />
         </h1>
       </div>
 
@@ -345,6 +384,33 @@ function TopBar({
       </div>
     </header>
   );
+}
+
+export function WazBrandButton({
+  onRefresh = reloadCurrentPage,
+}: {
+  onRefresh?: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="brand-refresh"
+      onClick={onRefresh}
+      aria-label="Refresh Waz"
+      title="Refresh Waz"
+    >
+      <span className="brand-mark" aria-hidden="true">
+        <WazPresence state="idle" size={34} label="WazBall" />
+      </span>
+      <span className="brand-text">
+        <span className="brand-name">Waz</span>
+      </span>
+    </button>
+  );
+}
+
+function reloadCurrentPage(): void {
+  window.location.reload();
 }
 
 /**

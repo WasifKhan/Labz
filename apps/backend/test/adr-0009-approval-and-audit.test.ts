@@ -1119,7 +1119,7 @@ describe("ADR-0009 §3 — high-risk classes reject reuse of a single approval i
 //    plus one service-level escalation integration check.
 // ---------------------------------------------------------------------------
 
-import { classifyCalendarModifyAction } from "../src/services/google-mutations.js";
+import { classifyCalendarModifyAction } from "../src/services/google-mutations/index.js";
 
 /**
  * The exported helper has the signature:

@@ -15,6 +15,7 @@
 //     blob doesn't leak across utterances.
 
 import { styleDirectionFor, type VoiceProfile } from "../profile";
+import { applyPronunciationHintsForSpeech } from "../pronunciation";
 import { classifyPlayError, emitVoiceStatus } from "../status";
 
 import type {
@@ -157,7 +158,7 @@ export class ServerTtsAdapter implements VoiceAdapter {
   ): Promise<PendingAudio | null> {
     const url = `${this.base}/api/voice/speak`;
     const body = JSON.stringify({
-      text,
+      text: applyPronunciationHintsForSpeech(text),
       instructions: styleDirectionFor(profile),
       profileId: profile.id,
     });

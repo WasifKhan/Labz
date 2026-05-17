@@ -497,7 +497,7 @@ async function loadClassifier(): Promise<
   | null
 > {
   try {
-    const mod = (await import("../src/services/google-mutations.js")) as Record<string, unknown>;
+    const mod = (await import("../src/services/google-mutations/index.js")) as Record<string, unknown>;
     const fn = mod["classifyCalendarModifyAction"];
     if (typeof fn === "function") {
       const helper = fn as (

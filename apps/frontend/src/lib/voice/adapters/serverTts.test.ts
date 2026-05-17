@@ -90,13 +90,15 @@ describe("ServerTtsAdapter.speak", () => {
       "application/json",
     );
     const body = JSON.parse(init.body as string) as Record<string, unknown>;
-    expect(body.text).toBe("Hey Wasif, you're back.");
+    expect(body.text).toBe("Hey Wa-sif, you're back.");
     expect(body.profileId).toBe(WAZ_VOICE_PROFILE.id);
     // The stylePrompt drives the chill / young-adult delivery on the
     // neural-TTS adapter; verify it surfaces in instructions.
     expect(String(body.instructions).toLowerCase()).toMatch(
       /(chill|laid[- ]?back|young|toronto|north american)/,
     );
+    expect(String(body.instructions)).toMatch(/Wa-sif/);
+    expect(String(body.instructions)).toMatch(/Waz-if/);
   });
 
   it("uses same-origin /api when local Compose exposes VITE_BACKEND_URL as backend service name", async () => {

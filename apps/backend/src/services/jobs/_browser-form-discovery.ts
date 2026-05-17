@@ -16,6 +16,58 @@ export interface FieldSpec {
   redact: "email" | "phone" | "text" | "none";
 }
 
+export type DetectedFieldKind =
+  | "text"
+  | "textarea"
+  | "select"
+  | "checkbox"
+  | "radio"
+  | "file"
+  | "unsupported";
+
+export type DetectedFieldCategory =
+  | "full-name"
+  | "first-name"
+  | "last-name"
+  | "email"
+  | "phone"
+  | "location"
+  | "linkedin"
+  | "portfolio"
+  | "github"
+  | "resume"
+  | "work-authorization"
+  | "salary"
+  | "eeo"
+  | "custom-question"
+  | "unsupported";
+
+export interface DetectedFormField {
+  fieldId: string;
+  selector: string;
+  kind: DetectedFieldKind;
+  label: string;
+  normalizedLabel: string;
+  required: boolean;
+  category: DetectedFieldCategory;
+  options: string[];
+}
+
+export type FieldPlanStatus =
+  | "fillable"
+  | "upload"
+  | "skip-optional"
+  | "manual-review"
+  | "unsupported";
+
+export interface DetectedFieldPlan {
+  field: DetectedFormField;
+  status: FieldPlanStatus;
+  value: string | null;
+  redaction: "email" | "phone" | "text" | "none";
+  reason: string;
+}
+
 export interface ConfirmationSignature {
   /** Substring matched (case-insensitive) against the page body text. */
   bodyText: string;
@@ -105,6 +157,173 @@ export async function discoverForm(page: PuppeteerPage): Promise<{
   })()`);
 }
 
+export async function discoverFormFields(
+  page: PuppeteerPage,
+): Promise<DetectedFormField[]> {
+  const raw = (await page.evaluate(`(() => {
+    function normalize(s) {
+      return (s || "")
+        .replace(/\\s+/g, " ")
+        .replace(/[*:]+$/g, "")
+        .trim();
+    }
+    function cssEscape(s) {
+      return s.replace(/([^a-zA-Z0-9_-])/g, "\\\\$1");
+    }
+    function selectorFor(n, index) {
+      const tag = n.tagName.toLowerCase();
+      if (n.id) return "#" + cssEscape(n.id);
+      const name = n.getAttribute("name");
+      if (name) return tag + '[name="' + name.replace(/"/g, '\\\\"') + '"]';
+      const aria = n.getAttribute("aria-label");
+      if (aria) return tag + '[aria-label="' + aria.replace(/"/g, '\\\\"') + '"]';
+      const placeholder = n.getAttribute("placeholder");
+      if (placeholder) return tag + '[placeholder="' + placeholder.replace(/"/g, '\\\\"') + '"]';
+      return tag + '[data-waz-field-index="' + index + '"]';
+    }
+    function labelFor(n) {
+      const parts = [];
+      const inputType = (n.getAttribute("type") || "").toLowerCase();
+      const groupFirst = inputType === "radio" || inputType === "checkbox";
+      if (groupFirst) {
+        const group = n.closest("fieldset, [role='group'], [aria-labelledby]");
+        if (group) {
+          const legend = group.querySelector("legend");
+          if (legend) parts.push(legend.textContent || "");
+          const labelledBy = group.getAttribute("aria-labelledby");
+          if (labelledBy) {
+            for (const key of labelledBy.split(/\\s+/)) {
+              const el = document.getElementById(key);
+              if (el) parts.push(el.textContent || "");
+            }
+          }
+        }
+      }
+      const id = n.id;
+      if (id) {
+        const explicit = document.querySelector('label[for="' + CSS.escape(id) + '"]');
+        if (explicit) parts.push(explicit.textContent || "");
+      }
+      const label = n.closest("label");
+      if (label) parts.push(label.textContent || "");
+      const group = groupFirst ? null : n.closest("fieldset, [role='group'], [aria-labelledby]");
+      if (!groupFirst && group) {
+        const legend = group.querySelector("legend");
+        if (legend) parts.push(legend.textContent || "");
+        const labelledBy = group.getAttribute("aria-labelledby");
+        if (labelledBy) {
+          for (const key of labelledBy.split(/\\s+/)) {
+            const el = document.getElementById(key);
+            if (el) parts.push(el.textContent || "");
+          }
+        }
+      }
+      parts.push(
+        n.getAttribute("aria-label") || "",
+        n.getAttribute("placeholder") || "",
+        n.getAttribute("name") || "",
+        n.id || "",
+      );
+      const first = parts.map(normalize).find(Boolean);
+      return first || "Unlabeled field";
+    }
+    function controlLabelFor(n) {
+      const parts = [];
+      if (n.id) {
+        const explicit = document.querySelector('label[for="' + CSS.escape(n.id) + '"]');
+        if (explicit) parts.push(explicit.textContent || "");
+      }
+      const label = n.closest("label");
+      if (label) parts.push(label.textContent || "");
+      parts.push(n.value || "", n.getAttribute("aria-label") || "");
+      return normalize(parts.join(" "));
+    }
+    function isRequired(n, label) {
+      const aria = (n.getAttribute("aria-required") || "").toLowerCase();
+      const container = n.closest("[aria-required='true'], .required, [class*='required' i]");
+      return Boolean(
+        n.required ||
+          aria === "true" ||
+          container ||
+          /\\*/.test(label || "") ||
+          /required/i.test(n.getAttribute("data-qa") || ""),
+      );
+    }
+    function kindFor(n) {
+      const tag = n.tagName.toLowerCase();
+      if (tag === "textarea") return "textarea";
+      if (tag === "select") return "select";
+      if (tag !== "input") return "unsupported";
+      const type = (n.getAttribute("type") || "text").toLowerCase();
+      if (type === "file") return "file";
+      if (type === "checkbox") return "checkbox";
+      if (type === "radio") return "radio";
+      if (["text", "email", "tel", "url", "number", "search"].includes(type)) {
+        return "text";
+      }
+      return "unsupported";
+    }
+    function optionLabels(n) {
+      const tag = n.tagName.toLowerCase();
+      if (tag === "select") {
+        return Array.from(n.options || [])
+          .map(function (o) { return normalize(o.textContent || o.value || ""); })
+          .filter(Boolean);
+      }
+      const type = (n.getAttribute("type") || "").toLowerCase();
+      if (type === "radio") {
+        const name = n.getAttribute("name");
+        if (!name) return [];
+        return Array.from(document.querySelectorAll('input[type="radio"][name="' + name.replace(/"/g, '\\\\"') + '"]'))
+          .map(controlLabelFor)
+          .map(normalize)
+          .filter(Boolean);
+      }
+      return [];
+    }
+    const nodes = Array.from(document.querySelectorAll(
+      'input:not([type="hidden"]):not([type="submit"]):not([type="button"]), textarea, select',
+    ));
+    return nodes
+      .filter(function (n) {
+        const rect = n.getBoundingClientRect();
+        const type = (n.getAttribute("type") || "").toLowerCase();
+        return type === "file" || rect.width > 0 || rect.height > 0;
+      })
+      .map(function (n, index) {
+        if (!n.id && !n.getAttribute("name") && !n.getAttribute("aria-label") && !n.getAttribute("placeholder")) {
+          n.setAttribute("data-waz-field-index", String(index));
+        }
+        const label = labelFor(n);
+        return {
+          fieldId: (n.getAttribute("name") || n.id || "field-" + index).toString(),
+          selector: selectorFor(n, index),
+          kind: kindFor(n),
+          label: normalize(label),
+          required: isRequired(n, label),
+          options: optionLabels(n),
+        };
+      });
+  })()`)) as Array<{
+    fieldId: string;
+    selector: string;
+    kind: DetectedFieldKind;
+    label: string;
+    required: boolean;
+    options: string[];
+  }>;
+
+  return raw.map((field) => {
+    const normalizedLabel = normalizeFieldLabel(field.label);
+    return {
+      ...field,
+      fieldId: normalizeFieldId(field.fieldId || field.label),
+      normalizedLabel,
+      category: classifyField(normalizedLabel, field.kind),
+    };
+  });
+}
+
 /**
  * Find the first `input`/`textarea` whose attributes match any of the
  * synonyms. Match is `(name|id|placeholder|aria-label).toLowerCase()
@@ -177,6 +396,69 @@ export async function findSubmitSelector(page: PuppeteerPage): Promise<string | 
     if (visible.tagName.toLowerCase() === "button") return 'button[type="submit"]';
     return 'input[type="submit"]';
   })()`);
+}
+
+export async function fillDetectedField(
+  page: PuppeteerPage,
+  field: DetectedFormField,
+  value: string,
+  delayMs: number,
+): Promise<boolean> {
+  if (field.kind === "text" || field.kind === "textarea") {
+    await page.click(field.selector);
+    await page.type(field.selector, value, { delay: delayMs });
+    return true;
+  }
+  if (field.kind === "select") {
+    return Boolean(
+      await page.evaluate(
+        `(function () {
+          const el = document.querySelector(${JSON.stringify(field.selector)});
+          const wanted = ${JSON.stringify(value)}.toLowerCase();
+          if (!el || !el.options) return false;
+          const opts = Array.from(el.options);
+          const match = opts.find(function (o) {
+            const txt = (o.textContent || "").trim().toLowerCase();
+            const val = (o.value || "").trim().toLowerCase();
+            return txt === wanted || val === wanted || txt.indexOf(wanted) >= 0;
+          });
+          if (!match) return false;
+          el.value = match.value;
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+          return true;
+        })()`,
+      ),
+    );
+  }
+  if (field.kind === "radio") {
+    return Boolean(
+      await page.evaluate(
+        `(function () {
+          const target = ${JSON.stringify(value)}.toLowerCase();
+          const nodes = Array.from(document.querySelectorAll('input[type="radio"]'));
+          function labelFor(n) {
+            const parts = [];
+            if (n.id) {
+              const explicit = document.querySelector('label[for="' + CSS.escape(n.id) + '"]');
+              if (explicit) parts.push(explicit.textContent || "");
+            }
+            const label = n.closest("label");
+            if (label) parts.push(label.textContent || "");
+            parts.push(n.value || "", n.getAttribute("aria-label") || "");
+            return parts.join(" ").replace(/\\s+/g, " ").trim().toLowerCase();
+          }
+          const match = nodes.find(function (n) { return labelFor(n).indexOf(target) >= 0; });
+          if (!match) return false;
+          match.checked = true;
+          match.dispatchEvent(new Event("input", { bubbles: true }));
+          match.dispatchEvent(new Event("change", { bubbles: true }));
+          return true;
+        })()`,
+      ),
+    );
+  }
+  return false;
 }
 
 export async function detectConfirmation(
@@ -261,4 +543,217 @@ export function buildFieldSpecs(applicant: BrowserApplyInput["applicant"]): Fiel
       redact: "none",
     },
   ];
+}
+
+export function buildDetectedFieldPlans(
+  fields: DetectedFormField[],
+  applicant: BrowserApplyInput["applicant"],
+): DetectedFieldPlan[] {
+  return fields.map((field) => {
+    const mapped = valueForField(field, applicant);
+    if (field.kind === "file" || field.category === "resume") {
+      return {
+        field,
+        status: "upload",
+        value: null,
+        redaction: "none",
+        reason: "Resume upload field detected.",
+      };
+    }
+    if (field.category === "unsupported" || field.kind === "unsupported") {
+      return {
+        field,
+        status: field.required ? "manual-review" : "unsupported",
+        value: null,
+        redaction: "none",
+        reason: field.required
+          ? "Required field type is not supported by the browser driver."
+          : "Optional unsupported field intentionally skipped.",
+      };
+    }
+    if (mapped.value) {
+      return {
+        field,
+        status: "fillable",
+        value: mapped.value,
+        redaction: mapped.redaction,
+        reason: "Mapped to Wasif profile data.",
+      };
+    }
+    if (field.required) {
+      return {
+        field,
+        status: "manual-review",
+        value: null,
+        redaction: "none",
+        reason: mapped.reason ?? "Required field has no configured answer.",
+      };
+    }
+    return {
+      field,
+      status: "skip-optional",
+      value: null,
+      redaction: "none",
+      reason: mapped.reason ?? "Optional field intentionally skipped.",
+    };
+  });
+}
+
+export function formReadiness(plans: DetectedFieldPlan[]): {
+  ready: boolean;
+  requiredCount: number;
+  optionalCount: number;
+  unsupportedCount: number;
+  manualReviewCount: number;
+} {
+  const requiredCount = plans.filter((p) => p.field.required).length;
+  const optionalCount = plans.length - requiredCount;
+  const unsupportedCount = plans.filter((p) => p.status === "unsupported").length;
+  const manualReviewCount = plans.filter(
+    (p) => p.status === "manual-review",
+  ).length;
+  return {
+    ready: manualReviewCount === 0,
+    requiredCount,
+    optionalCount,
+    unsupportedCount,
+    manualReviewCount,
+  };
+}
+
+export function normalizeFieldLabel(label: string): string {
+  return label
+    .toLowerCase()
+    .replace(/[*:()]/g, " ")
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function normalizeFieldId(value: string): string {
+  const normalized = normalizeFieldLabel(value);
+  return normalized.replace(/\s+/g, "-") || "field";
+}
+
+function classifyField(
+  normalizedLabel: string,
+  kind: DetectedFieldKind,
+): DetectedFieldCategory {
+  const text = normalizedLabel;
+  if (kind === "file" || /\b(resume|cv|curriculum vitae)\b/.test(text)) {
+    return "resume";
+  }
+  if (/\b(first|given)\s+name\b/.test(text)) return "first-name";
+  if (/\b(last|family|sur)\s+name\b/.test(text)) return "last-name";
+  if (
+    /\b(full|legal|preferred)?\s*name\b/.test(text) &&
+    !/\b(first|last|family|given|sur)\b/.test(text)
+  ) {
+    return "full-name";
+  }
+  if (/\bemail|e-mail\b/.test(text)) return "email";
+  if (/\b(phone|mobile|telephone|tel)\b/.test(text)) return "phone";
+  if (/\b(linked\s*in|linkedin)\b/.test(text)) return "linkedin";
+  if (/\b(github|git hub)\b/.test(text)) return "github";
+  if (/\b(portfolio|website|personal site)\b/.test(text)) return "portfolio";
+  if (/\b(location|city|address|province|state|country)\b/.test(text)) {
+    return "location";
+  }
+  if (/\b(work authorization|authorized to work|sponsorship|sponsor|visa)\b/.test(text)) {
+    return "work-authorization";
+  }
+  if (/\b(salary|compensation|pay expectation|expected pay)\b/.test(text)) {
+    return "salary";
+  }
+  if (/\b(gender|race|ethnicity|veteran|disability|eeo|equal employment)\b/.test(text)) {
+    return "eeo";
+  }
+  if (kind === "text" || kind === "textarea" || kind === "select" || kind === "radio") {
+    return "custom-question";
+  }
+  return "unsupported";
+}
+
+function valueForField(
+  field: DetectedFormField,
+  applicant: BrowserApplyInput["applicant"],
+): { value: string | null; redaction: "email" | "phone" | "text" | "none"; reason?: string } {
+  switch (field.category) {
+    case "full-name": {
+      const full = `${applicant.firstName} ${applicant.lastName}`.trim();
+      return { value: full || null, redaction: "none" };
+    }
+    case "first-name":
+      return { value: applicant.firstName || null, redaction: "none" };
+    case "last-name":
+      return { value: applicant.lastName || null, redaction: "none" };
+    case "email":
+      return { value: applicant.email || null, redaction: "email" };
+    case "phone":
+      return { value: applicant.phone || null, redaction: "phone" };
+    case "location":
+      return { value: applicant.location || null, redaction: "none" };
+    case "linkedin":
+      return { value: applicant.linkedinUrl || null, redaction: "none" };
+    case "portfolio":
+      return { value: applicant.portfolioUrl || null, redaction: "none" };
+    case "github":
+      return { value: applicant.githubUrl || null, redaction: "none" };
+    case "work-authorization": {
+      const decline = chooseOption(field.options, [
+        "prefer not",
+        "decline",
+        "do not wish",
+        "not disclose",
+      ]);
+      if (decline) return { value: decline, redaction: "none" };
+      return {
+        value: null,
+        redaction: "none",
+        reason:
+          "Work-authorization question detected, but no configured answer matches the page options.",
+      };
+    }
+    case "eeo": {
+      const decline = chooseOption(field.options, [
+        "prefer not",
+        "decline",
+        "do not wish",
+        "not disclose",
+      ]);
+      if (decline) return { value: decline, redaction: "none" };
+      return {
+        value: null,
+        redaction: "none",
+        reason: "EEO question detected; no page-compatible default answer.",
+      };
+    }
+    case "salary":
+      return {
+        value: applicant.salaryExpectation || null,
+        redaction: "none",
+        reason: applicant.salaryExpectation
+          ? undefined
+          : "Salary expectation field detected; no configured salary answer.",
+      };
+    case "custom-question":
+      return {
+        value: null,
+        redaction: "none",
+        reason: "Custom question detected; no stored answer.",
+      };
+    case "resume":
+    case "unsupported":
+      return { value: null, redaction: "none" };
+  }
+}
+
+function chooseOption(options: string[], needles: string[]): string | null {
+  for (const option of options) {
+    const normalized = normalizeFieldLabel(option);
+    if (needles.some((needle) => normalized.includes(needle))) {
+      return option;
+    }
+  }
+  return null;
 }

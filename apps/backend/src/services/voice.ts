@@ -96,6 +96,13 @@ export function welcomeBackAfterFailures(failedAttempts: number): string | null 
  * Don't ratchet this up without Wasif's explicit say-so.
  */
 const VOICE_VERIFY_THRESHOLD = 0.30;
+const WASIF_SPOKEN_FORM = "Wa-sif";
+const WASIF_NAME_RE = /\bWasif\b/gi;
+const WASIF_PRONUNCIATION_INSTRUCTION =
+  'Pronounce "Wasif" as "Wa-sif": open with a soft "Wa/Was" sound, ' +
+  'not a hard "Waz"; keep the second syllable short as "sif", with ' +
+  'only a slight natural "zif" quality if it happens. Let it flow as ' +
+  '"Wa-sif", not "Waz-if", "Was-eef", or "Wah-seef".';
 
 export interface VoiceSpeakInput {
   text: string;
@@ -120,6 +127,32 @@ export interface VoiceVerifyInput {
   features: VoiceCheckFeatures;
   profileId?: string;
   wakeSessionId?: string;
+}
+
+export function applyVoicePronunciationHints(text: string): string {
+  return text.replace(WASIF_NAME_RE, (match, offset: number, full: string) => {
+    if (tokenAround(full, offset, offset + match.length).includes("@")) {
+      return match;
+    }
+    return WASIF_SPOKEN_FORM;
+  });
+}
+
+function tokenAround(text: string, start: number, end: number): string {
+  let tokenStart = start;
+  while (tokenStart > 0 && !/\s/.test(text[tokenStart - 1]!)) tokenStart--;
+  let tokenEnd = end;
+  while (tokenEnd < text.length && !/\s/.test(text[tokenEnd]!)) tokenEnd++;
+  return text.slice(tokenStart, tokenEnd);
+}
+
+function withVoicePronunciationInstructions(instructions: string | undefined): string {
+  const trimmed = instructions?.trim();
+  if (!trimmed) return WASIF_PRONUNCIATION_INSTRUCTION;
+  if (/wa-sif/i.test(trimmed) && /waz-if/i.test(trimmed)) {
+    return trimmed;
+  }
+  return `${trimmed}\n\n${WASIF_PRONUNCIATION_INSTRUCTION}`;
 }
 
 /**
@@ -218,15 +251,17 @@ export class OpenAiVoiceService implements VoiceService {
     const model = (input.model?.trim() || defaultModel).trim();
     const voice = (input.voice?.trim() || defaultVoice).trim();
     const format = input.format ?? this.config.llm.openaiTtsFormat;
+    const speechText = applyVoicePronunciationHints(input.text);
+    const instructions = withVoicePronunciationInstructions(input.instructions);
     const start = Date.now();
 
     try {
       const result = await this.provider.synthesize({
-        text: input.text,
+        text: speechText,
         model,
         voice,
         format,
-        instructions: input.instructions,
+        instructions,
         timeoutMs: defaultTimeoutMs,
       });
       const latencyMs = Date.now() - start;
@@ -243,7 +278,7 @@ export class OpenAiVoiceService implements VoiceService {
           model: result.model,
           voice: result.voice,
           profileId: input.profileId ?? null,
-          instructionsChars: input.instructions?.length ?? 0,
+          instructionsChars: instructions.length,
           latencyMs,
           // The input text and audio bytes are intentionally NOT
           // stored in the audit detail. The textChars / audioBytes

@@ -255,11 +255,52 @@ export class CanonicalJobRepository {
 
     if (existing) {
       this.recordSighting(existing.id, listing, applyUrl, now);
+      const { remote } = bucketLocation(listing.location);
+      const compensation =
+        listing.compensation ?? compensationFromSummary(listing.summary);
       this.db
-        .prepare<[string, string]>(
-          "UPDATE canonical_jobs SET updated_at = ? WHERE id = ?",
+        .prepare<
+          [
+            string,
+            string,
+            string,
+            number,
+            string | null,
+            string | null,
+            string | null,
+            string,
+            string,
+            string,
+            string,
+            string | null,
+            string,
+            string,
+          ]
+        >(
+          `UPDATE canonical_jobs
+             SET title = ?, company = ?, location = ?, remote = ?,
+                 team = ?, employment_type = ?, compensation = ?,
+                 summary = ?, primary_provider = ?,
+                 primary_provider_job_id = ?, primary_url = ?,
+                 posted_at = ?, updated_at = ?
+           WHERE id = ?`,
         )
-        .run(now, existing.id);
+        .run(
+          listing.title,
+          listing.company,
+          listing.location,
+          remote ? 1 : 0,
+          listing.team,
+          listing.employmentType,
+          compensation ? JSON.stringify(compensation) : null,
+          listing.summary,
+          listing.provider,
+          listing.externalId,
+          listing.url,
+          listing.postedAt,
+          now,
+          existing.id,
+        );
       return {
         canonical: this.read(existing.id)!,
         created: false,

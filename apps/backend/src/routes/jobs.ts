@@ -92,8 +92,11 @@ export async function registerJobsRoutes(app: FastifyInstance): Promise<void> {
     Reply: AvailableJobsResponse;
   }>("/api/jobs/available", async (req) => {
     const raw = req.query.perProvider;
-    const per = raw === undefined ? 5 : Number(raw);
-    if (raw !== undefined && !Number.isFinite(per)) {
+    if (raw === undefined) {
+      return app.services.jobs.listAvailableJobs();
+    }
+    const per = Number(raw);
+    if (!Number.isFinite(per)) {
       throw new ValidationError("perProvider must be a number");
     }
     return app.services.jobs.listAvailableJobs(per);

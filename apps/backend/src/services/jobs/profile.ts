@@ -20,7 +20,7 @@ import type { CanonicalJob } from "@waz/contracts";
  */
 
 /** Compensation target. Used by the salary normalizer. */
-export const COMPENSATION_TARGET_CAD = 250_000;
+export const COMPENSATION_TARGET_CAD = 220_000;
 
 /**
  * Currency → CAD conversion. Best-effort fixed rates. We intentionally
@@ -334,7 +334,8 @@ export const WASIF_PROFILE: ApplicantProfile = {
     "Gemini, Llama, Mixtral, DeepSeek), RAG pipelines, fine-tuning, " +
     "RLHF, LoRA/QLoRA, real-time recommendation systems, MLOps and " +
     "model serving, cloud architecture across AWS/GCP/Azure. " +
-    "Senior IC and management capability. Toronto/GTA. Remote-friendly.",
+    "Senior IC and management capability. Toronto/GTA. Remote-friendly. " +
+    "Minimum relevant compensation threshold CAD 220K.",
 };
 
 /**

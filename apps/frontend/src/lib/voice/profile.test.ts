@@ -151,6 +151,16 @@ describe("WAZ_VOICE_PROFILE (wasif-aligned-default)", () => {
     expect(p).toMatch(/(slurs|vulgar|mean)/);
   });
 
+  it("pins Wasif pronunciation to a soft Wa-sif opening", () => {
+    const direction = styleDirectionFor(WAZ_VOICE_PROFILE).toLowerCase();
+    expect(direction).toContain("wa-sif");
+    expect(direction).toMatch(/soft.*wa\/was|wa\/was.*soft/);
+    expect(direction).toMatch(/not a hard waz|hard waz/);
+    expect(direction).toMatch(/short.*sif|sif.*short/);
+    expect(direction).toMatch(/waz-if|was-eef|wah-seef/);
+    expect(direction).not.toMatch(/pronounce wasif as was-if/);
+  });
+
   it("character notes encode the banter back-off rule", () => {
     const text = WAZ_VOICE_PROFILE.characterNotes.join(" ").toLowerCase();
     expect(text).toMatch(/(playful|teasing|tease)/);

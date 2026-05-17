@@ -28,10 +28,10 @@ interface FocusContextValue {
 const FocusContext = createContext<FocusContextValue | null>(null);
 
 export function FocusProvider({ children }: { children: ReactNode }) {
-  // Lazy initializer hydrates the focus from the URL hash so a refresh
-  // re-opens the same item the user was looking at. Server-rendered
-  // contexts (SSR / tests without a `window`) fall back to null.
-  const [focus, setFocus] = useState<FocusState>(() => readHashFocus());
+  // Live focus is disposable. A fresh page/app instance always starts
+  // on the Waz idle panel; only in-session focus changes mirror to
+  // the URL hash for back/forward ergonomics.
+  const [focus, setFocus] = useState<FocusState>(null);
 
   const clearFocus = useCallback(() => setFocus(null), []);
   const toggleFocus = useCallback((next: FocusSelection) => {

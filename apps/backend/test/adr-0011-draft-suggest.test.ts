@@ -275,7 +275,7 @@ describe("Drive preview route — disconnected envelope", () => {
 
 import { InMemoryAuditLog } from "../src/services/audit.js";
 import { PersonalContextService } from "../src/services/personal-context.js";
-import { GoogleService } from "../src/services/google.js";
+import { GoogleService } from "../src/services/google/index.js";
 import { InMemoryApprovalsService } from "../src/services/approvals.js";
 import {
   GoogleOAuthClient,

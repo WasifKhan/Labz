@@ -60,11 +60,13 @@ describe("VoiceAgent.speak", () => {
   it("hands prepared text to the adapter with the active profile", () => {
     const adapter = new RecordingAdapter();
     const agent = new VoiceAgent(WAZ_VOICE_PROFILE, adapter);
-    const result = agent.speak("**All clear.** Watching the important stuff.");
+    const result = agent.speak("**All clear.** Watching Wasif's important stuff.");
     expect(result.spoken).toBe(true);
     expect(adapter.calls).toHaveLength(1);
-    // Markdown stripped — semantic content preserved.
-    expect(adapter.calls[0]?.text).toBe("All clear. Watching the important stuff.");
+    // Markdown stripped, pronunciation hint applied only to the spoken form.
+    expect(adapter.calls[0]?.text).toBe(
+      "All clear. Watching Wa-sif's important stuff.",
+    );
     expect(adapter.calls[0]?.profileId).toBe(WAZ_VOICE_PROFILE.id);
   });
 

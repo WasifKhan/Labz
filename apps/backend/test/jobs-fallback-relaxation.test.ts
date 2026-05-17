@@ -23,10 +23,10 @@ import type { JobProvider } from "../src/providers/jobs/index.js";
  * `non_gta_onsite_reject` hard reject. The rail rendered "0 open" with
  * dozens of jobs sitting in the canonical store one filter pass away.
  *
- * Fix (jobs.ts:listAvailableJobs): progressively relax the hard-reject
- * gates when the strict pass returns < MIN_KEPT rows. Title-only weak
- * matches already pass through the ranker — only the two hard-reject
- * gates are softened.
+ * Fix (jobs.ts:listAvailableJobs): progressively relax location
+ * hard-rejects when the strict pass returns < MIN_KEPT rows. The
+ * newer eligibility gate still rejects non-engineering, junior, and
+ * known-below-threshold jobs before ranking fallback runs.
  *
  * These tests run the ranking + filtering pipeline end-to-end via the
  * service (not the HTTP layer) so the assertions cite the kept set
@@ -172,6 +172,13 @@ describe("listAvailableJobs — progressive relaxation", () => {
       company: "AcmeAI",
       location: "Toronto, ON",
       summary: "Build LLM-backed agents.",
+      compensation: {
+        display: "CAD 230k – CAD 260k",
+        min: 230_000,
+        max: 260_000,
+        currency: "CAD",
+        period: "year",
+      },
     });
     const remote = mkListing({
       externalId: "b",
@@ -179,6 +186,13 @@ describe("listAvailableJobs — progressive relaxation", () => {
       company: "OmegaML",
       location: "Remote · Canada",
       summary: "Recommender systems and ML platform.",
+      compensation: {
+        display: "CAD 230k – CAD 260k",
+        min: 230_000,
+        max: 260_000,
+        currency: "CAD",
+        period: "year",
+      },
     });
     const usHybrid = mkListing({
       externalId: "c",
@@ -275,9 +289,10 @@ describe("listAvailableJobs — progressive relaxation", () => {
     );
   });
 
-  it("keeps junior/intern signals as a soft penalty when fallback fires", async () => {
-    // Only-junior listings — strict pass would empty out, fallback
-    // should still surface the best ones rather than report 0 open.
+  it("keeps junior/intern signals as hard eligibility rejects", async () => {
+    // The stronger fit policy rejects junior roles before ranking
+    // fallback runs. These are engineering-adjacent, but not senior
+    // enough for Wasif's current target board.
     const j1 = mkListing({
       externalId: "j1",
       title: "Junior ML Engineer",
@@ -292,11 +307,18 @@ describe("listAvailableJobs — progressive relaxation", () => {
       location: "Toronto, ON",
       summary: "Intern on the ML platform team.",
     });
-    const { service } = freshService([j1, j2]);
+    const { service, audit } = freshService([j1, j2]);
     const res = await service.listAvailableJobs(5);
-    // We still want SOME content. The exact ordering / tags depend on
-    // the ranker, but the widget must not collapse to zero.
-    assert.ok(res.jobs.length > 0, "widget must surface junior rows under fallback rather than empty");
+    assert.equal(res.jobs.length, 0, "junior rows must not surface under fallback");
+    assert.ok(
+      audit.list({ limit: 100 }).entries.some(
+        (e) =>
+          e.target === "jobs:eligibility" &&
+          e.detail?.rejectedCount === 2 &&
+          e.detail?.rejectedByReason?.junior_or_low_seniority >= 1,
+      ),
+      "junior rejection reason should be inspectable",
+    );
   });
 
   it("filters live postings older than 30 days before ranking", async () => {
@@ -316,6 +338,13 @@ describe("listAvailableJobs — progressive relaxation", () => {
       location: "Remote · Canada",
       postedAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
       summary: "Multi-agent LLM platform.",
+      compensation: {
+        display: "CAD 230k – CAD 260k",
+        min: 230_000,
+        max: 260_000,
+        currency: "CAD",
+        period: "year",
+      },
       fixture: false,
     });
     const fixtureOld = mkListing({
@@ -325,6 +354,13 @@ describe("listAvailableJobs — progressive relaxation", () => {
       location: "Remote · Canada",
       postedAt: new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString(),
       summary: "Fixture rows stay visible in local/dev mode.",
+      compensation: {
+        display: "CAD 230k – CAD 260k",
+        min: 230_000,
+        max: 260_000,
+        currency: "CAD",
+        period: "year",
+      },
       fixture: true,
     });
     const { service, audit } = freshService([old, fresh, fixtureOld]);

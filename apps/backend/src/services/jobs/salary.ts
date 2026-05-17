@@ -77,7 +77,7 @@ export function classifyCompensation(
       sourceCurrency: null,
       sourcePeriod: "unknown",
       fit: "unknown_salary",
-      reasoning: "No salary listed; senior roles often meet the CAD 250K target without publishing comp.",
+      reasoning: "No salary listed; senior roles often meet the CAD 220K minimum without publishing comp.",
     };
   }
 
