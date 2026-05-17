@@ -112,10 +112,12 @@ describe("PeopleMemoryService — focused prompt block", () => {
     const r = service.lookup("Who is Rohit?");
     const block = service.buildFocusedPromptBlock(r);
     assert.match(block, /Rohit \[rohit\]/);
-    assert.match(block, /friends, best friend/);
+    assert.match(block, /friends, friend/);
     // Neutral default for Rohit is "joking" — joking packet should land.
     assert.match(block, /Active tone packet: joking/);
     assert.match(block, /Joking-mode notes/);
+    assert.match(block, /Best-friend privacy: do NOT use/);
+    assert.doesNotMatch(block, /Rohit is one of our best friends/);
   });
 
   it("switches to the serious packet when the prompt says 'serious note'", () => {
@@ -123,6 +125,17 @@ describe("PeopleMemoryService — focused prompt block", () => {
     const block = service.buildFocusedPromptBlock(r);
     assert.match(block, /Active tone packet: serious/);
     assert.match(block, /Rohit is one of our best friends/);
+    assert.doesNotMatch(block, /Best-friend privacy: do NOT use/);
+  });
+
+  it("resolves best-friend lookups but keeps the label private outside serious-mode", () => {
+    const r = service.lookup("Who are our best friends?");
+    const ids = r.matches.map((m) => m.profile.id).sort();
+    assert.deepEqual(ids, ["rohit", "tariq-friend"]);
+    const block = service.buildFocusedPromptBlock(r);
+    assert.match(block, /Best-friend privacy: do NOT use/);
+    assert.doesNotMatch(block, /Rohit is one of our best friends/);
+    assert.doesNotMatch(block, /Tariq is one of our best friends/);
   });
 
   it("uses the warm packet for family by default", () => {
@@ -169,6 +182,7 @@ describe("PeopleMemoryService — roster block ('our' identity language)", () =>
 
   it("states the friend-roast / family-warmth / serious-override rules", () => {
     assert.match(block, /Rule for friends:.*playful roast/);
+    assert.match(block, /Best-friend privacy rule:/);
     assert.match(block, /Rule for family:.*Warm and loving/i);
     assert.match(block, /serious note.*drop the jokes/);
   });
@@ -260,6 +274,19 @@ describe("PeopleMemoryService — registry shape invariants", () => {
   it("Rayan is flagged as the favourite cousin via superlatives", () => {
     const rayan = PEOPLE_PROFILES.find((p) => p.id === "rayan")!;
     assert.ok(rayan.superlatives.some((s) => /favou?rite cousin/.test(s)));
+  });
+
+  it("Rohit and friend-Tariq are flagged through best-friend superlatives without exposing it in summaries", () => {
+    const summaries = service.summarize();
+    for (const id of ["rohit", "tariq-friend"]) {
+      const summary = summaries.find((p) => p.id === id)!;
+      assert.equal(summary.relationshipCategory, "friend");
+      assert.doesNotMatch(summary.relationshipSummary, /best friend/i);
+      assert.ok(
+        summary.safety.some((s) => /Best-friend privacy/i.test(s)),
+        `${id} should carry best-friend privacy guidance`,
+      );
+    }
   });
 });
 

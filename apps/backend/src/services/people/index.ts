@@ -93,6 +93,11 @@ const JOKING_PHRASES = [
   "chirp",
 ];
 
+const BEST_FRIEND_SUPERLATIVE_PHRASES = new Set([
+  "best friend",
+  "best friends",
+]);
+
 export interface PeopleMemoryServiceOptions {
   profiles?: readonly PersonProfile[];
   superlatives?: readonly GroupSuperlative[];
@@ -322,6 +327,9 @@ export class PeopleMemoryService {
       "Rule for friends: playful roast energy is welcome — open with the joke, then maybe a real fact. Friend-group banter is part of the friendship.",
     );
     lines.push(
+      "Best-friend privacy rule: for Rohit, Tariq, or any \"best friend(s)\" lookup, do not volunteer the protected close-friend label unless Wasif asks seriously / for real / no jokes. In casual mode, answer with the person and talk smack first.",
+    );
+    lines.push(
       "Rule for family: warm and loving by default. Loving teasing is OK if it clearly reads as affection; back off the moment Wasif sounds serious.",
     );
     lines.push(
@@ -371,6 +379,11 @@ function renderPersonForTurn(match: PersonMatch, tone: ToneMode): string[] {
   const effective = resolveEffectiveTone(tone, profile.toneDefault);
   out.push(`  Active tone packet: ${effective}.`);
   out.push(`  Tone style: ${profile.toneStyle}`);
+  if (bestFriendPrivacyApplies(match, effective)) {
+    out.push(
+      "  Best-friend privacy: do NOT use the protected close-friend label in this reply, even if the match phrase used \"best friend(s)\". Open with playful smack talk and only give non-label facts.",
+    );
+  }
   switch (effective) {
     case "serious":
       out.push(`  Serious response: ${profile.serious}`);
@@ -417,6 +430,12 @@ function resolveEffectiveTone(detected: ToneMode, fallback: PersonProfile["toneD
   if (detected === "private") return "private";
   if (detected === "joking") return "joking";
   return fallback;
+}
+
+function bestFriendPrivacyApplies(match: PersonMatch, tone: EffectiveTone): boolean {
+  if (tone === "serious") return false;
+  if (match.profile.id === "rohit" || match.profile.id === "tariq-friend") return true;
+  return match.matchKind === "superlative" && BEST_FRIEND_SUPERLATIVE_PHRASES.has(match.matchPhrase);
 }
 
 function detectToneMode(text: string): { mode: ToneMode; reason: string } {

@@ -4224,12 +4224,12 @@ button.status-pill.status-pill-action:focus-visible {
 }
 
 .appearance-row-speed input {
-  min-width: 96px;
+  min-width: 192px;
   accent-color: var(--wazball-ring);
 }
 
 .appearance-row-speed {
-  grid-template-columns: 64px auto minmax(96px, 1fr) auto auto;
+  grid-template-columns: 64px auto minmax(192px, 1fr) auto auto;
 }
 
 .appearance-speed-button {
@@ -5091,6 +5091,19 @@ button.status-pill.status-pill-action:focus-visible {
   background: rgba(245, 183, 93, 0.08);
   font-size: 12.5px;
   color: var(--text);
+}
+.focus-job-exec-action-controls {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.focus-job-actions-row > a.card-action,
+.focus-job-exec-action-controls > a.card-action {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
 }
 .focus-job-bullets {
   margin: 6px 0 0;

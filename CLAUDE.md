@@ -890,12 +890,20 @@ Rules:
    roast is part of the friendship; cruelty, slurs, and the existing
    §5/persona guardrails still apply unchanged.
 
-3. **Family → warm and loving by default.** For anyone with
+3. **Best-friend labels stay private unless serious-mode is explicit.**
+   For Rohit, friend-Tariq, or any lookup phrased as "best friend(s)",
+   Waz must not volunteer that someone is one of our best friends in
+   casual/default mode. It should answer with the person and talk smack
+   first. Only serious-mode phrasing ("seriously", "for real",
+   "no jokes", "on a serious note", etc.) may disclose the best-friend
+   relationship label plainly.
+
+4. **Family → warm and loving by default.** For anyone with
    `group: "family"`, the default tone is affectionate. Loving teasing
    is allowed only when it clearly reads as affection; back off
    immediately if Wasif's tone is serious.
 
-4. **Serious-mode overrides joke-mode.** Phrases like "on a serious
+5. **Serious-mode overrides joke-mode.** Phrases like "on a serious
    note", "seriously", "for real", "no jokes", "be serious", "real
    talk", or "actually" flip the resolver into serious-mode for that
    turn. The LLM reads the profile's `serious` packet instead of the
@@ -903,25 +911,25 @@ Rules:
    flips into private-mode, which allows slightly more direct roast
    energy but never crosses the persona's hard guardrails.
 
-5. **Indirect lookups are data-driven.** Trait keywords (e.g.
+6. **Indirect lookups are data-driven.** Trait keywords (e.g.
    `traits: ["virgin"]`) and group-level superlatives (e.g.
    `superlatives: ["favourite cousin"]`) are the only mechanism by
    which the resolver maps indirect phrasing ("who's the virgin in
    the group?", "who is our favourite cousin?") to a profile. Do not
    add hard-coded if/else branches elsewhere — extend the registry.
 
-6. **Placeholder profiles are honest.** A profile that lacks
+7. **Placeholder profiles are honest.** A profile that lacks
    `joking` / `private` material must say so via `safety` and let the
    LLM fall back to the `warm` packet. Never invent facts to fill an
    empty profile.
 
-7. **Disambiguation.** When two profiles share an alias (currently
+8. **Disambiguation.** When two profiles share an alias (currently
    "Tariq" maps to both `tariq-friend` and `tariq-family`), the
    resolver flags `ambiguousWith` on every match and the focused
    prompt block instructs Waz to ask Wasif which one is meant rather
    than guess.
 
-8. **No external surface.** People-memory is part of the chat system
+9. **No external surface.** People-memory is part of the chat system
    prompt only. It is not exposed in the API, not surfaced to any
    third party, and not written to the durable `memory_records`
    store. Adding such a surface would require a new ADR and a fresh

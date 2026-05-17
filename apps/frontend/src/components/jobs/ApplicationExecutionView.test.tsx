@@ -110,6 +110,11 @@ describe("ApplicationExecutionView", () => {
     expect(text).toContain("Action required");
     expect(text).toContain("Google reCAPTCHA challenge detected.");
     expect(text).toContain("Selector: iframe[src*=\"recaptcha\"]");
-    expect(text).toContain("https://boards.greenhouse.io/example/jobs/1");
+    expect(text).toContain("Open application page");
+    const openLink = container.querySelector<HTMLAnchorElement>(
+      'a[href="https://boards.greenhouse.io/example/jobs/1"]',
+    );
+    expect(openLink?.textContent).toBe("Open application page");
+    expect(openLink?.target).toBe("_blank");
   });
 });

@@ -527,6 +527,31 @@ function ApplyAction({
   /** Validated external posting URL, or null when nothing safe to link to. */
   externalUrl: string | null;
 }) {
+  if (status === "needs_user_action") {
+    return (
+      <>
+        {externalUrl ? (
+          <a
+            className="card-action warn"
+            href={externalUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Open application page
+          </a>
+        ) : (
+          <button
+            type="button"
+            className="card-action warn"
+            disabled
+            title="No external application page is available for this job."
+          >
+            Action needed
+          </button>
+        )}
+      </>
+    );
+  }
   const label =
     status === "applied"
       ? "✓ Applied"
@@ -536,15 +561,13 @@ function ApplyAction({
           ? "Retry"
           : status === "needs_user_review"
             ? "Retry · review"
-            : status === "needs_user_action"
-              ? "Action needed"
-              : "Apply";
+            : "Apply";
   const disabled =
     status === "applied" || status === "applying" || busy;
   const className =
     status === "applied"
       ? "card-action applied"
-      : status === "needs_user_review" || status === "needs_user_action"
+      : status === "needs_user_review"
         ? "card-action warn"
         : status === "failed"
           ? "card-action err"

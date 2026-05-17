@@ -17,8 +17,10 @@
   margin: 0 auto;
   isolation: isolate;
   pointer-events: none;
+  overflow: visible;
+  background: transparent;
   transform: translateZ(0);
-  contain: layout paint style;
+  contain: layout style;
 }
 
 .waz-sr-only {
@@ -64,15 +66,48 @@
 .waz-scan-rings,
 .waz-axis,
 .waz-core,
-.waz-fragment {
+.waz-fragment,
+.waz-data-trace-field,
+.waz-node-field {
   position: absolute;
   inset: 0;
 }
 
+.waz-data-trace-field,
+.waz-node-field {
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+
+.waz-data-trace {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--trace-length);
+  height: 1px;
+  border-radius: 999px;
+  transform-origin: 0 50%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--wazball-ring-2) 62%, transparent) 18%,
+    color-mix(in srgb, var(--wazball-core-soft) 94%, transparent) 54%,
+    transparent
+  );
+  box-shadow:
+    0 0 calc(var(--waz-size) * 0.018) color-mix(in srgb, var(--wazball-ring) 58%, transparent),
+    0 0 calc(var(--waz-size) * 0.038) color-mix(in srgb, var(--wazball-ring-2) 30%, transparent);
+  opacity: 0;
+  animation: waz-data-trace calc(var(--trace-duration) * var(--wazball-orbit-scale, 1) * var(--state-speed-scale)) ease-in-out infinite;
+  animation-delay: var(--trace-delay);
+  will-change: transform, opacity;
+}
+
 .waz-orbit-track {
   position: absolute;
-  inset: 7%;
+  inset: var(--orbit-inset, 7%);
   border-radius: 50%;
+  opacity: var(--orbit-opacity, 1);
   transform:
     rotate(var(--orbit-angle))
     rotateX(var(--orbit-tilt))
@@ -90,23 +125,23 @@
 }
 
 .waz-orbit-line-main {
-  border: 1px solid color-mix(in srgb, var(--wazball-ring) 64%, transparent);
+  border: 1px solid color-mix(in srgb, var(--wazball-ring) 58%, transparent);
   box-shadow:
-    0 0 calc(var(--waz-size) * 0.03) color-mix(in srgb, var(--wazball-ring) 62%, transparent),
-    inset 0 0 calc(var(--waz-size) * 0.014) color-mix(in srgb, var(--wazball-core-soft) 36%, transparent);
+    0 0 calc(var(--waz-size) * 0.026) color-mix(in srgb, var(--wazball-ring) 52%, transparent),
+    inset 0 0 calc(var(--waz-size) * 0.012) color-mix(in srgb, var(--wazball-core-soft) 30%, transparent);
   mask-image: repeating-conic-gradient(
     from var(--orbit-phase),
-    #000 0deg 4deg,
-    transparent 4deg 7deg,
-    #000 7deg 14deg,
-    transparent 14deg 20deg
+    #000 0deg 3deg,
+    transparent 3deg 7deg,
+    #000 7deg 13deg,
+    transparent 13deg 22deg
   );
   -webkit-mask-image: repeating-conic-gradient(
     from var(--orbit-phase),
-    #000 0deg 4deg,
-    transparent 4deg 7deg,
-    #000 7deg 14deg,
-    transparent 14deg 20deg
+    #000 0deg 3deg,
+    transparent 3deg 7deg,
+    #000 7deg 13deg,
+    transparent 13deg 22deg
   );
 }
 
@@ -118,24 +153,20 @@
   animation: waz-ghost-flicker calc(4.7s * var(--wazball-orbit-scale, 1) * var(--state-speed-scale)) ease-in-out infinite;
 }
 
-.waz-orbit-track-equator {
-  inset: 16% -18%;
+.waz-orbit-track-inner .waz-orbit-line-main,
+.waz-orbit-track-particle .waz-orbit-line-main {
+  border-style: dashed;
 }
 
-.waz-orbit-track-x-a,
-.waz-orbit-track-x-b {
-  inset: -10% -9%;
-}
-
-.waz-orbit-track-high {
-  inset: -4% 9%;
-  opacity: 0.72;
+.waz-orbit-track-vertical .waz-orbit-line-main,
+.waz-orbit-track-particle .waz-orbit-line-main {
+  border-color: color-mix(in srgb, var(--wazball-ring-2) 44%, transparent);
 }
 
 .waz-axis {
   display: grid;
   place-items: center;
-  opacity: 0.74;
+  opacity: 0.46;
   mix-blend-mode: screen;
 }
 
@@ -288,21 +319,66 @@
 }
 
 .waz-face {
-  inset: 32%;
+  inset: 31%;
   background:
-    radial-gradient(circle at 48% 44%, color-mix(in srgb, var(--wazball-core-deep) 48%, transparent), transparent 0 54%),
-    radial-gradient(circle at 50% 50%, var(--wazball-shadow) 0 73%, color-mix(in srgb, var(--wazball-core-deep) 70%, transparent) 100%);
+    radial-gradient(circle at 52% 44%, color-mix(in srgb, var(--wazball-core-soft) 10%, transparent), transparent 28%),
+    radial-gradient(circle at 50% 52%, var(--wazball-shadow) 0 58%, color-mix(in srgb, var(--wazball-core-deep) 72%, transparent) 100%),
+    conic-gradient(from 220deg, transparent 0 42deg, color-mix(in srgb, var(--wazball-ring-2) 18%, transparent) 46deg 54deg, transparent 58deg 182deg, color-mix(in srgb, var(--wazball-ring) 16%, transparent) 188deg 198deg, transparent 204deg 360deg);
+  border: 1px solid color-mix(in srgb, var(--wazball-ring) 44%, transparent);
   box-shadow:
     inset 0 0 calc(var(--waz-size) * 0.025) rgba(0, 0, 0, 0.66),
+    inset 0 0 calc(var(--waz-size) * 0.045) color-mix(in srgb, var(--wazball-ring-2) 20%, transparent),
     0 0 calc(var(--waz-size) * 0.055) color-mix(in srgb, var(--wazball-ring) 70%, transparent);
+  overflow: hidden;
   animation: waz-face-glow calc(3.8s * var(--wazball-orbit-scale, 1) * var(--state-speed-scale)) ease-in-out infinite;
+}
+
+.waz-face-reticle,
+.waz-face-pulse {
+  position: absolute;
+  inset: 13%;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.waz-face-reticle {
+  border: 1px solid color-mix(in srgb, var(--wazball-ring) 34%, transparent);
+  opacity: 0.58;
+}
+
+.waz-face-reticle::before,
+.waz-face-reticle::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 92%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--wazball-ring) 34%, transparent), transparent);
+  transform: translate(-50%, -50%);
+}
+
+.waz-face-reticle::after {
+  width: 1px;
+  height: 92%;
+  background: linear-gradient(transparent, color-mix(in srgb, var(--wazball-ring-2) 34%, transparent), transparent);
+}
+
+.waz-face-pulse {
+  inset: 4%;
+  background:
+    conic-gradient(from 0deg, transparent 0 30deg, color-mix(in srgb, var(--wazball-core-soft) 58%, transparent) 36deg 44deg, transparent 50deg 142deg, color-mix(in srgb, var(--wazball-ring-2) 46%, transparent) 150deg 158deg, transparent 164deg 360deg);
+  mask-image: radial-gradient(circle, transparent 0 54%, #000 56% 62%, transparent 64%);
+  -webkit-mask-image: radial-gradient(circle, transparent 0 54%, #000 56% 62%, transparent 64%);
+  opacity: 0.68;
+  animation: waz-core-spin calc(13s * var(--wazball-orbit-scale, 1) * var(--state-speed-scale)) linear infinite;
 }
 
 .waz-eye {
   position: absolute;
-  top: 39%;
-  width: 9%;
-  height: 22%;
+  top: 35%;
+  width: 6%;
+  height: 23%;
   border-radius: 999px;
   background: var(--wazball-face);
   box-shadow:
@@ -315,12 +391,13 @@
 
 .waz-smile {
   position: absolute;
-  left: 31%;
-  right: 31%;
+  left: 33%;
+  right: 33%;
   bottom: 25%;
-  height: 22%;
-  border-bottom: 3px solid var(--wazball-face);
-  border-radius: 0 0 999px 999px;
+  height: 17%;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--wazball-face) 82%, transparent), transparent);
+  clip-path: polygon(0 18%, 18% 72%, 35% 28%, 50% 78%, 65% 28%, 82% 72%, 100% 18%, 100% 40%, 82% 94%, 65% 50%, 50% 100%, 35% 50%, 18% 94%, 0 40%);
+  opacity: 0.78;
   filter:
     drop-shadow(0 0 5px var(--wazball-face))
     drop-shadow(0 0 9px var(--wazball-glow));
@@ -353,7 +430,7 @@
   width: var(--fragment-size);
   height: var(--fragment-size);
   transform:
-    translateX(calc(var(--waz-size) * 0.45))
+    translateX(var(--orbit-radius))
     translateY(-50%)
     rotate(12deg);
   border: 1px solid color-mix(in srgb, var(--wazball-core-soft) 76%, transparent);
@@ -367,6 +444,7 @@
   animation:
     waz-fragment-tumble calc(3.7s * var(--wazball-orbit-scale, 1)) ease-in-out infinite,
     waz-fragment-light calc(2.9s * var(--wazball-orbit-scale, 1)) ease-in-out infinite;
+  animation-delay: var(--fragment-delay), calc(var(--fragment-delay) * 0.42);
 }
 
 .waz-fragment-back {
@@ -376,7 +454,7 @@
 
 .waz-fragment-back .waz-fragment-body {
   transform:
-    translateX(calc(var(--waz-size) * 0.43))
+    translateX(calc(var(--orbit-radius) * 0.96))
     translateY(-50%)
     scale(0.72)
     rotate(12deg);
@@ -392,7 +470,7 @@
 
 .waz-fragment-crystal .waz-fragment-body {
   transform:
-    translateX(calc(var(--waz-size) * 0.45))
+    translateX(var(--orbit-radius))
     translateY(-50%)
     rotate(45deg);
   border-radius: 18% 48% 18% 48%;
@@ -409,7 +487,7 @@
   height: calc(var(--fragment-size) * 0.88);
   border-radius: 22%;
   transform:
-    translateX(calc(var(--waz-size) * 0.45))
+    translateX(var(--orbit-radius))
     translateY(-50%)
     rotate(26deg);
 }
@@ -428,7 +506,9 @@
     translateX(var(--particle-radius))
     translateY(-50%);
   opacity: 0.6;
-  animation: waz-micro-drift calc(5.8s * var(--wazball-orbit-scale, 1) * var(--state-speed-scale)) ease-in-out infinite;
+  animation:
+    waz-micro-orbit calc(17s * var(--wazball-orbit-scale, 1) * var(--state-speed-scale)) linear infinite,
+    waz-micro-drift calc(5.8s * var(--wazball-orbit-scale, 1) * var(--state-speed-scale)) ease-in-out infinite;
   animation-delay: var(--particle-delay);
 }
 
@@ -449,6 +529,30 @@
 
 .waz-scan-rings > span:nth-child(2) {
   animation-delay: calc(-2.3s * var(--wazball-orbit-scale, 1));
+}
+
+.waz-node-beacon {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--node-size);
+  height: var(--node-size);
+  border: 1px solid color-mix(in srgb, var(--wazball-core-soft) 72%, transparent);
+  background:
+    radial-gradient(circle, color-mix(in srgb, #fff 52%, transparent), transparent 24%),
+    radial-gradient(circle, color-mix(in srgb, var(--wazball-core) 78%, transparent), transparent 72%);
+  box-shadow:
+    0 0 calc(var(--waz-size) * 0.024) color-mix(in srgb, var(--wazball-glow) 80%, transparent),
+    0 0 calc(var(--waz-size) * 0.052) color-mix(in srgb, var(--wazball-ring-2) 30%, transparent);
+  transform:
+    rotate(var(--node-angle))
+    translateX(var(--node-radius))
+    translate(-50%, -50%)
+    rotate(45deg);
+  opacity: 0.72;
+  animation: waz-node-pulse calc(6.4s * var(--wazball-orbit-scale, 1) * var(--state-speed-scale)) ease-in-out infinite;
+  animation-delay: var(--node-delay);
+  will-change: transform, opacity;
 }
 
 .waz-state-idle {
@@ -500,7 +604,7 @@
       rotate(var(--orbit-angle))
       rotateX(var(--orbit-tilt))
       scaleX(var(--orbit-width))
-      rotateZ(360deg);
+      rotateZ(var(--orbit-spin));
   }
 }
 
@@ -517,7 +621,7 @@
       rotate(var(--orbit-angle))
       rotateX(var(--orbit-tilt))
       scaleX(var(--orbit-width))
-      rotate(calc(var(--fragment-angle) + 360deg));
+      rotate(calc(var(--fragment-angle) + var(--orbit-spin)));
   }
 }
 
@@ -528,8 +632,9 @@
 }
 
 @keyframes waz-fragment-light {
-  0%, 100% { filter: brightness(0.9) saturate(1); }
-  48% { filter: brightness(1.38) saturate(1.24); }
+  0%, 100% { filter: brightness(0.86) saturate(1); opacity: 0.72; }
+  42% { filter: brightness(1.2) saturate(1.16); opacity: 0.94; }
+  52% { filter: brightness(1.52) saturate(1.28); opacity: 1; }
 }
 
 @keyframes waz-atmosphere-breathe {
@@ -547,6 +652,41 @@
   45% { opacity: 0.72; }
   52% { opacity: 0.28; }
   62% { opacity: 0.62; }
+}
+
+@keyframes waz-data-trace {
+  0%, 100% {
+    transform:
+      rotate(var(--trace-angle))
+      translateX(var(--trace-radius))
+      translateY(-50%)
+      scaleX(0.12);
+    opacity: 0;
+  }
+  34% {
+    transform:
+      rotate(var(--trace-angle))
+      translateX(calc(var(--trace-radius) * 0.9))
+      translateY(-50%)
+      scaleX(0.58);
+    opacity: calc(var(--trace-opacity) * 0.38);
+  }
+  52% {
+    transform:
+      rotate(var(--trace-angle))
+      translateX(calc(var(--trace-radius) * 1.04))
+      translateY(-50%)
+      scaleX(1);
+    opacity: var(--trace-opacity);
+  }
+  68% {
+    transform:
+      rotate(var(--trace-angle))
+      translateX(calc(var(--trace-radius) * 1.14))
+      translateY(-50%)
+      scaleX(0.42);
+    opacity: 0.18;
+  }
 }
 
 @keyframes waz-core-breathe {
@@ -593,10 +733,49 @@
   70% { margin-left: calc(var(--particle-drift) * -0.35); margin-top: calc(var(--particle-drift) * 0.45); opacity: 0.48; }
 }
 
+@keyframes waz-micro-orbit {
+  from {
+    transform:
+      rotate(var(--particle-angle))
+      translateX(var(--particle-radius))
+      translateY(-50%);
+  }
+  to {
+    transform:
+      rotate(calc(var(--particle-angle) + 360deg))
+      translateX(var(--particle-radius))
+      translateY(-50%);
+  }
+}
+
 @keyframes waz-scan-pulse {
   0% { transform: scale(0.76); opacity: 0; }
   24% { opacity: calc(0.5 * var(--state-intensity)); }
   100% { transform: scale(1.84); opacity: 0; }
+}
+
+@keyframes waz-node-pulse {
+  0%, 100% {
+    opacity: 0.22;
+    transform:
+      rotate(var(--node-angle))
+      translateX(var(--node-radius))
+      translate(-50%, -50%)
+      rotate(45deg)
+      scale(0.72);
+  }
+  42% {
+    opacity: 0.86;
+    transform:
+      rotate(var(--node-angle))
+      translateX(var(--node-radius))
+      translate(-50%, -50%)
+      rotate(45deg)
+      scale(1.08);
+  }
+  56% {
+    opacity: 0.42;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -610,9 +789,22 @@
   .waz-core-grid,
   .waz-core-rings,
   .waz-core-highlight,
+  .waz-face-pulse,
+  .waz-data-trace,
   .waz-micro-particle,
-  .waz-scan-rings > span {
+  .waz-scan-rings > span,
+  .waz-node-beacon {
     animation: none !important;
+  }
+
+  .waz-orbital-field,
+  .waz-fragment,
+  .waz-axis,
+  .waz-micro-field,
+  .waz-scan-rings,
+  .waz-data-trace-field,
+  .waz-node-field {
+    opacity: 0 !important;
   }
 
   .waz-atmosphere-back,

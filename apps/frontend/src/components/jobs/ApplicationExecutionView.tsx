@@ -132,8 +132,9 @@ function RequiredAction({
     record.statusReason,
     blocker?.note,
     selector ? `Selector: ${selector}` : null,
-    externalUrl ? `Posting: ${externalUrl}` : null,
   ].filter((line): line is string => Boolean(line && line.trim().length > 0));
+  const canOpenApplicationPage =
+    record.status === "needs_user_action" && externalUrl !== null;
   return (
     <section className="focus-job-exec-action" aria-label="Required action">
       <strong>
@@ -145,6 +146,20 @@ function RequiredAction({
             <li key={i}>{line}</li>
           ))}
         </ul>
+      ) : null}
+      {canOpenApplicationPage ? (
+        <>
+          <div className="focus-job-exec-action-controls">
+            <a
+              className="card-action warn"
+              href={externalUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Open application page
+            </a>
+          </div>
+        </>
       ) : null}
     </section>
   );

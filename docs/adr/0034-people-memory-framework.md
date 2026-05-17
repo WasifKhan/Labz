@@ -51,7 +51,9 @@ and feeds the chat system prompt on every turn.
    - `traits[]` (lower-case keywords for indirect lookup —
      e.g. `["virgin"]` resolves "who's the virgin in the group?"),
    - `superlatives[]` (multi-word phrases — e.g.
-     `["favourite cousin"]` resolves "who's our favourite cousin?"),
+     `["favourite cousin"]` resolves "who's our favourite cousin?";
+     group-level lookup also carries protected "best friend(s)"
+     phrases),
    - `safety[]` (per-person guardrails on top of the persona's),
    - `surfaceOnlyWhenAsked?` (don't volunteer this person's
      defining trait).
@@ -77,7 +79,15 @@ and feeds the chat system prompt on every turn.
    relaxes packet selection slightly but never crosses the
    persona's hard guardrails in `services/persona.ts`.
 
-5. **Standing roster + per-turn focus block in the chat system
+5. **Best-friend privacy.** Rohit, friend-Tariq, and group-level
+   "best friend(s)" lookups resolve normally, but casual/default
+   replies must not volunteer the "one of our best friends" label.
+   Waz should answer with the person and friend-group smack talk first.
+   Only serious-mode phrasing ("seriously", "for real", "no jokes",
+   "on a serious note", etc.) may disclose the best-friend relationship
+   label plainly.
+
+6. **Standing roster + per-turn focus block in the chat system
    prompt.** Every chat call carries:
    - a standing roster block listing every profile, grouped
      friends / family / other, with the "our"-language rule
@@ -86,7 +96,7 @@ and feeds the chat system prompt on every turn.
      for this turn carrying the active tone packet for each match
      and an ambiguity note when applicable.
 
-6. **Shared identity language is enforced in the prompt.** The
+7. **Shared identity language is enforced in the prompt.** The
    roster block tells the LLM verbatim:
    *"use shared 'our' identity language: 'our friend', 'our cousin',
    'we met him'. Never 'your friend', 'my friend', or
@@ -94,14 +104,14 @@ and feeds the chat system prompt on every turn.
    The framework is not an excuse to bypass this rule — it is the
    primary place the rule lives.
 
-7. **Read-only inspection endpoint.** `GET /api/people` returns the
+8. **Read-only inspection endpoint.** `GET /api/people` returns the
    roster (canonical name, group, relationship category, summary,
    traits, safety). It does **not** expose internal joke material
    for any person, nor any per-turn lookup state. The endpoint
    audits a single `waz.people.read` entry per call (low-risk,
    no fresh approval).
 
-8. **No durable store, no write path, no external surface.**
+9. **No durable store, no write path, no external surface.**
    People-memory is **not** persisted in the `memory_records` table.
    It is **not** exposed to any third party. There is no write
    endpoint and no chat-time extraction path that adds new people.
@@ -120,6 +130,11 @@ and feeds the chat system prompt on every turn.
   is a one-file change. Adding a trait or superlative is also
   one-file — the resolver builds its index from the registry, so
   no second place needs updating.
+
+- Best-friend identity remains available for serious-mode answers but
+  is redacted from casual roster/focused prompt summaries. This keeps
+  ordinary "who is Rohit?" / "who are our best friends?" turns in the
+  banter lane instead of turning into a sentimental disclosure.
 
 - The registry is in the deployed bundle. It is **not** a runtime
   configuration object; changing it requires a code change and a

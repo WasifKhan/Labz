@@ -36,53 +36,168 @@ const RING_SEGMENTS = Array.from({ length: 28 }, (_, index) => ({
 }));
 
 const ORBIT_TRACKS = [
-  { name: "equator", angle: 0, tilt: 72, duration: 19, delay: -2, width: 1.16, phase: 0 },
-  { name: "x-a", angle: 44, tilt: 68, duration: 25, delay: -7, width: 1.18, phase: 35 },
-  { name: "x-b", angle: -46, tilt: 66, duration: 29, delay: -12, width: 1.18, phase: 70 },
-  { name: "high", angle: 90, tilt: 58, duration: 36, delay: -16, width: 0.88, phase: 95 },
+  {
+    name: "wide",
+    angle: 0,
+    tilt: 72,
+    duration: 34,
+    delay: -2,
+    width: 1.24,
+    phase: 0,
+    spin: "360deg",
+    inset: "15% -24%",
+    opacity: 0.72,
+    radius: 0.49,
+  },
+  {
+    name: "inner",
+    angle: 6,
+    tilt: 68,
+    duration: 13,
+    delay: -4,
+    width: 0.82,
+    phase: 104,
+    spin: "-360deg",
+    inset: "26% 4%",
+    opacity: 0.9,
+    radius: 0.34,
+  },
+  {
+    name: "diagonal",
+    angle: 32,
+    tilt: 66,
+    duration: 22,
+    delay: -7,
+    width: 1.12,
+    phase: 36,
+    spin: "360deg",
+    inset: "-4% -8%",
+    opacity: 0.82,
+    radius: 0.45,
+  },
+  {
+    name: "x-a",
+    angle: 48,
+    tilt: 70,
+    duration: 26,
+    delay: -9,
+    width: 1.18,
+    phase: 66,
+    spin: "-360deg",
+    inset: "-11% -10%",
+    opacity: 0.78,
+    radius: 0.46,
+  },
+  {
+    name: "x-b",
+    angle: -47,
+    tilt: 65,
+    duration: 30,
+    delay: -13,
+    width: 1.18,
+    phase: 132,
+    spin: "360deg",
+    inset: "-10% -9%",
+    opacity: 0.76,
+    radius: 0.46,
+  },
+  {
+    name: "vertical",
+    angle: 90,
+    tilt: 56,
+    duration: 42,
+    delay: -16,
+    width: 0.74,
+    phase: 94,
+    spin: "-360deg",
+    inset: "-9% 15%",
+    opacity: 0.52,
+    radius: 0.4,
+  },
+  {
+    name: "particle",
+    angle: -16,
+    tilt: 76,
+    duration: 18,
+    delay: -5,
+    width: 0.98,
+    phase: 210,
+    spin: "360deg",
+    inset: "18% -5%",
+    opacity: 0.46,
+    radius: 0.38,
+  },
 ] as const;
 
 const ORBIT_FRAGMENTS = [
-  { track: "equator", angle: 8, size: 9, shape: "sphere", depth: "front", delay: -1.2 },
-  { track: "equator", angle: 47, size: 4, shape: "block", depth: "back", delay: -4.1 },
-  { track: "equator", angle: 88, size: 12, shape: "crystal", depth: "front", delay: -7.3 },
-  { track: "equator", angle: 136, size: 5, shape: "block", depth: "back", delay: -9.2 },
-  { track: "equator", angle: 190, size: 14, shape: "sphere", depth: "front", delay: -11.4 },
-  { track: "equator", angle: 242, size: 4, shape: "block", depth: "back", delay: -13.7 },
-  { track: "equator", angle: 308, size: 7, shape: "shard", depth: "front", delay: -16.1 },
-  { track: "x-a", angle: 14, size: 15, shape: "sphere", depth: "front", delay: -2.6 },
-  { track: "x-a", angle: 59, size: 5, shape: "block", depth: "back", delay: -5.8 },
-  { track: "x-a", angle: 116, size: 11, shape: "crystal", depth: "front", delay: -8.6 },
-  { track: "x-a", angle: 171, size: 6, shape: "sphere", depth: "back", delay: -10.3 },
-  { track: "x-a", angle: 219, size: 10, shape: "shard", depth: "front", delay: -13.4 },
-  { track: "x-a", angle: 291, size: 5, shape: "block", depth: "back", delay: -17.1 },
-  { track: "x-b", angle: 28, size: 8, shape: "shard", depth: "back", delay: -3.2 },
-  { track: "x-b", angle: 76, size: 14, shape: "crystal", depth: "front", delay: -6.5 },
-  { track: "x-b", angle: 147, size: 5, shape: "block", depth: "front", delay: -9.9 },
-  { track: "x-b", angle: 204, size: 11, shape: "sphere", depth: "back", delay: -12.8 },
-  { track: "x-b", angle: 261, size: 4, shape: "block", depth: "front", delay: -15.1 },
-  { track: "x-b", angle: 328, size: 13, shape: "sphere", depth: "front", delay: -19.6 },
-  { track: "high", angle: 34, size: 9, shape: "sphere", depth: "back", delay: -4.4 },
-  { track: "high", angle: 104, size: 5, shape: "block", depth: "front", delay: -8.1 },
-  { track: "high", angle: 174, size: 12, shape: "crystal", depth: "front", delay: -12.1 },
-  { track: "high", angle: 248, size: 6, shape: "sphere", depth: "back", delay: -16.8 },
-  { track: "high", angle: 306, size: 4, shape: "block", depth: "front", delay: -20.2 },
+  { track: "wide", angle: 8, size: 9, shape: "sphere", depth: "front", delay: -1.2 },
+  { track: "wide", angle: 47, size: 4, shape: "block", depth: "back", delay: -4.1 },
+  { track: "wide", angle: 88, size: 12, shape: "crystal", depth: "front", delay: -7.3 },
+  { track: "wide", angle: 136, size: 5, shape: "block", depth: "back", delay: -9.2 },
+  { track: "wide", angle: 190, size: 14, shape: "sphere", depth: "front", delay: -11.4 },
+  { track: "wide", angle: 242, size: 4, shape: "block", depth: "back", delay: -13.7 },
+  { track: "wide", angle: 308, size: 7, shape: "shard", depth: "front", delay: -16.1 },
+  { track: "inner", angle: 21, size: 5, shape: "sphere", depth: "front", delay: -0.8 },
+  { track: "inner", angle: 117, size: 4, shape: "block", depth: "back", delay: -3.8 },
+  { track: "inner", angle: 202, size: 6, shape: "shard", depth: "front", delay: -6.9 },
+  { track: "inner", angle: 298, size: 4, shape: "sphere", depth: "back", delay: -10.2 },
+  { track: "diagonal", angle: 14, size: 15, shape: "sphere", depth: "front", delay: -2.6 },
+  { track: "diagonal", angle: 59, size: 5, shape: "block", depth: "back", delay: -5.8 },
+  { track: "diagonal", angle: 116, size: 11, shape: "crystal", depth: "front", delay: -8.6 },
+  { track: "diagonal", angle: 171, size: 6, shape: "sphere", depth: "back", delay: -10.3 },
+  { track: "diagonal", angle: 219, size: 10, shape: "shard", depth: "front", delay: -13.4 },
+  { track: "x-a", angle: 28, size: 8, shape: "shard", depth: "back", delay: -3.2 },
+  { track: "x-a", angle: 76, size: 14, shape: "crystal", depth: "front", delay: -6.5 },
+  { track: "x-a", angle: 147, size: 5, shape: "block", depth: "front", delay: -9.9 },
+  { track: "x-a", angle: 204, size: 11, shape: "sphere", depth: "back", delay: -12.8 },
+  { track: "x-a", angle: 328, size: 13, shape: "sphere", depth: "front", delay: -19.6 },
+  { track: "x-b", angle: 34, size: 9, shape: "sphere", depth: "back", delay: -4.4 },
+  { track: "x-b", angle: 104, size: 5, shape: "block", depth: "front", delay: -8.1 },
+  { track: "x-b", angle: 174, size: 12, shape: "crystal", depth: "front", delay: -12.1 },
+  { track: "x-b", angle: 248, size: 6, shape: "sphere", depth: "back", delay: -16.8 },
+  { track: "vertical", angle: 38, size: 4, shape: "block", depth: "back", delay: -5.6 },
+  { track: "vertical", angle: 132, size: 9, shape: "shard", depth: "front", delay: -11.7 },
+  { track: "vertical", angle: 270, size: 5, shape: "sphere", depth: "back", delay: -18.8 },
+  { track: "particle", angle: 66, size: 3, shape: "sphere", depth: "front", delay: -3.4 },
+  { track: "particle", angle: 252, size: 3, shape: "sphere", depth: "back", delay: -12.4 },
 ] as const;
 
 const MICRO_PARTICLES = Array.from({ length: 34 }, (_, index) => ({
   index,
   angle: (index * 137.5) % 360,
-  radius: 32 + (index % 7) * 7,
+  radius: 0.3 + (index % 7) * 0.045,
   size: 1.4 + (index % 4) * 0.55,
   delay: -index * 0.47,
   drift: 7 + (index % 5) * 1.4,
 }));
 
+const DATA_TRACES = [
+  { angle: -8, radius: 0.3, length: 0.34, duration: 7.5, delay: -0.8, opacity: 0.76 },
+  { angle: 18, radius: 0.42, length: 0.24, duration: 9.2, delay: -4.4, opacity: 0.54 },
+  { angle: 48, radius: 0.36, length: 0.28, duration: 8.6, delay: -2.2, opacity: 0.62 },
+  { angle: 92, radius: 0.27, length: 0.22, duration: 10.5, delay: -5.9, opacity: 0.44 },
+  { angle: 137, radius: 0.4, length: 0.3, duration: 8.9, delay: -6.6, opacity: 0.58 },
+  { angle: 205, radius: 0.34, length: 0.26, duration: 7.8, delay: -3.5, opacity: 0.7 },
+  { angle: 252, radius: 0.43, length: 0.2, duration: 11.2, delay: -8.1, opacity: 0.42 },
+  { angle: 316, radius: 0.38, length: 0.32, duration: 9.6, delay: -1.3, opacity: 0.64 },
+] as const;
+
+const NODE_BEACONS = [
+  { angle: 0, radius: 0.48, size: 6, delay: -1.4 },
+  { angle: 45, radius: 0.5, size: 3.5, delay: -5.1 },
+  { angle: 90, radius: 0.44, size: 5, delay: -8.8 },
+  { angle: 136, radius: 0.49, size: 3, delay: -3.4 },
+  { angle: 180, radius: 0.47, size: 5.5, delay: -10.2 },
+  { angle: 224, radius: 0.51, size: 3.5, delay: -6.9 },
+  { angle: 270, radius: 0.44, size: 5, delay: -12.3 },
+  { angle: 318, radius: 0.5, size: 3, delay: -4.7 },
+] as const;
+
 /**
  * The central, ambient representation of Waz. The visual language is
  * reference-derived: a segmented translucent energy core, a deep inner
- * face aperture, crystalline orbiting fragments, crossing orbital rails,
- * and layered front/back motion.
+ * command aperture, crystalline orbiting fragments, crossing orbital rails,
+ * data traces, and layered front/back motion.
  */
 export function WazPresence({
   state = "idle",
@@ -95,7 +210,7 @@ export function WazPresence({
   const ariaLabel = label ?? `Waz · ${state}`;
 
   const style = useMemo<CSSProperties>(
-    () => ({ ["--waz-size" as string]: `${size}px` }),
+    () => ({ ["--waz-size" as string]: `min(${size}px, 58vw)` }),
     [size],
   );
 
@@ -110,6 +225,23 @@ export function WazPresence({
     >
       <span className="waz-atmosphere waz-atmosphere-back" aria-hidden="true" />
       <span className="waz-atmosphere waz-atmosphere-front" aria-hidden="true" />
+
+      <span className="waz-data-trace-field" aria-hidden="true">
+        {DATA_TRACES.map((trace, index) => (
+          <span
+            key={index}
+            className="waz-data-trace"
+            style={{
+              ["--trace-angle" as string]: `${trace.angle}deg`,
+              ["--trace-radius" as string]: `calc(var(--waz-size) * ${trace.radius})`,
+              ["--trace-length" as string]: `calc(var(--waz-size) * ${trace.length})`,
+              ["--trace-duration" as string]: `${trace.duration}s`,
+              ["--trace-delay" as string]: `${trace.delay}s`,
+              ["--trace-opacity" as string]: String(trace.opacity),
+            }}
+          />
+        ))}
+      </span>
 
       <span className="waz-orbital-field waz-orbital-field-back" aria-hidden="true">
         {ORBIT_TRACKS.map((track) => (
@@ -159,6 +291,8 @@ export function WazPresence({
         <span className="waz-core-rings waz-core-rings-a" />
         <span className="waz-core-rings waz-core-rings-b" />
         <span className="waz-face">
+          <span className="waz-face-reticle" />
+          <span className="waz-face-pulse" />
           <span className="waz-eye waz-eye-left" />
           <span className="waz-eye waz-eye-right" />
           <span className="waz-smile" />
@@ -177,7 +311,7 @@ export function WazPresence({
             className="waz-micro-particle"
             style={{
               ["--particle-angle" as string]: `${particle.angle}deg`,
-              ["--particle-radius" as string]: `${particle.radius}%`,
+              ["--particle-radius" as string]: `calc(var(--waz-size) * ${particle.radius})`,
               ["--particle-size" as string]: `${particle.size}px`,
               ["--particle-delay" as string]: `${particle.delay}s`,
               ["--particle-drift" as string]: `${particle.drift}px`,
@@ -189,6 +323,21 @@ export function WazPresence({
       <span className="waz-scan-rings" aria-hidden="true">
         <span />
         <span />
+      </span>
+
+      <span className="waz-node-field" aria-hidden="true">
+        {NODE_BEACONS.map((node, index) => (
+          <span
+            key={index}
+            className="waz-node-beacon"
+            style={{
+              ["--node-angle" as string]: `${node.angle}deg`,
+              ["--node-radius" as string]: `calc(var(--waz-size) * ${node.radius})`,
+              ["--node-size" as string]: `${node.size}px`,
+              ["--node-delay" as string]: `${node.delay}s`,
+            }}
+          />
+        ))}
       </span>
 
       <span id={hintId} className="waz-sr-only">
@@ -228,5 +377,9 @@ function orbitTrackStyle(track: (typeof ORBIT_TRACKS)[number]): CSSProperties {
     ["--orbit-delay" as string]: `${track.delay}s`,
     ["--orbit-width" as string]: String(track.width),
     ["--orbit-phase" as string]: `${track.phase}deg`,
+    ["--orbit-spin" as string]: track.spin,
+    ["--orbit-inset" as string]: track.inset,
+    ["--orbit-opacity" as string]: String(track.opacity),
+    ["--orbit-radius" as string]: `calc(var(--waz-size) * ${track.radius})`,
   };
 }

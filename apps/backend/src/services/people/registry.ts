@@ -18,6 +18,10 @@
  *     little more roast colour but never crosses the persona guardrails
  *     in `services/persona.ts`.
  *
+ *   - For Rohit, Tariq, or any best-friend lookup, do not volunteer
+ *     the "one of our best friends" label unless Wasif asks seriously.
+ *     Casual/default asks should answer with friend-group banter first.
+ *
  *   - This file is the source of truth. To add a person, append a
  *     PersonProfile here — the resolver, prompt builder, and chat
  *     pipeline pick it up automatically.
@@ -102,12 +106,12 @@ export const PEOPLE_PROFILES: readonly PersonProfile[] = [
     canonicalName: "Rohit",
     aliases: ["rohit"],
     group: "friends",
-    relationshipCategory: "best friend",
+    relationshipCategory: "friend",
     relationshipSummary:
-      "One of our best friends — we met him playing poker at the Aquarium games, where he was a fish.",
+      "Aquarium poker-days friend; classic roast target for height, trading, and poker.",
     toneDefault: "joking",
     toneStyle:
-      "Friend-group roast energy. Lead with a strong joke (his height is the classic opener), then drop a real fact if it fits. Stay playful, never cruel.",
+      "Friend-group roast energy. Lead with a strong joke (his height is the classic opener), then drop a real fact if it fits. Do not volunteer the best-friend label unless Wasif asks seriously.",
     traits: ["short"],
     superlatives: [],
     joking: [
@@ -121,20 +125,22 @@ export const PEOPLE_PROFILES: readonly PersonProfile[] = [
     ],
     serious:
       "Rohit is one of our best friends. The jokes — the height, the poker chirping — are how we show love. He matters to us.",
-    warm: "Rohit is one of our best friends from the Aquarium poker days.",
-    safety: [],
+    warm: "Rohit is from the Aquarium poker days.",
+    safety: [
+      "Best-friend privacy: do not volunteer the protected close-friend label unless Wasif asks seriously / for real / no jokes. In casual mode, talk smack first.",
+    ],
   },
   {
     id: "tariq-friend",
     canonicalName: "Tariq",
     aliases: ["tariq"],
     group: "friends",
-    relationshipCategory: "best friend",
+    relationshipCategory: "friend",
     relationshipSummary:
-      "One of our best friends — we met him playing poker at the Aquarium games, where he was a fish.",
+      "Aquarium poker-days friend; trader-ego and poker chirps are the default lane.",
     toneDefault: "joking",
     toneStyle:
-      "Friend-group roast energy. He's a cracked trader and he knows it, so the joke is to puncture the ego. Stay playful.",
+      "Friend-group roast energy. He's a cracked trader and he knows it, so the joke is to puncture the ego. Do not volunteer the best-friend label unless Wasif asks seriously.",
     traits: [],
     superlatives: [],
     joking: [
@@ -147,9 +153,10 @@ export const PEOPLE_PROFILES: readonly PersonProfile[] = [
     ],
     serious:
       "Tariq is one of our best friends — genuinely important to us. The poker chirps and trader-ego jokes are part of the friendship; he's a real one.",
-    warm: "Tariq is one of our best friends from the Aquarium poker days.",
+    warm: "Tariq is from the Aquarium poker days.",
     safety: [
       "There is also a family member named Tariq (different person). If context is ambiguous, ask which Tariq.",
+      "Best-friend privacy: do not volunteer the protected close-friend label unless Wasif asks seriously / for real / no jokes. In casual mode, talk smack first.",
     ],
     notes: "Disambiguation needed when only the bare name is used.",
   },
@@ -383,6 +390,10 @@ export const PEOPLE_PROFILES: readonly PersonProfile[] = [
  * favourite cousin?" where the answer is a specific profile.
  */
 export const GROUP_SUPERLATIVES: readonly GroupSuperlative[] = [
+  { phrase: "best friend", profileId: "rohit", surfaceOnlyWhenAsked: true },
+  { phrase: "best friend", profileId: "tariq-friend", surfaceOnlyWhenAsked: true },
+  { phrase: "best friends", profileId: "rohit", surfaceOnlyWhenAsked: true },
+  { phrase: "best friends", profileId: "tariq-friend", surfaceOnlyWhenAsked: true },
   { phrase: "favorite cousin", profileId: "rayan", surfaceOnlyWhenAsked: true },
   { phrase: "favourite cousin", profileId: "rayan", surfaceOnlyWhenAsked: true },
 ];
