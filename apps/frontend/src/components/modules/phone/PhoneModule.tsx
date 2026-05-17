@@ -1,32 +1,34 @@
 import { useEffect, useState } from "react";
-import type { HealthSummaryResponse } from "@waz/contracts";
+import type { PhoneSummaryResponse } from "@waz/contracts";
 
-import { api, errorMessage, type Loadable } from "../../lib/api";
-import { isFocused, useFocus } from "../focus/context";
+import { api, errorMessage, type Loadable } from "../../../lib/api";
+import { isFocused, useFocus } from "../../focus/context";
 
 const REFRESH_MS = 60_000;
 
 /**
- * Health rail module — compact summary of latest heart rate, sleep,
- * and activity. Click to open the detailed Health view in the Focus
- * Panel.
+ * Phone rail module — compact summary of unread SMS, device status,
+ * and coarse location. Click the panel to open the detailed
+ * phone view (full message list, device status, app context,
+ * compose) in the Focus Panel.
  *
- * Health data is sensitive (root CLAUDE.md §4). The summary shows
- * coarse values only; the detail view surfaces per-stage sleep
- * breakdown, sample charts, and recent workouts.
+ * The summary is intentionally minimal: it never echoes a message
+ * body that could be a verification code or other sensitive snippet.
+ * The detail panel renders body previews only after the user clicks
+ * in.
  */
-export function HealthModule() {
-  const [state, setState] = useState<Loadable<HealthSummaryResponse>>({
+export function PhoneModule() {
+  const [state, setState] = useState<Loadable<PhoneSummaryResponse>>({
     state: "loading",
   });
   const { focus, toggleFocus } = useFocus();
-  const selection = { kind: "health" as const, id: "wasif" };
+  const selection = { kind: "phone" as const, id: "wasif" };
   const active = isFocused(focus, selection);
 
   useEffect(() => {
     let cancelled = false;
     const load = () => {
-      void api.healthMetrics
+      void api.phone
         .summary()
         .then(
           (v) => {
@@ -49,8 +51,8 @@ export function HealthModule() {
 
   return (
     <section
-      className={`rail-module rail-module-health${active ? " active" : ""}`}
-      aria-label="Health"
+      className={`rail-module rail-module-phone${active ? " active" : ""}`}
+      aria-label="Phone"
     >
       <button
         type="button"
@@ -59,7 +61,7 @@ export function HealthModule() {
         aria-expanded={active}
       >
         <header className="rail-module-head">
-          <h3>Health</h3>
+          <h3>Phone</h3>
           <ProviderPill state={state} />
         </header>
       </button>
@@ -70,13 +72,14 @@ export function HealthModule() {
   );
 }
 
-function ProviderPill({ state }: { state: Loadable<HealthSummaryResponse> }) {
+function ProviderPill({ state }: { state: Loadable<PhoneSummaryResponse> }) {
   if (state.state !== "ok") return null;
   const s = state.value.status;
-  if (s.provider === "none") {
+  const provider = s.provider;
+  if (provider === "none") {
     return <span className="rail-module-badge state-not-configured">not set up</span>;
   }
-  if (s.provider === "mock") {
+  if (provider === "mock") {
     return <span className="rail-module-badge state-mock">mock</span>;
   }
   return s.connected ? (
@@ -86,7 +89,7 @@ function ProviderPill({ state }: { state: Loadable<HealthSummaryResponse> }) {
   );
 }
 
-function Summary({ state }: { state: Loadable<HealthSummaryResponse> }) {
+function Summary({ state }: { state: Loadable<PhoneSummaryResponse> }) {
   if (state.state === "loading") return <p className="muted">Loading…</p>;
   if (state.state === "error")
     return (
@@ -99,8 +102,8 @@ function Summary({ state }: { state: Loadable<HealthSummaryResponse> }) {
   if (status.provider === "none") {
     return (
       <p className="muted">
-        No health provider configured. Set <code>WAZ_HEALTH_PROVIDER</code>{" "}
-        in <code>.env</code> to enable.
+        No phone provider configured. Set <code>WAZ_SMS_PROVIDER</code> in{" "}
+        <code>.env</code> to enable.
       </p>
     );
   }
@@ -108,45 +111,31 @@ function Summary({ state }: { state: Loadable<HealthSummaryResponse> }) {
     return <p className="muted">{status.note}</p>;
   }
   return (
-    <dl className="rail-module-summary health-summary">
-      {summary.heart?.current != null ? (
+    <dl className="rail-module-summary">
+      <dt>Unread</dt>
+      <dd>{summary.unreadCount}</dd>
+      {summary.device ? (
         <>
-          <dt>HR</dt>
+          <dt>Battery</dt>
           <dd>
-            {summary.heart.current} bpm
-            {summary.heart.restingBpm != null
-              ? ` · rest ${summary.heart.restingBpm}`
-              : ""}
+            {summary.device.batteryPercent ?? "—"}%{" "}
+            {summary.device.doNotDisturb ? "· DND on" : ""}
           </dd>
         </>
       ) : null}
-      {summary.sleep ? (
+      {summary.location ? (
         <>
-          <dt>Sleep</dt>
-          <dd>
-            {Math.floor(summary.sleep.totalMinutes / 60)}h{" "}
-            {summary.sleep.totalMinutes % 60}m
-            {summary.sleep.qualityScore != null
-              ? ` · score ${summary.sleep.qualityScore}`
-              : ""}
-          </dd>
+          <dt>Place</dt>
+          <dd>{summary.location.coarseLabel}</dd>
         </>
       ) : null}
-      {summary.activity ? (
+      {summary.lastMessage ? (
         <>
-          <dt>Steps</dt>
-          <dd>
-            {summary.activity.steps.toLocaleString()}
-            {summary.activity.activeKcal != null
-              ? ` · ${summary.activity.activeKcal} kcal`
-              : ""}
+          <dt>Latest</dt>
+          <dd className="phone-last-from">
+            {summary.lastMessage.contact.displayName ??
+              summary.lastMessage.contact.phoneNumberMasked}
           </dd>
-        </>
-      ) : null}
-      {summary.highlight ? (
-        <>
-          <dt>Note</dt>
-          <dd className="muted">{summary.highlight}</dd>
         </>
       ) : null}
     </dl>

@@ -26,7 +26,7 @@ import type {
  * The module fetches via `lib/api`; we mock that to skip the network.
  */
 
-vi.mock("../../lib/api", () => ({
+vi.mock("../../../lib/api", () => ({
   api: {
     jobs: {
       available: vi.fn(),
@@ -44,13 +44,13 @@ const toggleFocusSpy = vi.fn();
 
 // Provide non-react shims for command + focus contexts so JobsModule
 // renders without the full provider tree.
-vi.mock("../command/context", () => ({
+vi.mock("../../command/context", () => ({
   useCommand: () => ({
     registerEntries: () => () => {},
     registerHandlers: () => () => {},
   }),
 }));
-vi.mock("../focus/context", () => ({
+vi.mock("../../focus/context", () => ({
   useFocus: () => ({
     focus: null,
     setFocus: setFocusSpy,
@@ -60,7 +60,7 @@ vi.mock("../focus/context", () => ({
   isFocused: () => false,
 }));
 
-import { api } from "../../lib/api";
+import { api } from "../../../lib/api";
 import { JobsModule } from "./JobsModule";
 
 const apiMock = vi.mocked(api, true);

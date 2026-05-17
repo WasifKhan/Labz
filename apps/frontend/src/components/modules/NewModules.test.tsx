@@ -35,9 +35,9 @@ vi.mock("../../lib/api", () => ({
 // below.
 import { FocusProvider } from "../focus/context";
 import { CommandProvider } from "../command/context";
-import { PhoneModule } from "./PhoneModule";
-import { HealthModule } from "./HealthModule";
-import { SocialModule } from "./SocialModule";
+import { PhoneModule } from "./phone/PhoneModule";
+import { HealthModule } from "./health/HealthModule";
+import { SocialModule } from "./social/SocialModule";
 import { api } from "../../lib/api";
 
 let container: HTMLDivElement;

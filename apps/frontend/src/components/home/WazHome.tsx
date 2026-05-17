@@ -29,11 +29,11 @@ import { FocusProvider, useFocus, isFocused } from "../focus/context";
 import { FocusPanel } from "../focus/FocusPanel";
 import { CommandProvider, useCommand } from "../command/context";
 import { WazHeader } from "../command/WazHeader";
-import { JobsModule } from "../modules/JobsModule";
-import { FinanceModule } from "../modules/FinanceModule";
-import { PhoneModule } from "../modules/PhoneModule";
-import { HealthModule } from "../modules/HealthModule";
-import { SocialModule } from "../modules/SocialModule";
+import { JobsModule } from "../modules/jobs/JobsModule";
+import { FinanceModule } from "../modules/finance/FinanceModule";
+import { PhoneModule } from "../modules/phone/PhoneModule";
+import { HealthModule } from "../modules/health/HealthModule";
+import { SocialModule } from "../modules/social/SocialModule";
 
 /**
  * Waz home — single-screen personal command surface.

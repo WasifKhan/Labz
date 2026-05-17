@@ -31,7 +31,7 @@ import { WazPresence, type WazState } from "../presence";
 import { useFocus } from "../focus/context";
 import { useCommand } from "./context";
 import { findEntry, makeSelection, parseCommand } from "./parser";
-import { usePushToTalk } from "./usePushToTalk";
+import { usePushToTalk } from "./hooks/usePushToTalk";
 
 // Module-level latch: a single browser session speaks the wakeup
 // greeting at most once. React StrictMode double-mounts in dev,

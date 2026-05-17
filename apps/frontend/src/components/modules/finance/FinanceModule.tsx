@@ -5,9 +5,9 @@ import type {
   BankingSummaryResponse,
 } from "@waz/contracts";
 
-import { api, errorMessage, type Loadable } from "../../lib/api";
-import { isFocused, useFocus } from "../focus/context";
-import { useCommand } from "../command/context";
+import { api, errorMessage, type Loadable } from "../../../lib/api";
+import { isFocused, useFocus } from "../../focus/context";
+import { useCommand } from "../../command/context";
 
 /**
  * Finance rail module — glanceable balances + recent-purchase

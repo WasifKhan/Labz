@@ -7,11 +7,11 @@ import type {
   ScoredCanonicalJob,
 } from "@waz/contracts";
 
-import { api, errorMessage, type Loadable } from "../../lib/api";
-import { useApplyToJob } from "../../lib/hooks";
-import { isFocused, useFocus } from "../focus/context";
-import { useCommand } from "../command/context";
-import { JobApplyProgress } from "../jobs/JobApplyProgress";
+import { api, errorMessage, type Loadable } from "../../../lib/api";
+import { useApplyToJob } from "../../../lib/hooks";
+import { isFocused, useFocus } from "../../focus/context";
+import { useCommand } from "../../command/context";
+import { JobApplyProgress } from "../../jobs/JobApplyProgress";
 
 /** Options collected from the dismiss popover (ADR-0014). */
 export interface DismissOptions {
