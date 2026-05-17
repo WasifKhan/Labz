@@ -22,6 +22,8 @@ import {
   GOOGLE_REQUESTED_SCOPES,
   GOOGLE_SCOPE_CALENDAR,
   GOOGLE_SCOPE_CONTACTS,
+  GOOGLE_SCOPE_CONTACTS_READONLY,
+  GOOGLE_SCOPE_DOCS_READONLY,
   GOOGLE_SCOPE_DOCUMENTS,
   GOOGLE_SCOPE_DRIVE,
   GOOGLE_SCOPE_GMAIL_MODIFY,
@@ -51,9 +53,8 @@ import { isContentStreamSupported } from "../../providers/google/surfaces.js";
 
 import type { ApprovalsService } from "../approvals.js";
 import type { AuditLog } from "../audit.js";
-import { GmailSendService } from "../gmail-send.js";
 import type { AttachmentStageService } from "../google-mutations/attachment-stage.js";
-import { GoogleMutationsService } from "../google-mutations.js";
+import { GoogleMutationsService } from "../google-mutations/index.js";
 import { authorize } from "../permissions.js";
 
 /**
@@ -85,7 +86,16 @@ export class GoogleIdentityService {
   protected bootstrapped = false;
   /** Cached identity for the current connection; null until first read. */
   protected cachedIdentity: GoogleIdentity | null = null;
-  readonly gmailSend: GmailSendService;
+  /**
+   * Unified Gmail send / mutation surface. Per the 2026-05-17 fold of
+   * `services/gmail-send.ts` into `services/google-mutations/`,
+   * `gmailSend` and `mutations` reference the same instance — the
+   * canonical surface. Routes that call `gmailSend.suggestRecipients`,
+   * `gmailSend.prepareSend`, or `gmailSend.send` continue to resolve
+   * unchanged; the methods now live on `GoogleGmailSendMutationService`
+   * (the immediate parent of `GoogleMutationsService`).
+   */
+  readonly gmailSend: GoogleMutationsService;
   readonly mutations: GoogleMutationsService;
   /** ADR-0030 — attachment staging service, exposed for the upload route. */
   readonly attachmentStage: AttachmentStageService | null;
@@ -117,16 +127,6 @@ export class GoogleIdentityService {
     }
     const attachmentStage = overrides.attachmentStage ?? null;
     this.attachmentStage = attachmentStage;
-    this.gmailSend = new GmailSendService({
-      oauth: this.oauth,
-      tokenStore: this.tokenStore,
-      gmail: this.gmail,
-      approvals,
-      audit,
-      resolveSenderEmail: () => this.resolveSenderEmail(),
-      attachmentStage,
-      attachmentsLive: config.google.attachmentsLive,
-    });
     this.mutations = new GoogleMutationsService({
       oauth: this.oauth,
       tokenStore: this.tokenStore,
@@ -141,6 +141,10 @@ export class GoogleIdentityService {
       attachmentStage,
       attachmentsLive: config.google.attachmentsLive,
     });
+    // Single instance — the 2026-05-17 fold collapsed the legacy
+    // `GmailSendService` into the canonical mutation surface. Both
+    // names now resolve to the same `GoogleMutationsService`.
+    this.gmailSend = this.mutations;
   }
 
   /**
@@ -229,7 +233,7 @@ export class GoogleIdentityService {
         id: "docs",
         enabled:
           hasScope(grantedScopes, GOOGLE_SCOPE_DOCUMENTS) ||
-          grantedScopes.includes("https://www.googleapis.com/auth/documents.readonly"),
+          hasScope(grantedScopes, GOOGLE_SCOPE_DOCS_READONLY),
         note: hasDocsWriteAccess(grantedScopes)
           ? "Read + batchUpdate on Docs (ADR-0009 §2)."
           : "Scope reserved; doc edit surface not enabled.",
@@ -238,7 +242,7 @@ export class GoogleIdentityService {
         id: "contacts",
         enabled:
           hasScope(grantedScopes, GOOGLE_SCOPE_CONTACTS) ||
-          grantedScopes.includes("https://www.googleapis.com/auth/contacts.readonly"),
+          hasScope(grantedScopes, GOOGLE_SCOPE_CONTACTS_READONLY),
         note: hasContactsWriteAccess(grantedScopes)
           ? "Read + write on Contacts (ADR-0009 §2)."
           : "Scope reserved; contact edits not enabled.",

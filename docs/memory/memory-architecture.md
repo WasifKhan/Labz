@@ -256,39 +256,54 @@ seam is `MemoryStoreService.retrieve*()` — a future ADR can swap
 the storage layer (sqlite-vec, pgvector, external vector DB)
 without touching callers.
 
-### Scheduled memory tasks (ADR-0024)
+### Scheduled memory tasks (ADR-0024, ADR-0035)
 
-Three opt-in in-process intervals owned by `MemoryScheduler`:
+Five opt-in in-process tasks owned by `MemoryScheduler` and exposed
+through the uniform `MemoryTask` interface (ADR-0035). All default
+to `INTERVAL_MINUTES=0` (disabled) and never mutate external state:
 
-- **Prioritized Google Drive memory sync** — re-runs
-  `DriveTruthSyncService.sync()` on a configurable cadence
-  (`WAZ_MEMORY_DRIVE_SYNC_INTERVAL_MINUTES`, default `0`). Read-
-  only against Drive (using the current Drive scope from ADR-0009
-  and the priority boundary from ADR-0028), uses `(fileId,
-  modifiedTime)` for change detection.
-  The same sync is also part of the startup personal-context
-  bootstrap. Missing Google auth, missing scopes, a wrong connected
-  Google account, or an empty/unavailable priority set must be
-  represented in context readiness; chat must not degrade into a
-  generic "no personal context" answer while those sources are empty
-  or unavailable.
-- **Episodic → durable rollup** — heuristic scan of the most
-  recent user messages across sessions; phrases recurring in
-  `minDistinctSessions` distinct chat sessions inside
-  `windowDays` are promoted to durable `theme` records via the
-  stable key `theme.<slug>`. Idempotent — a repeat pass refreshes
-  the existing row instead of duplicating it. Trigger:
+- **`drive-sync`** — re-runs `DriveTruthSyncService.sync()` on a
+  configurable cadence (`WAZ_MEMORY_DRIVE_SYNC_INTERVAL_MINUTES`).
+  Read-only against Drive (using the current Drive scope from
+  ADR-0009 and the priority boundary from ADR-0028), uses
+  `(fileId, modifiedTime)` for change detection. The same sync is
+  also part of the startup personal-context bootstrap. Missing
+  Google auth, missing scopes, a wrong connected Google account, or
+  an empty/unavailable priority set must be represented in context
+  readiness; chat must not degrade into a generic "no personal
+  context" answer while those sources are empty or unavailable.
+- **`gmail-sync`** — re-runs `GmailMemorySyncService.sync()` on a
+  configurable cadence (`WAZ_MEMORY_GMAIL_SYNC_INTERVAL_MINUTES`).
+  Read-only against Gmail under the existing ADR-0009 §1 scope; no
+  new scope or credential. Incremental dedupe per `(message.id,
+  receivedAt)` against ADR-0028's corpus boundary.
+- **`rollup`** — heuristic scan of the most recent user messages
+  across sessions; phrases recurring in `minDistinctSessions`
+  distinct chat sessions inside `windowDays` are promoted to
+  durable `theme` records via the stable key `theme.<slug>`.
+  Idempotent — a repeat pass refreshes the existing row instead of
+  duplicating it. Local-only. Trigger:
   `WAZ_MEMORY_ROLLUP_INTERVAL_MINUTES` or
   `POST /api/memory/rollup`.
-- **Rolling session summary** — LLM-driven (fallback: trivial)
-  refresh of `conversation_sessions.summary`. The chat service
-  fires this every Nth message of a session
+- **`summarizer`** — LLM-driven (fallback: trivial) refresh of
+  `conversation_sessions.summary`. The chat service fires this
+  every Nth message of a session
   (`WAZ_MEMORY_SUMMARY_REFRESH_EVERY`, default 4); the scheduler
-  can additionally walk active sessions on a slow interval.
+  can additionally walk active sessions on a slow interval
+  (`WAZ_MEMORY_SUMMARY_INTERVAL_MINUTES`). Local-only persistence;
+  LLM call routes through the existing `LlmProvider` seam.
+- **`embed-backfill`** — bounded local pass that calls
+  `MemoryStoreService.ensureEmbedding(id)` for every row missing a
+  vector under the current embedding model
+  (`WAZ_MEMORY_EMBED_BACKFILL_INTERVAL_MINUTES`). Local-only;
+  embedding HTTP call routes through the ADR-0023
+  `OpenAiEmbeddingProvider` — the same path the operator-triggered
+  route uses. No-op when embeddings are disabled.
 
 Every scheduled pass emits a `waz.memory.scheduler.tick` audit
 entry. The scheduler is the *only* authorised auto-running
-background worker (root `CLAUDE.md` §12).
+background worker (root `CLAUDE.md` §12). Adding a sixth task — or
+any task that mutates external state — requires a new ADR.
 
 ## Anti-patterns (forbidden)
 

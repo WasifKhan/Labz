@@ -4,7 +4,7 @@ import type {
   ApplicationValidationResult,
 } from "@waz/contracts";
 
-import type { GoogleService } from "../google.js";
+import type { GoogleService } from "../google/index.js";
 
 import type { RunnerInputs, ValidationProbe } from "./application-runner.js";
 

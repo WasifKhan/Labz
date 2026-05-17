@@ -49,7 +49,7 @@ import {
 
 import type { ApprovalsService } from "./approvals.js";
 import type { AuditLog } from "./audit.js";
-import type { GoogleService } from "./google.js";
+import type { GoogleService } from "./google/index.js";
 import { ApplicationAttemptRepository } from "./jobs/application-attempts.js";
 import {
   CanonicalJobRepository,

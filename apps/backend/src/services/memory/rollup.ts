@@ -4,6 +4,7 @@ import type { AuditLog } from "../audit.js";
 import { auditAction, authorize } from "../permissions.js";
 
 import type { MemoryStoreService } from "./store.js";
+import type { MemoryTask, MemoryTaskOutcome } from "./_task.js";
 
 /**
  * Episodic → durable rollup (ADR-0024).
@@ -161,6 +162,27 @@ export class MemoryRollupService {
       throw new Error(`rollup action no longer authorized: ${actionClass}`);
     }
   }
+}
+
+/**
+ * `MemoryTask` adapter (ADR-0035). Wraps `MemoryRollupService.run()`
+ * in the uniform scheduler contract. Local-only — heuristic scan of
+ * SQLite conversation rows; never contacts a third party.
+ */
+export function rollupMemoryTask(service: MemoryRollupService): MemoryTask {
+  return {
+    name: "rollup",
+    intervalEnvKey: "WAZ_MEMORY_ROLLUP_INTERVAL_MINUTES",
+    async run(): Promise<MemoryTaskOutcome> {
+      const out = await service.run();
+      return {
+        candidates: out.candidates,
+        promoted: out.promoted,
+        refreshed: out.refreshed,
+        messageWindow: out.messageWindow,
+      };
+    },
+  };
 }
 
 const STOPWORDS = new Set([

@@ -197,8 +197,12 @@ the runtime.
   repositories that read/write it (conversation log, memory records,
   preferences, jobs canonical/attempts/dismissals).
 - Hosting the in-process scheduler for the memory background tasks
-  authorized by ADR-0024 — the ONLY auto-running background worker
-  authorized so far.
+  authorized by ADR-0024 and refactored under ADR-0035 — the ONLY
+  auto-running background worker authorized so far. Five tasks
+  behind the uniform `MemoryTask` registry: `drive-sync`,
+  `gmail-sync`, `rollup`, `summarizer`, `embed-backfill`. All
+  default to `INTERVAL_MINUTES=0` (opt-in). None mutate external
+  state.
 - Serving paginated views over memory, conversations, and the audit
   log for the inspection surface.
 

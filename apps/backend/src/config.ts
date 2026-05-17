@@ -395,16 +395,19 @@ export interface AppConfig {
       cosineWeight: number;
     };
     /**
-     * Scheduled memory tasks (ADR-0024). Each interval is in
-     * minutes; `0` disables that task. The Drive sync also has a
+     * Scheduled memory tasks (ADR-0024, ADR-0035). Each interval is
+     * in minutes; `0` disables that task. The Drive sync also has a
      * `runAtBoot` toggle so the first pass can fire after startup
-     * regardless of interval.
+     * regardless of interval. ADR-0035 added `gmail-sync` and
+     * `embed-backfill` to the registry.
      */
     scheduler: {
       driveSyncIntervalMinutes: number;
       driveSyncAtBoot: boolean;
+      gmailSyncIntervalMinutes: number;
       rollupIntervalMinutes: number;
       sessionSummaryIntervalMinutes: number;
+      embedBackfillIntervalMinutes: number;
       /** Delay before the first scheduled tick (ms). */
       startupDelayMs: number;
     };

@@ -4,6 +4,7 @@
 - **Date:** 2026-05-15
 - **Owner:** product-architect
 - **Extends:** [ADR-0021](./0021-persistent-memory-and-wasif-transparency.md) §"Open follow-ups"
+- **Extended-by:** [ADR-0035](./0035-scheduled-memory-tasks-unified.md) — registry refactor; `gmail-sync` + `embed-backfill` added (5 tasks total).
 
 ## Context
 

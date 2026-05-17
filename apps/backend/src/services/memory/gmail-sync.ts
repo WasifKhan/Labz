@@ -1,6 +1,6 @@
 import type { PersonalContextSyncResponse } from "@waz/contracts";
 
-import type { GoogleService } from "../google.js";
+import type { GoogleService } from "../google/index.js";
 import type { AuditLog } from "../audit.js";
 import {
   assertMemoryAllow,
@@ -8,6 +8,7 @@ import {
   noopBackgroundLogger,
 } from "./_logger.js";
 import type { MemoryStoreService } from "./store.js";
+import type { MemoryTask, MemoryTaskOutcome } from "./_task.js";
 import { auditAction } from "../permissions.js";
 
 const ACTOR = "backend.services.memory.gmail-sync";
@@ -194,6 +195,28 @@ export class GmailMemorySyncService {
   private allow(actionClass: string): void {
     assertMemoryAllow(actionClass, "gmail-sync");
   }
+}
+
+/**
+ * `MemoryTask` adapter (ADR-0035). Wraps `GmailMemorySyncService.sync()`
+ * in the uniform scheduler contract. Read-only against Gmail under the
+ * existing ADR-0009 §1 scope — no new credential or wider scope.
+ */
+export function gmailSyncMemoryTask(service: GmailMemorySyncService): MemoryTask {
+  return {
+    name: "gmail-sync",
+    intervalEnvKey: "WAZ_MEMORY_GMAIL_SYNC_INTERVAL_MINUTES",
+    async run(): Promise<MemoryTaskOutcome> {
+      const out = await service.sync();
+      const gmail = out.sources.find((s) => s.id === SOURCE_KIND);
+      return {
+        recordsTouched: out.recordsTouched,
+        state: gmail?.state ?? "unknown",
+        indexedRecords: gmail?.indexedRecords ?? 0,
+        indexedSources: gmail?.indexedSources ?? 0,
+      };
+    },
+  };
 }
 
 function formatGmailMemory(

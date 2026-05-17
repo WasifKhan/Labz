@@ -2,7 +2,7 @@ import type { AppConfig } from "../../config.js";
 import type { LlmProvider } from "../../providers/openai.js";
 
 import type { AuditLog } from "../audit.js";
-import type { GoogleService } from "../google.js";
+import type { GoogleService } from "../google/index.js";
 import type { MemoryStoreService } from "../memory/store.js";
 import { auditAction, authorize } from "../permissions.js";
 

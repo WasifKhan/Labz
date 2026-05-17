@@ -51,8 +51,7 @@ import { isContentStreamSupported } from "../../providers/google/surfaces.js";
 
 import type { ApprovalsService } from "../approvals.js";
 import type { AuditLog } from "../audit.js";
-import { GmailSendService } from "../gmail-send.js";
-import { GoogleMutationsService } from "../google-mutations.js";
+import { GoogleMutationsService } from "../google-mutations/index.js";
 import { authorize } from "../permissions.js";
 
 /**

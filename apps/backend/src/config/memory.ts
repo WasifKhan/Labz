@@ -62,6 +62,11 @@ export function loadMemory(): MemoryConfig {
       ),
       driveSyncAtBoot:
         (readOptional("WAZ_MEMORY_DRIVE_SYNC_AT_BOOT") ?? "false").toLowerCase() === "true",
+      gmailSyncIntervalMinutes: clampInt(
+        readNumber("WAZ_MEMORY_GMAIL_SYNC_INTERVAL_MINUTES", 0),
+        0,
+        10_080,
+      ),
       rollupIntervalMinutes: clampInt(
         readNumber("WAZ_MEMORY_ROLLUP_INTERVAL_MINUTES", 0),
         0,
@@ -69,6 +74,11 @@ export function loadMemory(): MemoryConfig {
       ),
       sessionSummaryIntervalMinutes: clampInt(
         readNumber("WAZ_MEMORY_SUMMARY_INTERVAL_MINUTES", 0),
+        0,
+        10_080,
+      ),
+      embedBackfillIntervalMinutes: clampInt(
+        readNumber("WAZ_MEMORY_EMBED_BACKFILL_INTERVAL_MINUTES", 0),
         0,
         10_080,
       ),
@@ -134,8 +144,10 @@ export function redactMemory(c: MemoryConfig): Record<string, unknown> | null {
       ? {
           driveSyncIntervalMinutes: c.scheduler.driveSyncIntervalMinutes,
           driveSyncAtBoot: c.scheduler.driveSyncAtBoot,
+          gmailSyncIntervalMinutes: c.scheduler.gmailSyncIntervalMinutes,
           rollupIntervalMinutes: c.scheduler.rollupIntervalMinutes,
           sessionSummaryIntervalMinutes: c.scheduler.sessionSummaryIntervalMinutes,
+          embedBackfillIntervalMinutes: c.scheduler.embedBackfillIntervalMinutes,
         }
       : null,
   };

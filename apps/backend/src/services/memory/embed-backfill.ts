@@ -3,6 +3,7 @@ import type { MemoryEmbedBackfillResponse } from "@waz/contracts";
 import type { AuditLog } from "../audit.js";
 import { assertMemoryAllow } from "./_logger.js";
 import type { MemoryStoreService } from "./store.js";
+import type { MemoryTask, MemoryTaskOutcome } from "./_task.js";
 import { auditAction } from "../permissions.js";
 
 /**
@@ -82,4 +83,33 @@ export class EmbeddingBackfillService {
   private allow(actionClass: string): void {
     assertMemoryAllow(actionClass, "embed-backfill");
   }
+}
+
+/**
+ * `MemoryTask` adapter (ADR-0035). Wraps `EmbeddingBackfillService.run()`
+ * in the uniform scheduler contract. Local-only — reads/writes SQLite;
+ * the embedding HTTP call goes through the already-authorised
+ * `OpenAiEmbeddingProvider` (ADR-0023), which is the same path the
+ * operator-triggered route uses. Bounded per pass.
+ */
+export function embedBackfillMemoryTask(
+  service: EmbeddingBackfillService,
+  options: { limit?: number } = {},
+): MemoryTask {
+  const limit = options.limit ?? 200;
+  return {
+    name: "embed-backfill",
+    intervalEnvKey: "WAZ_MEMORY_EMBED_BACKFILL_INTERVAL_MINUTES",
+    async run(): Promise<MemoryTaskOutcome> {
+      const out = await service.run(limit);
+      return {
+        embedded: out.embedded,
+        skipped: out.skipped,
+        errors: out.errors,
+        total: out.total,
+        model: out.model,
+        dim: out.dim,
+      };
+    },
+  };
 }

@@ -6,7 +6,7 @@ import type {
 } from "@waz/contracts";
 
 import type { AppConfig } from "../config.js";
-import type { GoogleService } from "./google.js";
+import type { GoogleService } from "./google/index.js";
 import type { PreferencesService } from "./preferences.js";
 
 /**

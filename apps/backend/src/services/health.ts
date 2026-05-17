@@ -17,6 +17,7 @@ import {
   OuraProvider,
   type HealthProvider,
 } from "../providers/health/index.js";
+import { resolveProvider } from "../providers/registry.js";
 
 import type { AuditLog } from "./audit.js";
 import { assertAllow, auditAction } from "./permissions.js";
@@ -41,10 +42,6 @@ export class HealthService {
     private readonly audit: AuditLog,
     overrides: { provider?: HealthProvider } = {},
   ) {
-    if (overrides.provider !== undefined) {
-      this.provider = overrides.provider;
-      return;
-    }
     // Tolerate test fixtures that pre-date the health config section.
     const cfg = config.health ?? {
       provider: "none" as const,
@@ -55,40 +52,39 @@ export class HealthService {
       oura: { configured: false, clientId: null, clientSecret: null },
     };
     const base = { timeoutMs: cfg.timeoutMs };
-    switch (cfg.provider) {
-      case "mock":
-        this.provider = new MockHealthProvider(base);
-        return;
-      case "apple-health":
-        this.provider = new AppleHealthProvider({
-          ...base,
-          bridgeUrl: cfg.appleHealth.bridgeUrl,
-        });
-        return;
-      case "google-fit":
-        this.provider = new GoogleFitProvider({
-          ...base,
-          clientId: cfg.googleFit.clientId,
-          clientSecret: cfg.googleFit.clientSecret,
-        });
-        return;
-      case "fitbit":
-        this.provider = new FitbitProvider({
-          ...base,
-          clientId: cfg.fitbit.clientId,
-          clientSecret: cfg.fitbit.clientSecret,
-        });
-        return;
-      case "oura":
-        this.provider = new OuraProvider({
-          ...base,
-          clientId: cfg.oura.clientId,
-          clientSecret: cfg.oura.clientSecret,
-        });
-        return;
-      default:
-        this.provider = null;
-    }
+    // No `garmin` builder is registered — the config accepts the id
+    // for forward-compatibility, but selecting it falls through to
+    // `null` until a Garmin provider lands behind its own ADR.
+    this.provider = resolveProvider<
+      HealthProvider,
+      "mock" | "apple-health" | "google-fit" | "fitbit" | "garmin" | "oura"
+    >({
+      selected: cfg.provider,
+      override: overrides.provider,
+      builders: {
+        mock: () => new MockHealthProvider(base),
+        "apple-health": () =>
+          new AppleHealthProvider({ ...base, bridgeUrl: cfg.appleHealth.bridgeUrl }),
+        "google-fit": () =>
+          new GoogleFitProvider({
+            ...base,
+            clientId: cfg.googleFit.clientId,
+            clientSecret: cfg.googleFit.clientSecret,
+          }),
+        fitbit: () =>
+          new FitbitProvider({
+            ...base,
+            clientId: cfg.fitbit.clientId,
+            clientSecret: cfg.fitbit.clientSecret,
+          }),
+        oura: () =>
+          new OuraProvider({
+            ...base,
+            clientId: cfg.oura.clientId,
+            clientSecret: cfg.oura.clientSecret,
+          }),
+      },
+    });
   }
 
   isConfigured(): boolean {

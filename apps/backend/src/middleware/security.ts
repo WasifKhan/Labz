@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 
 import type { AppConfig } from "../config.js";
+import { GOOGLE_SCOPE_GMAIL_MODIFY } from "../providers/google/scopes.js";
 import type { AuthService } from "../services/auth/index.js";
 import type { SessionPayload } from "../services/auth/session.js";
 
@@ -233,11 +234,10 @@ export function assertGmailAttachmentInvariants(
   if (!config.google.attachmentsLive) return;
   const errors: string[] = [];
 
-  const GMAIL_MODIFY = "https://www.googleapis.com/auth/gmail.modify";
   const scopes = deps.currentScopes ?? [];
-  if (deps.currentScopes !== null && !scopes.includes(GMAIL_MODIFY)) {
+  if (deps.currentScopes !== null && !scopes.includes(GOOGLE_SCOPE_GMAIL_MODIFY)) {
     errors.push(
-      `Stored Google token does not grant ${GMAIL_MODIFY}; re-run consent before enabling WAZ_GMAIL_ATTACHMENTS_LIVE.`,
+      `Stored Google token does not grant ${GOOGLE_SCOPE_GMAIL_MODIFY}; re-run consent before enabling WAZ_GMAIL_ATTACHMENTS_LIVE.`,
     );
   }
   if (!deps.auditHealthy) {

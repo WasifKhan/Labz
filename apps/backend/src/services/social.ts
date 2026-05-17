@@ -25,6 +25,7 @@ import {
   YouTubeProvider,
   type SocialProvider,
 } from "../providers/social/index.js";
+import { resolveProvider } from "../providers/registry.js";
 
 import type { AuditLog } from "./audit.js";
 import { assertAllow, auditAction } from "./permissions.js";
@@ -74,31 +75,45 @@ export class SocialService {
       youtube: { configured: false, clientId: null, clientSecret: null, accessToken: null },
     };
     const base = { timeoutMs: social.timeoutMs };
-    const useMock = social.mockProviders.has(platform);
-    if (useMock) return new MockSocialProvider(platform, base);
-    switch (platform) {
-      case "instagram":
-        return new InstagramProvider({
-          ...base,
-          clientId: social.instagram.clientId,
-          clientSecret: social.instagram.clientSecret,
-          accessToken: social.instagram.accessToken,
-        });
-      case "x":
-        return new XProvider({
-          ...base,
-          clientId: social.x.clientId,
-          clientSecret: social.x.clientSecret,
-          accessToken: social.x.accessToken,
-        });
-      case "youtube":
-        return new YouTubeProvider({
-          ...base,
-          clientId: social.youtube.clientId,
-          clientSecret: social.youtube.clientSecret,
-          accessToken: social.youtube.accessToken,
-        });
-    }
+    // The mock-set flag overrides the platform discriminator — when a
+    // platform is in `mockProviders`, the resolver picks the `mock`
+    // builder rather than the real-vendor one.
+    const selected: SocialPlatform | "mock" = social.mockProviders.has(platform)
+      ? "mock"
+      : platform;
+    const resolved = resolveProvider<SocialProvider, SocialPlatform | "mock">({
+      selected,
+      builders: {
+        mock: () => new MockSocialProvider(platform, base),
+        instagram: () =>
+          new InstagramProvider({
+            ...base,
+            clientId: social.instagram.clientId,
+            clientSecret: social.instagram.clientSecret,
+            accessToken: social.instagram.accessToken,
+          }),
+        x: () =>
+          new XProvider({
+            ...base,
+            clientId: social.x.clientId,
+            clientSecret: social.x.clientSecret,
+            accessToken: social.x.accessToken,
+          }),
+        youtube: () =>
+          new YouTubeProvider({
+            ...base,
+            clientId: social.youtube.clientId,
+            clientSecret: social.youtube.clientSecret,
+            accessToken: social.youtube.accessToken,
+          }),
+      },
+    });
+    // Every platform has a registered real-vendor builder, and the
+    // `mock` builder always returns a fresh `MockSocialProvider`, so
+    // the resolver result is never null here. The non-null assertion
+    // keeps the existing public contract (`buildProvider` returns a
+    // non-null `SocialProvider`) without weakening the type.
+    return resolved as SocialProvider;
   }
 
   // ---- Status ---------------------------------------------------------

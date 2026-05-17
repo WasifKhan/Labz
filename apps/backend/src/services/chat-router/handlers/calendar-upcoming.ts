@@ -1,6 +1,6 @@
 import type { FocusCard } from "@waz/contracts";
 
-import type { GoogleService } from "../../google.js";
+import type { GoogleService } from "../../google/index.js";
 
 const MIN_LIMIT = 1;
 const MAX_LIMIT = 10;

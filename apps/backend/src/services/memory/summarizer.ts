@@ -4,6 +4,7 @@ import type { AuditLog } from "../audit.js";
 import { auditAction, authorize } from "../permissions.js";
 
 import type { ConversationService } from "./conversation.js";
+import type { MemoryTask, MemoryTaskOutcome } from "./_task.js";
 
 /**
  * Per-session rolling summary updater (ADR-0024).
@@ -193,6 +194,30 @@ export class SessionSummarizerService {
       throw new Error(`summarizer action no longer authorized: ${actionClass}`);
     }
   }
+}
+
+/**
+ * `MemoryTask` adapter (ADR-0035). Wraps
+ * `SessionSummarizerService.refreshRecent(limit)` in the uniform
+ * scheduler contract. Local-only persistence — the LLM call (when
+ * configured) is the same one the operator-triggered route uses.
+ */
+export function summarizerMemoryTask(
+  service: SessionSummarizerService,
+  options: { limit?: number } = {},
+): MemoryTask {
+  const limit = options.limit ?? 5;
+  return {
+    name: "summarizer",
+    intervalEnvKey: "WAZ_MEMORY_SUMMARY_INTERVAL_MINUTES",
+    async run(): Promise<MemoryTaskOutcome> {
+      const results = await service.refreshRecent(limit);
+      return {
+        refreshed: results.length,
+        usedLlm: results.filter((r) => r.usedLlm).length,
+      };
+    },
+  };
 }
 
 function trivialSummary(

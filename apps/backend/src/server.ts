@@ -57,13 +57,28 @@ import { ConversationService } from "./services/memory/conversation.js";
 import { MemoryStoreService } from "./services/memory/store.js";
 import { MemoryExtractionService } from "./services/memory/extraction.js";
 import { WidgetSnapshotService } from "./services/memory/widget-snapshots.js";
-import { DriveTruthSyncService } from "./services/memory/drive-sync.js";
-import { GmailMemorySyncService } from "./services/memory/gmail-sync.js";
+import {
+  DriveTruthSyncService,
+  driveSyncMemoryTask,
+} from "./services/memory/drive-sync.js";
+import {
+  GmailMemorySyncService,
+  gmailSyncMemoryTask,
+} from "./services/memory/gmail-sync.js";
 import { StartupContextService } from "./services/memory/startup.js";
 import { PersonalContextBootstrapService } from "./services/memory/context-bootstrap.js";
-import { EmbeddingBackfillService } from "./services/memory/embed-backfill.js";
-import { MemoryRollupService } from "./services/memory/rollup.js";
-import { SessionSummarizerService } from "./services/memory/summarizer.js";
+import {
+  EmbeddingBackfillService,
+  embedBackfillMemoryTask,
+} from "./services/memory/embed-backfill.js";
+import {
+  MemoryRollupService,
+  rollupMemoryTask,
+} from "./services/memory/rollup.js";
+import {
+  SessionSummarizerService,
+  summarizerMemoryTask,
+} from "./services/memory/summarizer.js";
 import { MemoryScheduler } from "./services/memory/scheduler.js";
 import { fromFastifyLogger } from "./services/memory/_logger.js";
 import { registerMemoryRoutes } from "./routes/memory.js";
@@ -334,17 +349,33 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
     config.llm.openaiModel,
     config.llm.openaiTimeoutMs,
   );
+  // ADR-0035 — uniform MemoryTask registry. Order is the scheduling
+  // order; the scheduler reads each task's `intervalEnvKey` from the
+  // resolved intervals map and skips tasks whose value is 0.
+  const memoryTasks = [
+    driveSyncMemoryTask(driveTruthSync),
+    gmailSyncMemoryTask(gmailMemorySync),
+    rollupMemoryTask(memoryRollup),
+    summarizerMemoryTask(sessionSummarizer),
+    embedBackfillMemoryTask(embedBackfill),
+  ];
   const memoryScheduler = new MemoryScheduler(
-    driveTruthSync,
-    memoryRollup,
-    sessionSummarizer,
+    memoryTasks,
     audit,
     {
-      driveSyncIntervalMinutes: config.memory?.scheduler?.driveSyncIntervalMinutes ?? 0,
+      intervals: {
+        WAZ_MEMORY_DRIVE_SYNC_INTERVAL_MINUTES:
+          config.memory?.scheduler?.driveSyncIntervalMinutes ?? 0,
+        WAZ_MEMORY_GMAIL_SYNC_INTERVAL_MINUTES:
+          config.memory?.scheduler?.gmailSyncIntervalMinutes ?? 0,
+        WAZ_MEMORY_ROLLUP_INTERVAL_MINUTES:
+          config.memory?.scheduler?.rollupIntervalMinutes ?? 0,
+        WAZ_MEMORY_SUMMARY_INTERVAL_MINUTES:
+          config.memory?.scheduler?.sessionSummaryIntervalMinutes ?? 0,
+        WAZ_MEMORY_EMBED_BACKFILL_INTERVAL_MINUTES:
+          config.memory?.scheduler?.embedBackfillIntervalMinutes ?? 0,
+      },
       driveSyncAtBoot: config.memory?.scheduler?.driveSyncAtBoot ?? false,
-      rollupIntervalMinutes: config.memory?.scheduler?.rollupIntervalMinutes ?? 0,
-      sessionSummaryIntervalMinutes:
-        config.memory?.scheduler?.sessionSummaryIntervalMinutes ?? 0,
       startupDelayMs: config.memory?.scheduler?.startupDelayMs ?? 5_000,
     },
     bgLogger,

@@ -3,7 +3,7 @@ import type { DriveTruthSyncResponse } from "@waz/contracts";
 import type { AppConfig } from "../../config.js";
 
 import type { AuditLog } from "../audit.js";
-import type { GoogleService } from "../google.js";
+import type { GoogleService } from "../google/index.js";
 import type { LlmProvider } from "../../providers/openai.js";
 
 import {
@@ -12,6 +12,7 @@ import {
   noopBackgroundLogger,
 } from "./_logger.js";
 import type { MemoryStoreService } from "./store.js";
+import type { MemoryTask, MemoryTaskOutcome } from "./_task.js";
 import { auditAction } from "../permissions.js";
 
 /**
@@ -690,6 +691,25 @@ export class DriveTruthSyncService {
   private allow(actionClass: string): void {
     assertMemoryAllow(actionClass, "drive-sync");
   }
+}
+
+/**
+ * `MemoryTask` adapter (ADR-0035). Wraps `DriveTruthSyncService.sync()`
+ * in the uniform scheduler contract. Read-only against Drive — the
+ * service itself enforces this.
+ */
+export function driveSyncMemoryTask(service: DriveTruthSyncService): MemoryTask {
+  return {
+    name: "drive-sync",
+    intervalEnvKey: "WAZ_MEMORY_DRIVE_SYNC_INTERVAL_MINUTES",
+    async run(): Promise<MemoryTaskOutcome> {
+      const out = await service.sync();
+      return {
+        recordsTouched: out.recordsTouched,
+        folders: out.folders.map((f) => ({ kind: f.kind, state: f.state })),
+      };
+    },
+  };
 }
 
 function envSuffixFor(kind: FolderKind): string {

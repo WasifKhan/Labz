@@ -24,6 +24,7 @@ import {
   truncateBody,
   type PhoneProvider,
 } from "../providers/phone/index.js";
+import { resolveProvider } from "../providers/registry.js";
 
 import type { AuditLog } from "./audit.js";
 import { assertAllow, auditAction } from "./permissions.js";
@@ -61,10 +62,6 @@ export class PhoneService {
     private readonly audit: AuditLog,
     overrides: { provider?: PhoneProvider } = {},
   ) {
-    if (overrides.provider !== undefined) {
-      this.provider = overrides.provider;
-      return;
-    }
     // Tolerate older test fixtures that pre-date the phone config
     // section — they get the same shape as `provider: "none"`.
     const cfg = config.phone ?? {
@@ -79,33 +76,33 @@ export class PhoneService {
       },
       mobileBridge: { bridgeUrl: null, bridgeToken: null },
     };
-    if (cfg.provider === "mock") {
-      this.provider = new MockPhoneProvider({
-        ownerPhoneNumber: cfg.ownerPhoneNumber,
-        timeoutMs: cfg.timeoutMs,
-      });
-      return;
-    }
-    if (cfg.provider === "twilio") {
-      this.provider = new TwilioPhoneProvider({
-        ownerPhoneNumber: cfg.ownerPhoneNumber,
-        timeoutMs: cfg.timeoutMs,
-        accountSid: cfg.twilio.accountSid,
-        authToken: cfg.twilio.authToken,
-        fromNumber: cfg.twilio.fromNumber,
-      });
-      return;
-    }
-    if (cfg.provider === "mobile-bridge") {
-      this.provider = new MobileBridgePhoneProvider({
-        ownerPhoneNumber: cfg.ownerPhoneNumber,
-        timeoutMs: cfg.timeoutMs,
-        bridgeUrl: cfg.mobileBridge.bridgeUrl,
-        bridgeToken: cfg.mobileBridge.bridgeToken,
-      });
-      return;
-    }
-    this.provider = null;
+    const base = {
+      ownerPhoneNumber: cfg.ownerPhoneNumber,
+      timeoutMs: cfg.timeoutMs,
+    };
+    this.provider = resolveProvider<
+      PhoneProvider,
+      "mock" | "twilio" | "mobile-bridge"
+    >({
+      selected: cfg.provider,
+      override: overrides.provider,
+      builders: {
+        mock: () => new MockPhoneProvider(base),
+        twilio: () =>
+          new TwilioPhoneProvider({
+            ...base,
+            accountSid: cfg.twilio.accountSid,
+            authToken: cfg.twilio.authToken,
+            fromNumber: cfg.twilio.fromNumber,
+          }),
+        "mobile-bridge": () =>
+          new MobileBridgePhoneProvider({
+            ...base,
+            bridgeUrl: cfg.mobileBridge.bridgeUrl,
+            bridgeToken: cfg.mobileBridge.bridgeToken,
+          }),
+      },
+    });
   }
 
   isConfigured(): boolean {

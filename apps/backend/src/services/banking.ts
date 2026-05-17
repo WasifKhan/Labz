@@ -20,6 +20,7 @@ import {
   type BankingProvider,
   type ProviderAccount,
 } from "../providers/banking/index.js";
+import { resolveProvider } from "../providers/registry.js";
 
 import type { AuditLog } from "./audit.js";
 import { assertAllow, auditAction } from "./permissions.js";
@@ -67,33 +68,32 @@ export class BankingService {
     private readonly audit: AuditLog,
     overrides: { provider?: BankingProvider } = {},
   ) {
-    if (overrides.provider) {
-      this.provider = overrides.provider;
-      return;
-    }
     const cfg = config.banking;
     const baseCfg = {
       institutionName: cfg.institutionName,
       timeoutMs: cfg.timeoutMs,
       accountFilter: cfg.accountFilter,
     };
-    if (cfg.provider === "mock") {
-      this.provider = new MockBankingProvider(baseCfg);
-      return;
-    }
-    if (cfg.provider === "plaid" && cfg.plaid.configured) {
-      this.provider = new PlaidProvider({
-        ...baseCfg,
-        clientId: cfg.plaid.clientId ?? "",
-        clientSecret: cfg.plaid.clientSecret ?? "",
-        environment: cfg.plaid.environment,
-        accessToken: cfg.plaid.accessToken ?? "",
-      });
-      return;
-    }
-    // Flinks left as a future ADR — the provider abstraction is
-    // ready, the concrete impl is intentionally not present.
-    this.provider = null;
+    // Flinks is left as a future ADR — the provider abstraction is
+    // ready, but no concrete builder is registered, so a `flinks`
+    // selection falls through to `null` here.
+    this.provider = resolveProvider<BankingProvider, "mock" | "plaid" | "flinks">({
+      selected: cfg.provider,
+      override: overrides.provider,
+      builders: {
+        mock: () => new MockBankingProvider(baseCfg),
+        plaid: () =>
+          cfg.plaid.configured
+            ? new PlaidProvider({
+                ...baseCfg,
+                clientId: cfg.plaid.clientId ?? "",
+                clientSecret: cfg.plaid.clientSecret ?? "",
+                environment: cfg.plaid.environment,
+                accessToken: cfg.plaid.accessToken ?? "",
+              })
+            : null,
+      },
+    });
   }
 
   /** Whether any banking surface is even possible to call. */
