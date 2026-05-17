@@ -6,8 +6,8 @@ import type {
   BankingSummaryResponse,
 } from "@waz/contracts";
 
-import { api, errorMessage, type Loadable } from "../lib/api";
-import { formatRelative } from "../lib/util";
+import { api, errorMessage, type Loadable } from "../../../lib/api";
+import { formatRelative } from "../../../lib/util";
 
 /**
  * Banking panel — single compact `waz-panel` card matching the

@@ -77,7 +77,14 @@ lives here.
     modules are `FooModule` (`JobsModule`, `FinanceModule`,
     `PhoneModule`) and live under `src/components/modules/`.
     Larger top-level surfaces are `FooPanel` (`FocusPanel`,
-    `GooglePanel`, `BankingPanel`). Every file under
+    `GooglePanel`, `BankingPanel`); themed panels live under
+    `src/components/<theme>/` (e.g. `integrations/google/GooglePanel.tsx`,
+    `integrations/banking/BankingPanel.tsx`, `presence/WazPresence.tsx`,
+    `startup/StartupVoiceGate.tsx`, `system/ErrorBoundary.tsx`) and
+    are re-exported through a per-theme barrel (`components/integrations`,
+    `components/presence`, `components/startup`, `components/system`).
+    Consumers should import from the barrel, not the deep file path,
+    unless a re-export ambiguity forces it. Every file under
     `src/lib/api/` may issue `fetch()` calls; nothing else in the
     frontend may. The single legitimate `fetch()` exception
     outside `lib/api/` is `lib/voice/adapters/serverTts.ts` (the

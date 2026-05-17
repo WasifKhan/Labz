@@ -8,7 +8,7 @@ import { resetSessionId } from "../../lib/util";
 import { __setVoiceCheckVerifierForTests } from "../../lib/voice/check";
 import { __resetStartupVoiceForTests } from "../../lib/voice/startup";
 import { emitVoiceStatus } from "../../lib/voice/status";
-import type { WazState } from "../WazPresence";
+import type { WazState } from "../presence";
 import { FocusProvider } from "../focus/context";
 import { CommandProvider, useCommand } from "./context";
 import { WazHeader, __resetWakeupForTests } from "./WazHeader";

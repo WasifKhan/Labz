@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 
 import { displayClaudeBulletsOnly } from "../../../lib/util";
-import { WazPresence } from "../../WazPresence";
+import { WazPresence } from "../../presence";
 import { useCommand } from "../../command/context";
 
 /**

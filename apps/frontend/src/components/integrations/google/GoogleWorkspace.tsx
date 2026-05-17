@@ -18,11 +18,11 @@ import type {
   GoogleStatusResponse,
 } from "@waz/contracts";
 
-import { api, errorMessage, type Loadable } from "../lib/api";
-import { formatRelative } from "../lib/util";
-import { useFocus } from "./focus/context";
-import type { FocusSelection } from "./focus/types";
-import { useCommand } from "./command/context";
+import { api, errorMessage, type Loadable } from "../../../lib/api";
+import { formatRelative } from "../../../lib/util";
+import { useFocus } from "../../focus/context";
+import type { FocusSelection } from "../../focus/types";
+import { useCommand } from "../../command/context";
 
 /**
  * Cross-component signal: a successful reply (or any other Gmail

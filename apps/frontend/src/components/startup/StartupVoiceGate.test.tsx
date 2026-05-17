@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
-import { __resetStartupVoiceForTests } from "../lib/voice/startup";
+import { __resetStartupVoiceForTests } from "../../lib/voice/startup";
 
 import { StartupVoiceGate } from "./StartupVoiceGate";
 

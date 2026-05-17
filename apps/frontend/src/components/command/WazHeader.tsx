@@ -27,7 +27,7 @@ import {
 import { passiveVoiceCandidate } from "../../lib/voice/passive";
 import { startupVoiceReady, validateStartupVoice } from "../../lib/voice/startup";
 import { subscribeVoiceStatus } from "../../lib/voice/status";
-import { WazPresence, type WazState } from "../WazPresence";
+import { WazPresence, type WazState } from "../presence";
 import { useFocus } from "../focus/context";
 import { useCommand } from "./context";
 import { findEntry, makeSelection, parseCommand } from "./parser";

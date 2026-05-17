@@ -22,9 +22,9 @@ import {
   useAppearance,
 } from "../../lib/appearance";
 import { useStartupContext, useWakeupGreeting } from "../../lib/hooks";
-import { ErrorBoundary } from "../ErrorBoundary";
-import { WazPresence, type WazState } from "../WazPresence";
-import { GoogleRails, InboxRefreshProvider } from "../GoogleWorkspace";
+import { ErrorBoundary } from "../system";
+import { WazPresence, type WazState, WeatherStatus } from "../presence";
+import { GoogleRails, InboxRefreshProvider } from "../integrations";
 import { FocusProvider, useFocus, isFocused } from "../focus/context";
 import { FocusPanel } from "../focus/FocusPanel";
 import { CommandProvider, useCommand } from "../command/context";
@@ -34,7 +34,6 @@ import { FinanceModule } from "../modules/FinanceModule";
 import { PhoneModule } from "../modules/PhoneModule";
 import { HealthModule } from "../modules/HealthModule";
 import { SocialModule } from "../modules/SocialModule";
-import { WeatherStatus } from "../WeatherStatus";
 
 /**
  * Waz home — single-screen personal command surface.

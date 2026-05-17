@@ -4,8 +4,8 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { GoogleStatusResponse } from "@waz/contracts";
 
-import { CommandProvider } from "./command/context";
-import { FocusProvider, useFocus } from "./focus/context";
+import { CommandProvider } from "../../command/context";
+import { FocusProvider, useFocus } from "../../focus/context";
 import {
   GoogleRails,
   InboxRefreshProvider,

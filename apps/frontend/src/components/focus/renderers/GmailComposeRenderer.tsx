@@ -18,7 +18,7 @@ import { api, ApiError, errorMessage } from "../../../lib/api";
 import { formatBytes } from "../../../lib/util";
 import { speak } from "../../../lib/voice";
 import { useFocus } from "../context";
-import { useInboxRefresh } from "../../GoogleWorkspace";
+import { useInboxRefresh } from "../../integrations";
 
 /**
  * Focus renderer for "compose new email."

@@ -3,7 +3,7 @@
 // never blocks the visual UI. Everything else lives in
 // `components/home/`.
 
-import { StartupVoiceGate } from "./components/StartupVoiceGate";
+import { StartupVoiceGate } from "./components/startup";
 import { useAuth } from "./lib/hooks";
 import { LoginScreen } from "./components/auth/LoginScreen";
 import { AccessDeniedScreen } from "./components/auth/AccessDeniedScreen";

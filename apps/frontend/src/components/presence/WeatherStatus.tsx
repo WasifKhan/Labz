@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { WeatherCurrentResponse, WeatherForecastPoint, WeatherIcon } from "@waz/contracts";
 
-import { api, errorMessage } from "../lib/api";
+import { api, errorMessage } from "../../lib/api";
 
 type WeatherState =
   | { state: "loading" }

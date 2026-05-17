@@ -7,9 +7,9 @@ import type {
   IntegrationDescriptor,
 } from "@waz/contracts";
 
-import { api, errorMessage, type Loadable } from "../lib/api";
-import { formatRelative } from "../lib/util";
-import { IntegrationCard, type ConnectionState } from "./IntegrationCard";
+import { api, errorMessage, type Loadable } from "../../../lib/api";
+import { formatRelative } from "../../../lib/util";
+import { IntegrationCard, type ConnectionState } from "../IntegrationCard";
 
 export interface GooglePanelProps {
   integrations: Loadable<IntegrationDescriptor[]>;

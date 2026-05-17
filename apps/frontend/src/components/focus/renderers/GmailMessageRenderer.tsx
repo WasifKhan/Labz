@@ -10,7 +10,7 @@ import { api, errorMessage, type Loadable } from "../../../lib/api";
 import { formatBytes } from "../../../lib/util";
 import { speak } from "../../../lib/voice";
 import { useCommand, type ActiveContextDescriptor } from "../../command/context";
-import { useInboxRefresh } from "../../GoogleWorkspace";
+import { useInboxRefresh } from "../../integrations";
 
 /**
  * Focus renderer for a single Gmail message.
