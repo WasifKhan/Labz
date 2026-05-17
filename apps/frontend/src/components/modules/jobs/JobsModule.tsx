@@ -534,7 +534,22 @@ function JobRailCard({
                 {job.compensation.display}
               </span>
             </>
+          ) : job.match.compensation.confidence ? (
+            <>
+              <span className="muted"> · </span>
+              <span className="jobs-rail-card-comp">
+                {formatCompConfidence(job.match.compensation.confidence)}
+              </span>
+            </>
           ) : null}
+          {job.postedAt ? (
+            <>
+              <span className="muted"> · </span>
+              <span>{formatPostedDate(job.postedAt)}</span>
+            </>
+          ) : null}
+          <span className="muted"> · </span>
+          <span>{job.primaryProvider}</span>
         </div>
         {job.match.tags.length > 0 ? (
           <div className="jobs-rail-card-tags" aria-label="Match tags">
@@ -603,6 +618,30 @@ function JobRailCard({
       </div>
     </div>
   );
+}
+
+function formatPostedDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "Posted date unknown";
+  return `Posted ${date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  })}`;
+}
+
+function formatCompConfidence(confidence: ScoredCanonicalJob["match"]["compensation"]["confidence"]): string {
+  switch (confidence) {
+    case "explicit_high":
+      return "Comp high";
+    case "explicit_low":
+      return "Comp low";
+    case "unknown_but_likely_high":
+      return "Comp likely high";
+    case "unknown_and_unclear":
+      return "Comp unknown";
+    case "reject_low":
+      return "Comp rejected";
+  }
 }
 
 function ApplyButton({

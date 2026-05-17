@@ -15,7 +15,7 @@ import { JobsService } from "../src/services/jobs.js";
 import type { JobProvider } from "../src/providers/jobs/index.js";
 
 /**
- * Regression coverage for the "0 open jobs" bug.
+ * Regression coverage for board fill without relaxing hard constraints.
  *
  * The original bug: in live mode against companies whose listings are
  * mostly hybrid/on-site outside the GTA (Anthropic SF, Palantir NYC,
@@ -23,10 +23,9 @@ import type { JobProvider } from "../src/providers/jobs/index.js";
  * `non_gta_onsite_reject` hard reject. The rail rendered "0 open" with
  * dozens of jobs sitting in the canonical store one filter pass away.
  *
- * Fix (jobs.ts:listAvailableJobs): progressively relax location
- * hard-rejects when the strict pass returns < MIN_KEPT rows. The
- * newer eligibility gate still rejects non-engineering, junior, and
- * known-below-threshold jobs before ranking fallback runs.
+ * The current policy must explain sparse results instead of filling
+ * the board with incompatible geography, stale jobs, low comp, junior
+ * roles, or blocked companies.
  *
  * These tests run the ranking + filtering pipeline end-to-end via the
  * service (not the HTTP layer) so the assertions cite the kept set
@@ -164,7 +163,7 @@ function freshService(listings: JobListing[]): {
   return { service, audit };
 }
 
-describe("listAvailableJobs — progressive relaxation", () => {
+describe("listAvailableJobs — hard constraints and fill behavior", () => {
   it("strict pass keeps GTA/Remote roles and drops distant on-site rejects", async () => {
     const gta = mkListing({
       externalId: "a",
@@ -206,19 +205,18 @@ describe("listAvailableJobs — progressive relaxation", () => {
     const titles = res.jobs.map((j: ScoredCanonicalJob) => j.title);
     assert.ok(titles.some((t) => t.includes("Senior AI Engineer at Toronto") || t === "Senior AI Engineer"), `expected the GTA row to survive; titles: ${titles.join(", ")}`);
     assert.ok(titles.includes("Staff ML Engineer"));
-    // The NYC hybrid row should be dropped — we still have enough non-reject rows.
-    // (Both surviving rows score high enough that MIN_KEPT==5 isn't met,
-    //  so the relax pass MAY include the NYC row. The assertion that
-    //  matters is that the strict-pass survivors are present.)
+    assert.equal(
+      res.jobs.some((j) => j.company === "NyceCorp"),
+      false,
+      "non-GTA hybrid must stay excluded even when the pool is sparse",
+    );
     assert.ok(res.jobs.length >= 2, "GTA + Remote rows must be kept");
   });
 
-  it("does NOT return zero jobs when every candidate would strictly reject", async () => {
-    // Three non-GTA hybrid/on-site postings. Under the strict policy
-    // every row trips `non_gta_onsite_reject` and the rail empties out.
-    // Progressive relaxation must surface the best-matching rows
-    // anyway — none of them have disqualifying junior signals, so the
-    // pass-2 relaxation (drop non-GTA reject) is the one that fires.
+  it("returns zero with an audit explanation when every candidate has incompatible geography", async () => {
+    // Three non-GTA hybrid/on-site postings. These are hard rejects;
+    // the board should explain the sparse result in logs rather than
+    // making the panel appear healthy with jobs Wasif cannot work from.
     const a = mkListing({
       externalId: "a",
       title: "Staff AI Engineer",
@@ -263,30 +261,17 @@ describe("listAvailableJobs — progressive relaxation", () => {
     });
     const { service, audit } = freshService([a, b, c]);
     const res: AvailableJobsResponse = await service.listAvailableJobs(5);
-    assert.ok(
-      res.jobs.length > 0,
-      `widget must not empty out when source data exists; got ${res.jobs.length} jobs`,
-    );
-    // After relaxation the surviving rows carry the "Wrong location"
-    // tag so the UI can be honest about why — never silently surface a
-    // non-GTA on-site role as a top match.
-    const tags = res.jobs.flatMap((j) => j.match.tags);
-    assert.ok(
-      tags.includes("Wrong location"),
-      "relaxed rows must carry the wrong-location tag for transparency",
-    );
-    // The relaxation must record an audit entry so the operator can
-    // tell from the audit trail that the strict policy was relaxed.
-    const relaxEntry = audit
+    assert.equal(res.jobs.length, 0);
+    const summaryEntry = audit
       .list({ limit: 100 })
       .entries.find(
         (e) =>
-          e.actionClass === "jobs.available.read" && e.outcome === "partial",
+          e.actionClass === "jobs.available.read" &&
+          e.target === "jobs:availability.summary",
       );
-    assert.ok(
-      relaxEntry,
-      "expected an audit entry recording the policy relaxation",
-    );
+    assert.ok(summaryEntry, "expected an audit entry explaining low-result state");
+    assert.equal(summaryEntry.detail?.finalJobsDisplayed, 0);
+    assert.ok(summaryEntry.detail?.jobsRejectedByRanking >= 3);
   });
 
   it("keeps junior/intern signals as hard eligibility rejects", async () => {
@@ -347,29 +332,12 @@ describe("listAvailableJobs — progressive relaxation", () => {
       },
       fixture: false,
     });
-    const fixtureOld = mkListing({
-      externalId: "fixture-old",
-      title: "Staff AI Engineer",
-      company: "FixtureCo",
-      location: "Remote · Canada",
-      postedAt: new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString(),
-      summary: "Fixture rows stay visible in local/dev mode.",
-      compensation: {
-        display: "CAD 230k – CAD 260k",
-        min: 230_000,
-        max: 260_000,
-        currency: "CAD",
-        period: "year",
-      },
-      fixture: true,
-    });
-    const { service, audit } = freshService([old, fresh, fixtureOld]);
+    const { service, audit } = freshService([old, fresh]);
     const res = await service.listAvailableJobs(5);
     const companies = res.jobs.map((j: ScoredCanonicalJob) => j.company);
 
     assert.ok(!companies.includes("StaleCo"), "stale live posting must be hidden");
     assert.ok(companies.includes("FreshCo"), "fresh live posting must stay visible");
-    assert.ok(companies.includes("FixtureCo"), "fixture rows are exempt from wall-clock staleness");
     assert.ok(
       audit.list({ limit: 100 }).entries.some(
         (e) =>

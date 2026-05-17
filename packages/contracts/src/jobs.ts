@@ -649,6 +649,13 @@ export type CompensationFit =
   | "below_target"
   | "clearly_too_low";
 
+export type CompensationConfidence =
+  | "explicit_high"
+  | "explicit_low"
+  | "unknown_but_likely_high"
+  | "unknown_and_unclear"
+  | "reject_low";
+
 /**
  * Location classification. GTA-only for hybrid/on-site; remote
  * acceptable worldwide with Canada/USA preferred.
@@ -660,6 +667,15 @@ export type LocationFit =
   | "location_unclear"
   | "non_gta_onsite_reject";
 
+export type LocationCategory =
+  | "gta_commutable"
+  | "canada_remote"
+  | "usa_remote"
+  | "north_america_remote"
+  | "global_remote"
+  | "restricted_remote"
+  | "invalid_location";
+
 /** Match tier the rail card colours itself with. */
 export type JobMatchTier = "bullseye" | "strong" | "good" | "weak" | "reject";
 
@@ -669,11 +685,13 @@ export interface JobCompensationVerdict {
   cadMidpointPerYear: number | null;
   sourceCurrency: string | null;
   sourcePeriod: JobCompensation["period"];
+  confidence: CompensationConfidence;
   reasoning: string;
 }
 
 export interface JobLocationVerdict {
   fit: LocationFit;
+  category: LocationCategory;
   isRemote: boolean;
   inGta: boolean;
   reasoning: string;
@@ -691,6 +709,13 @@ export interface JobMatchScore {
   reasons: string[];
   concerns: string[];
   tags: string[];
+  seniorityMatch: number;
+  geographyMatch: number;
+  compensationMatch: number;
+  skillMatch: number;
+  leadershipMatch: number;
+  reasonForInclusion: string | null;
+  reasonForExclusion: string | null;
   compensation: JobCompensationVerdict;
   location: JobLocationVerdict;
 }
@@ -710,9 +735,10 @@ export interface AvailableJobsResponse {
    * state). Always cross-board-deduplicated. Excludes jobs Wasif
    * dismissed via "not interested" (ADR-0013). Each row carries a
    * profile-aware `match` score; the array is sorted descending by
-   * score with `reject`-tier rows filtered out by default, then capped
-   * to at most two active recommendations per company. Successful
-   * applications from the last 14 days count toward that company cap.
+   * score with `reject`-tier rows filtered out by default. Display
+   * eligibility is intentionally separate from apply pacing; successful
+   * applications do not cap how many other visible roles from the same
+   * company can be inspected.
    */
   jobs: ScoredCanonicalJob[];
   /** True iff at least one provider was successfully refreshed this call. */
@@ -731,9 +757,8 @@ export interface AvailableJobsResponse {
    */
   standingRuleSuppressedCount: number;
   /**
-   * Number of otherwise eligible rows hidden by the active
-   * two-per-company recommendation budget, including recent successful
-   * applications from the same company.
+   * Deprecated: display no longer applies a per-company recommendation
+   * budget. Kept for backwards-compatible clients and normally 0.
    */
   companyCapSuppressedCount?: number;
   /** Number of live postings hidden because the provider age exceeded policy. */

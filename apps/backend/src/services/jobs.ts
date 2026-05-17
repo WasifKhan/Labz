@@ -46,22 +46,28 @@ import {
   type JobProvider,
   type ProviderConfig,
 } from "../providers/jobs/index.js";
+import type { LlmProvider } from "../providers/openai.js";
 
 import type { ApprovalsService } from "./approvals.js";
 import type { AuditLog } from "./audit.js";
 import type { GoogleService } from "./google/index.js";
 import { ApplicationAttemptRepository } from "./jobs/application-attempts.js";
-import {
-  CanonicalJobRepository,
-  normalizeCompany,
-} from "./jobs/canonical.js";
+import { CanonicalJobRepository } from "./jobs/canonical.js";
 import { DismissedJobsRepository } from "./jobs/dismissed.js";
-import { DismissRulesRepository } from "./jobs/dismiss-rules.js";
+import {
+  DismissRulesRepository,
+  matchesDismissRule,
+  prepareDismissRuleInput,
+} from "./jobs/dismiss-rules.js";
 import { JobDiscoveryService } from "./jobs/discovery.js";
 import {
   decideJobEligibility,
   type JobEligibilityDecision,
 } from "./jobs/eligibility.js";
+import {
+  rerankJobsWithLlm,
+  type LlmRelevanceReport,
+} from "./jobs/llm-relevance.js";
 import { JobUrlValidator } from "./jobs/url-validator.js";
 import { SqliteUrlVerdictStore } from "./jobs/url-verdict-store.js";
 import { runApplication, type ValidationProbe } from "./jobs/application-runner.js";
@@ -89,11 +95,9 @@ export { parseJobId } from "./jobs/_jobid.js";
 
 const MAX_LIVE_POSTING_AGE_DAYS = 30;
 
-const MAX_AVAILABLE_JOBS_PER_COMPANY = 2;
-const RECENT_APPLICATION_COMPANY_CAP_DAYS = 14;
 const TARGET_AVAILABLE_JOBS = 10;
 const AVAILABLE_DISCOVERY_OVERFETCH_FACTOR = 20;
-const MAX_AVAILABLE_DISCOVERY_PER_PROVIDER = 200;
+const MAX_AVAILABLE_DISCOVERY_PER_PROVIDER = 500;
 
 /**
  * Jobs service — fixture-first listing providers + per-canonical
@@ -135,6 +139,7 @@ export class JobsService {
   private readonly rules: DismissRulesRepository;
   private readonly discovery: JobDiscoveryService;
   private readonly urlValidator: JobUrlValidator;
+  private readonly llm: LlmProvider | null;
   /** Browser-apply driver (ADR-0018). Lazy: null when feature disabled. */
   private readonly browserApply: BrowserApplyPort | null;
 
@@ -151,6 +156,8 @@ export class JobsService {
       urlValidator?: JobUrlValidator;
       /** Test injection for the browser-apply driver. */
       browserApply?: BrowserApplyPort | null;
+      /** Optional ADR-0037 LLM relevance reranker. */
+      llmProvider?: LlmProvider | null;
       /**
        * Optional ADR-0019 CAPTCHA solver. When present, the
        * auto-instantiated PuppeteerBrowserApplyDriver receives it and
@@ -163,6 +170,7 @@ export class JobsService {
     } = {},
   ) {
     this.google = overrides.google ?? null;
+    this.llm = overrides.llmProvider ?? null;
     const mode = config.jobs.liveFetch ? "live" : "fixture";
     const timeoutMs = config.jobs.timeoutMs;
     const ghCfg: ProviderConfig = {
@@ -717,9 +725,9 @@ export class JobsService {
    *     comes from the rule-create / delete entries, not from
    *     synthetic per-row events on every listing.
    *
-   *   - Recent successful applications count against the per-company
-   *     cap, so the feed cannot be dominated by a company Wasif has
-   *     already applied to in the last 14 days.
+   * Successful applications hide only the exact canonical job that
+   * was applied to. Display eligibility intentionally does not enforce
+   * a company-level application pacing cap.
    */
   async listAvailableJobs(
     perProvider = TARGET_AVAILABLE_JOBS,
@@ -760,13 +768,16 @@ export class JobsService {
     let standingRuleSuppressedCount = 0;
     if (activeRules.length > 0) {
       available = available.filter((j) => {
-        const m = this.rules.matches(activeRules, j);
+        const m = matchesDismissRule(activeRules, j);
         if (m) standingRuleSuppressedCount += 1;
         return m === null;
       });
     }
     const beforeFreshnessFilter = available.length;
-    available = available.filter((j) => !isStaleLivePosting(j));
+    const freshnessRejectedJobs = available
+      .filter((j) => isUnavailableByFreshness(j))
+      .map(rejectionLogJob);
+    available = available.filter((j) => !isUnavailableByFreshness(j));
     const staleSuppressedCount = beforeFreshnessFilter - available.length;
     if (staleSuppressedCount > 0) {
       this.audit.append({
@@ -779,7 +790,8 @@ export class JobsService {
         detail: {
           staleSuppressedCount,
           maxAgeDays: MAX_LIVE_POSTING_AGE_DAYS,
-          note: "Filtered live postings older than 30 days before ranking.",
+          rejectedJobs: freshnessRejectedJobs.slice(0, 50),
+          note: "Filtered postings without a reliable current date or older than 30 days before ranking.",
         },
       });
     }
@@ -794,92 +806,35 @@ export class JobsService {
     available = eligibleRows.map((row) => row.job);
     this.auditEligibilityDecisions(eligibilityRows);
 
-    // Profile-aware ranking with progressive relaxation. The strict
-    // pass runs first (hard-reject non-GTA on-site); when the
-    // resulting kept set is sparse, we relax one knob at a time until
-    // we have at least MIN_KEPT rows or run out of relaxations. The
-    // user's brief is explicit: "Do not apply strict filters that make
-    // the widget empty unless there is genuinely no available source
-    // data." Title-only relaxation is not a knob here, and the
-    // eligibility gate above never relaxes non-engineering, junior,
-    // or known-below-threshold compensation rejects.
-    //
-    // Order of relaxations:
-    //   1. strict (default policy)
-    //   2. relax non-GTA reject (lets distant on-site surface when
-    //      there are otherwise too few eligible roles; matching jobs
-    //      still rank low and carry the
-    //      "Wrong location" tag so the UI is honest about why)
-    const MIN_KEPT = 5;
-    const PASSES: { hardRejectJunior: boolean; hardRejectNonGta: boolean }[] = [
-      { hardRejectJunior: true, hardRejectNonGta: true },
-      { hardRejectJunior: true, hardRejectNonGta: false },
-    ];
     type ScoredRow = CanonicalJob & {
       match: ReturnType<typeof scoreCanonicalJob>;
     };
-    let scored: ScoredRow[] = [];
-    let kept: ScoredRow[] = [];
-    let usedPass = 0;
-    for (let i = 0; i < PASSES.length; i++) {
-      const opts = PASSES[i]!;
-      scored = available.map((job) => ({
-        ...job,
-        match: scoreCanonicalJob(job, opts),
-      }));
-      kept = scored.filter((j) => j.match.tier !== "reject");
-      usedPass = i;
-      if (kept.length >= MIN_KEPT) break;
-    }
+    const scored: ScoredRow[] = available.map((job) => ({
+      ...job,
+      match: scoreCanonicalJob(job, {
+        hardRejectJunior: true,
+        hardRejectNonGta: true,
+      }),
+    }));
+    const llmResult = await this.rerankWithLlmIfAvailable(scored);
+    const finalScored = llmResult.rows;
+    let kept: ScoredRow[] = finalScored.filter((j) => j.match.tier !== "reject");
     const rankRejectedCount = eligibilityRejected.length + scored.length - kept.length;
     // Sort by score descending. Ties break by recency (the canonical
     // list is already returned in `updated_at DESC` order, so a stable
     // sort preserves recency within tied score buckets).
     kept.sort((a, b) => b.match.score - a.match.score);
-    const recentWindowStart = new Date(
-      Date.now() -
-        RECENT_APPLICATION_COMPANY_CAP_DAYS * 24 * 60 * 60 * 1000,
-    );
-    const recentAppliedByCompany =
-      this.attempts.recentAppliedCompanyCounts(recentWindowStart);
-    const visibleByCompany = new Map<string, number>();
-    let companyCapSuppressedCount = 0;
-    kept = kept.filter((job) => {
-      const company = normalizeCompany(job.company);
-      if (!company) return true;
-      const recentApplied = recentAppliedByCompany.get(company) ?? 0;
-      const remaining =
-        MAX_AVAILABLE_JOBS_PER_COMPANY -
-        Math.min(recentApplied, MAX_AVAILABLE_JOBS_PER_COMPANY);
-      if (remaining <= 0) {
-        companyCapSuppressedCount += 1;
-        return false;
-      }
-      const visible = visibleByCompany.get(company) ?? 0;
-      if (visible >= remaining) {
-        companyCapSuppressedCount += 1;
-        return false;
-      }
-      visibleByCompany.set(company, visible + 1);
-      return true;
+    const companyCapSuppressedCount = 0;
+    this.auditAvailableSummary({
+      refreshFetched: refresh.fetched,
+      refreshedByProvider: refresh.listingsByProvider,
+      afterAppliedDismissedRule: beforeFreshnessFilter,
+      staleSuppressedCount,
+      eligibilityRows,
+      scored: finalScored,
+      kept,
+      llmRelevance: llmResult.report,
     });
-    if (usedPass > 0) {
-      this.audit.append({
-        actor: "backend.services.jobs",
-        actionClass: "jobs.available.read",
-        riskClass: "low",
-        reversibility: "reversible",
-        target: "jobs:canonical",
-        outcome: "partial",
-        detail: {
-          relaxedPass: usedPass,
-          policy: PASSES[usedPass],
-          keptCount: kept.length,
-          minKept: MIN_KEPT,
-          note: "Strict policy returned too few rows; relaxed reject gates to keep the widget populated.",
-        },
-      });
-    }
     return {
       jobs: kept,
       liveFetchUsed: refresh.liveFetchUsed,
@@ -939,6 +894,117 @@ export class JobsService {
         })),
       },
     });
+  }
+
+  private auditAvailableSummary(args: {
+    refreshFetched: number;
+    refreshedByProvider: Record<string, JobListing[]>;
+    afterAppliedDismissedRule: number;
+    staleSuppressedCount: number;
+    eligibilityRows: Array<{ job: CanonicalJob; eligibility: JobEligibilityDecision }>;
+    scored: Array<CanonicalJob & { match: ReturnType<typeof scoreCanonicalJob> }>;
+    kept: Array<CanonicalJob & { match: ReturnType<typeof scoreCanonicalJob> }>;
+    llmRelevance: LlmRelevanceReport;
+  }): void {
+    const rejectedByEligibility = args.eligibilityRows.filter(
+      (row) => !row.eligibility.eligible,
+    );
+    const rejectedByRanking = args.scored.filter(
+      (row) => row.match.tier === "reject",
+    );
+    const rejectedByReason: Record<string, number> = {};
+    for (const row of rejectedByEligibility) {
+      rejectedByReason[row.eligibility.reasonCode] =
+        (rejectedByReason[row.eligibility.reasonCode] ?? 0) + 1;
+    }
+    for (const row of rejectedByRanking) {
+      const reason = row.match.reasonForExclusion ?? "ranking_reject";
+      rejectedByReason[reason] = (rejectedByReason[reason] ?? 0) + 1;
+    }
+    this.audit.append({
+      actor: "backend.services.jobs",
+      actionClass: "jobs.available.read",
+      riskClass: "low",
+      reversibility: "reversible",
+      target: "jobs:availability.summary",
+      outcome: args.kept.length >= TARGET_AVAILABLE_JOBS ? "success" : "partial",
+      detail: {
+        sourceFetchCount: Object.keys(args.refreshedByProvider).length,
+        rawJobsRetrieved: args.refreshFetched,
+        rawJobsBySource: Object.fromEntries(
+          Object.entries(args.refreshedByProvider).map(([source, jobs]) => [
+            source,
+            jobs.length,
+          ]),
+        ),
+        jobsAfterAppliedDismissedAndRules: args.afterAppliedDismissedRule,
+        jobsRejectedByFreshness: args.staleSuppressedCount,
+        jobsRejectedByEligibility: rejectedByEligibility.length,
+        jobsRejectedByRanking: rejectedByRanking.length,
+        jobsRejectedByReason: rejectedByReason,
+        jobsKept: args.kept.length,
+        finalJobsDisplayed: args.kept.length,
+        targetMinimumJobs: TARGET_AVAILABLE_JOBS,
+        llmRelevance: args.llmRelevance,
+        rejectedJobs: [
+          ...rejectedByEligibility.map((row) => ({
+            ...rejectionLogJob(row.job),
+            reason: row.eligibility.reasonCode,
+          })),
+          ...rejectedByRanking.map((row) => ({
+            ...rejectionLogJob(row),
+            reason: row.match.reasonForExclusion ?? row.match.summary,
+          })),
+        ].slice(0, 80),
+        displayedJobs: args.kept.slice(0, 50).map((row) => ({
+          id: row.id,
+          title: row.title,
+          company: row.company,
+          location: row.location,
+          source: row.primaryProvider,
+          postedAt: row.postedAt,
+          relevanceScore: row.match.score,
+          relevanceTier: row.match.tier,
+          compensationConfidence: row.match.compensation.confidence,
+          inclusionReason: row.match.reasonForInclusion ?? row.match.summary,
+        })),
+      },
+    });
+  }
+
+  private async rerankWithLlmIfAvailable<T extends CanonicalJob & {
+    match: ReturnType<typeof scoreCanonicalJob>;
+  }>(rows: T[]): Promise<{ rows: T[]; report: LlmRelevanceReport }> {
+    if (!this.llm?.isConfigured()) {
+      return {
+        rows,
+        report: {
+          status: "not_configured",
+          evaluatedCount: 0,
+          appliedCount: 0,
+          rejectedCount: 0,
+          model: null,
+          reason: "LLM provider is not configured.",
+        },
+      };
+    }
+    this.allow("jobs.relevance.llm.score");
+    const result = await rerankJobsWithLlm({
+      rows,
+      llm: this.llm,
+      model: this.config.llm.openaiModel,
+      timeoutMs: this.config.llm.openaiTimeoutMs,
+    });
+    this.audit.append({
+      actor: "backend.services.jobs",
+      actionClass: "jobs.relevance.llm.score",
+      riskClass: "low",
+      reversibility: "reversible",
+      target: "jobs:relevance",
+      outcome: result.report.status === "success" ? "success" : "partial",
+      detail: { ...result.report },
+    });
+    return { rows: result.rows as T[], report: result.report };
   }
 
   // ---- Dismissals (ADR-0013) ------------------------------------------
@@ -1073,18 +1139,20 @@ export class JobsService {
     if (typeof request.value !== "string" || request.value.trim().length === 0) {
       throw new ValidationError("value is required");
     }
-    const { rule, created } = this.rules.create({
-      kind: request.kind,
-      value: request.value,
-      reason: request.reason ?? null,
-    });
+    const { rule, created } = this.rules.create(
+      prepareDismissRuleInput({
+        kind: request.kind,
+        value: request.value,
+        reason: request.reason ?? null,
+      }),
+    );
     // Count current canonical rows the rule will suppress. We re-use
     // `matches` rather than running a SQL join so the normalization
     // logic stays in one place.
     let matchedActiveJobs = 0;
     const active = this.canonical.listAvailable(new Set());
     for (const j of active) {
-      if (this.rules.matches([rule], j) !== null) matchedActiveJobs += 1;
+      if (matchesDismissRule([rule], j) !== null) matchedActiveJobs += 1;
     }
     const auditEntry = this.audit.append({
       actor: "backend.services.jobs.applications",
@@ -1189,7 +1257,7 @@ export class JobsService {
     // history row), proceed and emit a warning. We do NOT auto-remove
     // the rule — the user can do that explicitly from the history.
     const activeRules = this.rules.listAll();
-    const ruleMatch = this.rules.matches(activeRules, canonical);
+    const ruleMatch = matchesDismissRule(activeRules, canonical);
     const ruleOverrideWarnings: string[] = ruleMatch
       ? [
           `Applied despite standing rule "${ruleMatch.kind}=${ruleMatch.displayValue}". ` +
@@ -1971,14 +2039,29 @@ export class JobsService {
   }
 }
 
-function isStaleLivePosting(job: CanonicalJob): boolean {
-  if (!job.postedAt) return false;
-  if (job.sources.length > 0 && job.sources.every((s) => s.fixture)) {
-    return false;
-  }
+function isUnavailableByFreshness(job: CanonicalJob): boolean {
+  if (!job.postedAt) return true;
   const posted = Date.parse(job.postedAt);
-  if (!Number.isFinite(posted)) return false;
+  if (!Number.isFinite(posted)) return true;
   const ageMs = Date.now() - posted;
   if (ageMs <= 0) return false;
   return ageMs > MAX_LIVE_POSTING_AGE_DAYS * 24 * 60 * 60 * 1000;
+}
+
+function rejectionLogJob(job: CanonicalJob): {
+  id: string;
+  title: string;
+  company: string;
+  location: string;
+  source: JobProviderId;
+  postedAt: string | null;
+} {
+  return {
+    id: job.id,
+    title: job.title,
+    company: job.company,
+    location: job.location,
+    source: job.primaryProvider,
+    postedAt: job.postedAt,
+  };
 }

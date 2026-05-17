@@ -1,5 +1,6 @@
 import {
   buildDetectedFieldPlans,
+  classifyField,
   CONFIRMATION_SIGNATURES,
   discoverFormFields,
   fillDetectedField,
@@ -14,6 +15,7 @@ import {
  */
 export const TEST_ONLY = {
   buildDetectedFieldPlans,
+  classifyField,
   discoverFormFields,
   fillDetectedField,
   formReadiness,

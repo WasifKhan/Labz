@@ -26,7 +26,7 @@ Every service:
 | `google-mutations.ts` | Per-action prepare/execute for Gmail/Calendar/Drive/Docs/Contacts | ADR-0009 | prepare → approval → execute always audited; redaction rules per surface |
 | `gmail-send.ts` | Gmail plain-text send | ADR-0006 | Body never appears in audit log |
 | `gmail-draft.ts` + `prompts/gmail-draft.ts` | LLM-backed reply drafting | ADR-0011 | Drafts never auto-sent |
-| `jobs.ts` + `jobs/*` | Listings, canonical dedup, candidate package, apply runner, dismissals, standing rules | ADR-0005, ADR-0010, ADR-0013, ADR-0014, ADR-0016, ADR-0017, ADR-0018 | One attempt per canonical job (DB unique); idempotency-key support |
+| `jobs.ts` + `jobs/*` | Listings, canonical dedup, candidate package, apply runner, dismissals, standing rules, optional LLM relevance rerank | ADR-0005, ADR-0010, ADR-0013, ADR-0014, ADR-0016, ADR-0017, ADR-0018, ADR-0037 | One attempt per canonical job (DB unique); idempotency-key support; LLM rerank is structured JSON with heuristic fallback |
 | `captcha/` | ADR-0019 Band A solver gateway | ADR-0019 | Off by default; per-action allowlist; no challenge artifacts stored |
 | `banking.ts` | Plaid/mock read-only surfaces | ADR-0008 | No money-movement surfaces; `_NoMoneyMovementSurfaces` type trip-wire |
 | `phone.ts` | SMS context + outbound (mock/Twilio/mobile-bridge) | ADR-0001 phone item | Provider-specific; placeholders for unauthorized platforms |

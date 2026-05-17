@@ -10,6 +10,11 @@ import { openDatabase } from "../src/db/index.js";
 import { InMemoryApprovalsService } from "../src/services/approvals.js";
 import { InMemoryAuditLog } from "../src/services/audit.js";
 import { JobsService } from "../src/services/jobs.js";
+import type {
+  LlmCompletionInput,
+  LlmCompletionOutput,
+  LlmProvider,
+} from "../src/providers/openai.js";
 import type { JobProvider } from "../src/providers/jobs/index.js";
 
 import { testConfig } from "./_helpers/config.js";
@@ -44,7 +49,7 @@ describe("available jobs pipeline", () => {
     db.close();
   });
 
-  it("retains eligible jobs from different companies after a capped company is removed", async () => {
+  it("does not use recent company applications to suppress display eligibility", async () => {
     const calls: JobProviderId[] = [];
     const acme = [
       mkListing("greenhouse", "acme-1", "Principal AI Engineer", "Acme"),
@@ -66,11 +71,7 @@ describe("available jobs pipeline", () => {
 
     const before = await service.listAvailableJobs();
     const acmeVisible = before.jobs.filter((j) => j.company === "Acme");
-    assert.equal(
-      acmeVisible.length,
-      2,
-      "active recommendations must cap one company at two jobs",
-    );
+    assert.equal(acmeVisible.length, 3, "display should show all distinct valid Acme roles");
 
     await service.applyCanonical(acmeVisible[0]!.id, {
       idempotencyKey: "cap-acme-1",
@@ -84,13 +85,10 @@ describe("available jobs pipeline", () => {
     const after = await service.listAvailableJobs();
     assert.equal(
       after.jobs.filter((j) => j.company === "Acme").length,
-      0,
-      "two recent Acme applications should exhaust only Acme's company budget",
+      1,
+      "only the two applied canonical jobs should disappear; company-level display cap must not hide the third role",
     );
-    assert.ok(
-      after.companyCapSuppressedCount && after.companyCapSuppressedCount >= 1,
-      "the extra Acme posting should be counted as company-cap suppressed",
-    );
+    assert.equal(after.companyCapSuppressedCount, 0);
     assert.ok(
       after.jobs.length >= 10,
       `other eligible companies must remain visible; got ${after.jobs.length}`,
@@ -326,9 +324,136 @@ describe("available jobs pipeline", () => {
     );
     db.close();
   });
+
+  it("uses structured LLM relevance decisions to rerank eligible jobs", async () => {
+    const calls: JobProviderId[] = [];
+    const listings = [
+      mkListing(
+        "greenhouse",
+        "software-rec",
+        "Software Engineer, Product Systems",
+        "RecFit",
+        {
+          summary:
+            "Own recommendation systems, search ranking, personalization, " +
+            "LLM evaluation, and production ML platform architecture.",
+        },
+      ),
+      mkListing("greenhouse", "staff-ai", "Staff AI Engineer", "TitleFit", {
+        summary: "Build internal AI tooling and backend services.",
+      }),
+      mkListing("greenhouse", "director-title", "Director of AI Strategy", "TitleTrap", {
+        summary:
+          "Own AI vendor partnerships, governance, executive roadmap workshops, " +
+          "and stakeholder alignment with no hands-on engineering ownership.",
+      }),
+    ];
+    const llm = new FakeLlmProvider((input) => {
+      const payload = JSON.parse(input.userPrompt) as {
+        jobs: Array<{ job_id: string; company: string }>;
+      };
+      const recFit = payload.jobs.find((j) => j.company === "RecFit")!;
+      const titleFit = payload.jobs.find((j) => j.company === "TitleFit")!;
+      const titleTrap = payload.jobs.find((j) => j.company === "TitleTrap")!;
+      return JSON.stringify({
+        decisions: [
+          {
+            job_id: recFit.job_id,
+            include: true,
+            relevance_score: 96,
+            seniority_match: 84,
+            geography_match: 100,
+            compensation_match: 100,
+            skill_match: 98,
+            leadership_match: 65,
+            reason_for_inclusion:
+              "Generic title hides very strong recommendation systems and ML platform fit.",
+            reason_for_exclusion: null,
+          },
+          {
+            job_id: titleFit.job_id,
+            include: true,
+            relevance_score: 70,
+            seniority_match: 80,
+            geography_match: 100,
+            compensation_match: 100,
+            skill_match: 55,
+            leadership_match: 30,
+            reason_for_inclusion: "Relevant senior AI role, but weaker description-level fit.",
+            reason_for_exclusion: null,
+          },
+          {
+            job_id: titleTrap.job_id,
+            include: false,
+            relevance_score: 20,
+            seniority_match: 75,
+            geography_match: 100,
+            compensation_match: 100,
+            skill_match: 10,
+            leadership_match: 30,
+            reason_for_inclusion: null,
+            reason_for_exclusion:
+              "AI title is mostly business strategy and go-to-market, not technical AI/ML work.",
+          },
+        ],
+      });
+    });
+    const { service, audit, db } = freshService(
+      {
+        greenhouse: mkProvider("greenhouse", calls, listings),
+        lever: mkProvider("lever", calls, []),
+        ashby: mkProvider("ashby", calls, []),
+      },
+      llm,
+    );
+
+    const res = await service.listAvailableJobs(5);
+
+    assert.equal(res.jobs[0]!.company, "RecFit");
+    assert.equal(res.jobs[0]!.match.score, 96);
+    assert.equal(res.jobs.some((j) => j.company === "TitleTrap"), false);
+    assert.equal(res.jobs[0]!.match.skillMatch, 98);
+    assert.ok(res.jobs[0]!.match.tags.includes("LLM reviewed"));
+    assert.match(res.jobs[0]!.match.reasonForInclusion ?? "", /recommendation systems/i);
+    const llmAudit = audit
+      .list({ limit: 50 })
+      .entries.find((e) => e.actionClass === "jobs.relevance.llm.score");
+    assert.ok(llmAudit, "LLM rerank must be audited");
+    assert.equal(llmAudit.detail?.status, "success");
+    db.close();
+  });
+
+  it("keeps heuristic ranking when LLM relevance output is malformed", async () => {
+    const calls: JobProviderId[] = [];
+    const llm = new FakeLlmProvider(() => "not json");
+    const { service, audit, db } = freshService(
+      {
+        greenhouse: mkProvider("greenhouse", calls, [
+          mkListing("greenhouse", "staff-ai", "Staff AI Engineer", "FallbackCo"),
+        ]),
+        lever: mkProvider("lever", calls, []),
+        ashby: mkProvider("ashby", calls, []),
+      },
+      llm,
+    );
+
+    const res = await service.listAvailableJobs(5);
+
+    assert.equal(res.jobs.length, 1);
+    assert.equal(res.jobs[0]!.company, "FallbackCo");
+    const llmAudit = audit
+      .list({ limit: 50 })
+      .entries.find((e) => e.actionClass === "jobs.relevance.llm.score");
+    assert.ok(llmAudit, "failed LLM rerank must be audited");
+    assert.equal(llmAudit.detail?.status, "failed");
+    db.close();
+  });
 });
 
-function freshService(providers: Partial<Record<JobProviderId, JobProvider>>): {
+function freshService(
+  providers: Partial<Record<JobProviderId, JobProvider>>,
+  llmProvider: LlmProvider | null = null,
+): {
   service: JobsService;
   audit: InMemoryAuditLog;
   db: ReturnType<typeof openDatabase>;
@@ -339,10 +464,28 @@ function freshService(providers: Partial<Record<JobProviderId, JobProvider>>): {
   return {
     service: new JobsService(testConfig(), audit, approvals, db, {
       providers,
+      llmProvider,
     }),
     audit,
     db,
   };
+}
+
+class FakeLlmProvider implements LlmProvider {
+  readonly id = "fake-llm";
+
+  constructor(private readonly respond: (input: LlmCompletionInput) => string) {}
+
+  isConfigured(): boolean {
+    return true;
+  }
+
+  async complete(input: LlmCompletionInput): Promise<LlmCompletionOutput> {
+    return {
+      content: this.respond(input),
+      model: "fake-relevance-model",
+    };
+  }
 }
 
 function mkProvider(

@@ -17,15 +17,13 @@ import type {
 
 const REMOTIVE_ENDPOINT = "https://remotive.com/api/remote-jobs";
 const REMOTIVE_MAX_AGE_DAYS = 30;
-const REMOTIVE_FETCH_LIMIT = 200;
+const REMOTIVE_FETCH_LIMIT = 500;
 const REMOTIVE_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
 interface CacheEntry {
   fetchedAt: number;
   listings: JobListing[];
 }
-
-let cache: CacheEntry | null = null;
 
 /**
  * Broad remote-job provider backed by Remotive's public no-auth API.
@@ -37,6 +35,7 @@ let cache: CacheEntry | null = null;
 export class RemotiveProvider implements JobProvider {
   readonly id = "remotive" as const;
   readonly displayName = "Remotive";
+  private cache: CacheEntry | null = null;
 
   constructor(private readonly cfg: ProviderConfig) {}
 
@@ -67,20 +66,30 @@ export class RemotiveProvider implements JobProvider {
         fetchNote: "Fixture mode (no upstream call).",
       };
     }
-    const listings = await this.loadListings();
-    return {
-      listings: listings.slice(0, Math.max(1, limit)),
-      liveFetchUsed: true,
-      fetchNote:
-        `Live Remotive broad discovery, ${listings.length} listings after ` +
-        `${REMOTIVE_MAX_AGE_DAYS}-day freshness filter.`,
-    };
+    try {
+      const listings = await this.loadListings();
+      const fresh = filterFresh(listings, new Date());
+      return {
+        listings: fresh.slice(0, Math.max(1, limit)),
+        liveFetchUsed: true,
+        fetchNote:
+          `Live Remotive broad discovery, ${fresh.length} listings after ` +
+          `${REMOTIVE_MAX_AGE_DAYS}-day freshness filter.`,
+      };
+    } catch (err) {
+      const reason = err instanceof Error ? err.name : "unknown";
+      return {
+        listings: [],
+        liveFetchUsed: false,
+        fetchNote: `Live Remotive broad discovery failed (${reason}); no fallback fixtures for broad discovery.`,
+      };
+    }
   }
 
   async getJob(externalId: string): Promise<ProviderDetailResult | null> {
     if (this.cfg.mode === "fixture") return null;
     const listings = await this.loadListings();
-    const listing = listings.find((j) => j.externalId === externalId);
+    const listing = filterFresh(listings, new Date()).find((j) => j.externalId === externalId);
     if (!listing) return null;
     return {
       detail: {
@@ -111,13 +120,13 @@ export class RemotiveProvider implements JobProvider {
 
   private async loadListings(): Promise<JobListing[]> {
     const now = Date.now();
-    if (cache && now - cache.fetchedAt < REMOTIVE_CACHE_TTL_MS) {
-      return cache.listings;
+    if (this.cache && now - this.cache.fetchedAt < REMOTIVE_CACHE_TTL_MS) {
+      return this.cache.listings;
     }
     const url = `${REMOTIVE_ENDPOINT}?limit=${REMOTIVE_FETCH_LIMIT}`;
     const data = await fetchJson(url, this.cfg);
     const listings = toListings(data, new Date(now));
-    cache = { fetchedAt: now, listings };
+    this.cache = { fetchedAt: now, listings };
     return listings;
   }
 }
@@ -181,6 +190,13 @@ function parsePostedAt(raw: string | undefined): Date | null {
 
 function isOlderThan(date: Date, now: Date, days: number): boolean {
   return now.getTime() - date.getTime() > days * 24 * 60 * 60 * 1000;
+}
+
+function filterFresh(listings: JobListing[], now: Date): JobListing[] {
+  return listings.filter((listing) => {
+    const postedAt = parsePostedAt(listing.postedAt ?? undefined);
+    return postedAt !== null && !isOlderThan(postedAt, now, REMOTIVE_MAX_AGE_DAYS);
+  });
 }
 
 function normalizeJobType(raw: string | undefined): string | null {

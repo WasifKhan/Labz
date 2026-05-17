@@ -344,8 +344,6 @@ export function makeSelection(kind: FocusKind, id: string): FocusSelection {
       return { kind, id };
     case "profile":
       return { kind, id };
-    case "people":
-      return { kind, id };
     case "jobs-history":
       return { kind, id };
     case "phone":

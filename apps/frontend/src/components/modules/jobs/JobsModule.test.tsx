@@ -107,14 +107,23 @@ function defaultMatch(): JobMatchScore {
       cadMidpointPerYear: null,
       sourceCurrency: null,
       sourcePeriod: "unknown",
+      confidence: "unknown_and_unclear",
       reasoning: "Test fixture.",
     },
     location: {
       fit: "remote_acceptable",
+      category: "global_remote",
       isRemote: true,
       inGta: false,
       reasoning: "Test fixture.",
     },
+    seniorityMatch: 50,
+    geographyMatch: 70,
+    compensationMatch: 35,
+    skillMatch: 50,
+    leadershipMatch: 0,
+    reasonForInclusion: "Test fixture.",
+    reasonForExclusion: null,
   };
 }
 

@@ -224,6 +224,16 @@ describe("detected form field planning", () => {
     assert.equal(plans[0]!.status, "manual-review");
     assert.match(plans[0]!.reason, /salary/i);
   });
+
+  it("does not block submit on provider metadata tags[] fields", () => {
+    assert.equal(PUPPETEER_TEST_ONLY.classifyField("tags[]", "text"), "tracking");
+    const plans = PUPPETEER_TEST_ONLY.buildDetectedFieldPlans(
+      [detected("tags[]", "tags[]", "tracking", true)],
+      applicant,
+    );
+    assert.equal(plans[0]!.status, "skip-optional");
+    assert.equal(PUPPETEER_TEST_ONLY.formReadiness(plans).ready, true);
+  });
 });
 
 // ---- 5. DOM-level browser fixture coverage --------------------------

@@ -76,16 +76,22 @@ import { authorize } from "../permissions.js";
  *     subsequent snippet calls return `disconnected`.
  */
 export class GoogleIdentityService {
-  protected readonly tokenStore: TokenStore;
-  protected readonly oauth: GoogleOAuthClient | null;
-  protected readonly gmail = new GmailClient();
-  protected readonly calendar = new CalendarClient();
-  protected readonly drive = new DriveClient();
-  protected readonly docs = new DocsClient();
-  protected readonly contacts = new ContactsClient();
-  protected bootstrapped = false;
+  // NOTE: members below are widened from `protected` → `public` so that the
+  // submodule free-functions (see google/drive-read/_list-metadata.ts,
+  // _content-preview.ts) can read them through the typed `Context = this`
+  // shape used by the shell-class + free-function-body pattern. Visibility-
+  // only widening; no behavior change. Subclass chain (gmail-read →
+  // calendar-read → drive-read) is preserved byte-for-byte.
+  readonly tokenStore: TokenStore;
+  readonly oauth: GoogleOAuthClient | null;
+  readonly gmail = new GmailClient();
+  readonly calendar = new CalendarClient();
+  readonly drive = new DriveClient();
+  readonly docs = new DocsClient();
+  readonly contacts = new ContactsClient();
+  bootstrapped = false;
   /** Cached identity for the current connection; null until first read. */
-  protected cachedIdentity: GoogleIdentity | null = null;
+  cachedIdentity: GoogleIdentity | null = null;
   /**
    * Unified Gmail send / mutation surface. Per the 2026-05-17 fold of
    * `services/gmail-send.ts` into `services/google-mutations/`,
@@ -101,8 +107,8 @@ export class GoogleIdentityService {
   readonly attachmentStage: AttachmentStageService | null;
 
   constructor(
-    protected readonly config: AppConfig,
-    protected readonly audit: AuditLog,
+    readonly config: AppConfig,
+    readonly audit: AuditLog,
     approvals: ApprovalsService,
     overrides: {
       tokenStore?: TokenStore;
@@ -151,7 +157,7 @@ export class GoogleIdentityService {
    * Resolve the connected account's primary email address. Used by
    * the send service to pin From; never read from request input.
    */
-  protected async resolveSenderEmail(): Promise<string | null> {
+  async resolveSenderEmail(): Promise<string | null> {
     if (this.cachedIdentity?.email) return this.cachedIdentity.email;
     if (!this.oauth) return null;
     try {
@@ -185,14 +191,14 @@ export class GoogleIdentityService {
    * or .docx). Returns an empty array when Drive is not connected
    * or the metadata scope is missing. Never throws on auth errors.
    */
-  protected allow(actionClass: string): void {
+  allow(actionClass: string): void {
     const outcome = authorize({ kind: "user", id: "wasif" }, actionClass);
     if (outcome.decision !== "allow") {
       throw new ValidationError(`Action "${actionClass}" not allowed at low-risk tier.`);
     }
   }
 
-  protected surfaceDescriptors(grantedScopes: string[]): GoogleStatusResponse["surfaces"] {
+  surfaceDescriptors(grantedScopes: string[]): GoogleStatusResponse["surfaces"] {
     return [
       {
         id: "identity",
@@ -257,7 +263,7 @@ export class GoogleIdentityService {
     ];
   }
 
-  protected expectedGoogleEmail(): string | null {
+  expectedGoogleEmail(): string | null {
     const configured = this.config.auth?.allowedEmail?.trim().toLowerCase() ?? null;
     if (configured) return configured;
     // Many older unit tests construct AppConfig by hand without the
@@ -268,7 +274,7 @@ export class GoogleIdentityService {
     return "wasif.k1112@gmail.com";
   }
 
-  protected async ensureAllowedIdentity(
+  async ensureAllowedIdentity(
     accessToken: string,
     originActionClass: string,
   ): Promise<GoogleIdentity> {
@@ -313,7 +319,7 @@ export class GoogleIdentityService {
     return identity;
   }
 
-  protected async getAllowedAccessToken(
+  async getAllowedAccessToken(
     actionClass: string,
   ): Promise<
     | { state: "ok"; tokens: StoredTokens }
@@ -338,7 +344,7 @@ export class GoogleIdentityService {
     }
   }
 
-  protected async runSnippet<T>(opts: {
+  async runSnippet<T>(opts: {
     actionClass:
       | "google.gmail.snippet.read"
       | "google.calendar.snippet.read"
@@ -441,7 +447,7 @@ export class GoogleIdentityService {
    * disconnected (token revoked / scope widened) or whether it's a
    * transient upstream issue to bubble up.
    */
-  protected async handleAuthFailure(
+  async handleAuthFailure(
     actionClass: string,
     err: unknown,
   ): Promise<{ disconnected: boolean; reason: string }> {

@@ -377,7 +377,6 @@ function TopBar({
         </span>
         <LiveClock />
         <WeatherStatus />
-        <PeopleEntry />
         <IdentityEntry displayName={displayName} />
       </div>
     </header>
@@ -409,31 +408,6 @@ export function WazBrandButton({
 
 function reloadCurrentPage(): void {
   window.location.reload();
-}
-
-/**
- * Compact entry chip for the people-memory roster (ADR-0034). Opens
- * the read-only people view in the Focus Panel. Sits next to
- * IdentityEntry in the top-bar; the roster itself is small and
- * stable so a chip is the right surface — no rail needed.
- */
-function PeopleEntry() {
-  const { focus, toggleFocus } = useFocus();
-  const sel = { kind: "people" as const, id: "roster" };
-  const active = isFocused(focus, sel);
-  return (
-    <button
-      type="button"
-      className={`identity-entry${active ? " identity-entry-active" : ""}`}
-      onClick={() => toggleFocus(sel)}
-      aria-label="Open people we know"
-      aria-current={active}
-    >
-      <span className="identity-entry-dot" aria-hidden="true" />
-      <span className="identity-entry-name">People</span>
-      <span className="identity-entry-hint">roster</span>
-    </button>
-  );
 }
 
 function AppearanceControls() {

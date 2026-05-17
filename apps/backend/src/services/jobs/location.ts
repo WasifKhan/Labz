@@ -24,8 +24,18 @@ export type LocationFit =
   | "location_unclear"
   | "non_gta_onsite_reject";
 
+export type LocationCategory =
+  | "gta_commutable"
+  | "canada_remote"
+  | "usa_remote"
+  | "north_america_remote"
+  | "global_remote"
+  | "restricted_remote"
+  | "invalid_location";
+
 export interface LocationVerdict {
   fit: LocationFit;
+  category: LocationCategory;
   /** True iff the listing has a remote signal at all. */
   isRemote: boolean;
   /** True iff the role is in the GTA (remote-from-GTA also counts). */
@@ -46,6 +56,7 @@ export function classifyLocation(job: CanonicalJob): LocationVerdict {
   if (raw.length === 0 || raw === "—") {
     return {
       fit: "location_unclear",
+      category: "invalid_location",
       isRemote: Boolean(job.remote),
       inGta: false,
       reasoning: "Location not specified by the provider.",
@@ -58,25 +69,54 @@ export function classifyLocation(job: CanonicalJob): LocationVerdict {
   const hybridSignal = /\bhybrid\b/.test(lc);
   const onsiteSignal = /\b(on[- ]?site|in[- ]?office|in[- ]?person)\b/.test(lc);
   const naSignal = WASIF_PROFILE.northAmericaTokens.some((t) => lc.includes(t));
+  const canadaSignal = /\b(canada|canadian|ontario|toronto|gta|greater toronto)\b/.test(lc);
+  const usaSignal = /\b(usa|united states|u\.s\.|u\.s|us only|us-only|america|american)\b/.test(lc);
+  const incompatibleRemoteRestriction =
+    remoteSignal &&
+    /\b(uk|united kingdom|europe|european union|eu only|emea|germany|france|netherlands|india|singapore|australia|new zealand|latam|brazil|mexico only)\b/.test(lc) &&
+    !canadaSignal &&
+    !usaSignal &&
+    !naSignal;
 
   // Remote-with-anchor: "Remote, must be located near our NYC office"
   // — we should reject when the anchor is outside the GTA.
   const remoteButNearOffice =
     remoteSignal && /\b(near|located in|based in|must be in)\b/.test(lc);
 
+  if (remoteSignal && incompatibleRemoteRestriction) {
+    return {
+      fit: "non_gta_onsite_reject",
+      category: "restricted_remote",
+      isRemote: true,
+      inGta: false,
+      reasoning: `Remote role is restricted outside Canada/USA/North America (${raw}) — rejected.`,
+    };
+  }
+
   if (remoteSignal && !hybridSignal && !remoteButNearOffice) {
     // Pure remote (or remote-with-region-hint that includes Canada/USA).
-    if (hasGta || /\bcanada\b/.test(lc) || /\bus[- ]?only\b/.test(lc)) {
+    if (hasGta || canadaSignal) {
       return {
         fit: "remote_preferred",
+        category: hasGta ? "gta_commutable" : "canada_remote",
         isRemote: true,
         inGta: hasGta,
         reasoning: `Remote in ${hasGta ? "the GTA" : "Canada"} — top preference.`,
       };
     }
+    if (usaSignal) {
+      return {
+        fit: "remote_preferred",
+        category: "usa_remote",
+        isRemote: true,
+        inGta: false,
+        reasoning: `Remote in the USA (${raw}) — strong fit.`,
+      };
+    }
     if (naSignal) {
       return {
         fit: "remote_preferred",
+        category: "north_america_remote",
         isRemote: true,
         inGta: false,
         reasoning: `Remote in North America (${raw}) — strong fit.`,
@@ -84,6 +124,7 @@ export function classifyLocation(job: CanonicalJob): LocationVerdict {
     }
     return {
       fit: "remote_acceptable",
+      category: "global_remote",
       isRemote: true,
       inGta: false,
       reasoning: `Remote (${raw}) — acceptable; Canada/USA-only preferred.`,
@@ -94,6 +135,7 @@ export function classifyLocation(job: CanonicalJob): LocationVerdict {
     if (hasGta) {
       return {
         fit: "gta_hybrid_or_onsite",
+        category: "gta_commutable",
         isRemote: false,
         inGta: true,
         reasoning: `${hybridSignal ? "Hybrid" : "On-site"} in the GTA — acceptable.`,
@@ -101,6 +143,7 @@ export function classifyLocation(job: CanonicalJob): LocationVerdict {
     }
     return {
       fit: "non_gta_onsite_reject",
+      category: "invalid_location",
       isRemote: false,
       inGta: false,
       reasoning: `${hybridSignal ? "Hybrid" : "On-site"} outside the GTA (${raw}) — rejected.`,
@@ -111,6 +154,7 @@ export function classifyLocation(job: CanonicalJob): LocationVerdict {
     if (hasGta) {
       return {
         fit: "gta_hybrid_or_onsite",
+        category: "gta_commutable",
         isRemote: true,
         inGta: true,
         reasoning: `Remote but anchored to a GTA office — acceptable.`,
@@ -118,6 +162,7 @@ export function classifyLocation(job: CanonicalJob): LocationVerdict {
     }
     return {
       fit: "non_gta_onsite_reject",
+      category: "restricted_remote",
       isRemote: true,
       inGta: false,
       reasoning: `Remote but anchored to a non-GTA office (${raw}) — rejected.`,
@@ -130,6 +175,7 @@ export function classifyLocation(job: CanonicalJob): LocationVerdict {
   if (hasGta) {
     return {
       fit: "gta_hybrid_or_onsite",
+      category: "gta_commutable",
       isRemote: false,
       inGta: true,
       reasoning: `Listed in the GTA (${raw}).`,
@@ -138,6 +184,7 @@ export function classifyLocation(job: CanonicalJob): LocationVerdict {
   if (job.remote) {
     return {
       fit: "remote_acceptable",
+      category: "global_remote",
       isRemote: true,
       inGta: false,
       reasoning: `Provider marked remote (${raw}).`,
@@ -145,6 +192,7 @@ export function classifyLocation(job: CanonicalJob): LocationVerdict {
   }
   return {
     fit: "non_gta_onsite_reject",
+    category: "invalid_location",
     isRemote: false,
     inGta: false,
     reasoning: `On-site outside the GTA (${raw}) — rejected.`,

@@ -39,6 +39,7 @@ export interface JobEligibilityDecision {
   reasonCode:
     | "eligible_known_salary"
     | "eligible_unknown_salary_strong_fit"
+    | "blocked_company"
     | "non_engineering_role"
     | "junior_or_low_seniority"
     | "known_salary_below_threshold"
@@ -130,6 +131,8 @@ const STRONG_ALIGNMENT_KEYWORDS: readonly string[] = [
   ...WASIF_PROFILE.ragKeywords,
   ...WASIF_PROFILE.mlPlatformKeywords,
   ...WASIF_PROFILE.resumeSkills,
+  ...WASIF_PROFILE.searchRankingKeywords,
+  ...WASIF_PROFILE.adjacentLeadershipKeywords,
   "ai engineering",
   "aws",
   "backend engineering",
@@ -150,6 +153,8 @@ const STRONG_ALIGNMENT_KEYWORDS: readonly string[] = [
   "search",
   "snowflake",
 ];
+
+const BLOCKED_COMPANIES = new Set(["tilt"]);
 
 export function detectEngineeringRole(job: CanonicalJob): EngineeringRoleDecision {
   const corpus = jobCorpus(job);
@@ -319,6 +324,10 @@ export function decideJobEligibility(job: CanonicalJob): JobEligibilityDecision 
     ...alignment.concerns,
   ];
 
+  if (BLOCKED_COMPANIES.has((job.company ?? "").trim().toLowerCase())) {
+    concerns.unshift("Company is blocked by Wasif's current job-search rule: do not apply to Tilt.");
+    return decision(false, "blocked_company");
+  }
   if (!engineering.isEngineering) {
     return decision(false, "non_engineering_role");
   }

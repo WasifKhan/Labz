@@ -1,48 +1,33 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-  type KeyboardEvent,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChatResponse, FocusCard } from "@waz/contracts";
 
 import type { FocusSelection } from "../focus/types";
 
-import { api, errorMessage } from "../../lib/api";
 import {
   displayClaudeBulletsOnly,
-  readSessionId,
-  writeSessionId,
   type WakeupGreeting,
 } from "../../lib/util";
-import { cancelSpeech, speak, voiceAvailable } from "../../lib/voice";
+import { cancelSpeech, voiceAvailable } from "../../lib/voice";
 import {
   resetVoiceWakeSession,
   verifyVoiceBeforeCommand,
-  VOICE_DENIAL_MESSAGE,
 } from "../../lib/voice/check";
 import { passiveVoiceCandidate } from "../../lib/voice/passive";
-import { startupVoiceReady, validateStartupVoice } from "../../lib/voice/startup";
+import { validateStartupVoice } from "../../lib/voice/startup";
 import { subscribeVoiceStatus } from "../../lib/voice/status";
 import { WazPresence, type WazState } from "../presence";
-import { useFocus } from "../focus/context";
-import { useCommand } from "./context";
-import { findEntry, makeSelection, parseCommand } from "./parser";
-import { usePushToTalk } from "./hooks/usePushToTalk";
+import {
+  usePushToTalk,
+  useCommandSubmit,
+  useVoiceGate,
+  useWakeupSpeak,
+  markWakeupSpoken,
+  __resetWakeupForTests,
+  type Reply,
+} from "./hooks";
 
-// Module-level latch: a single browser session speaks the wakeup
-// greeting at most once. React StrictMode double-mounts in dev,
-// Vite hot-reloads remount, and the user may navigate back to the
-// home page — none of these should produce a fresh utterance.
-let wakeupSpoken = false;
-
-/** Test-only: reset the module latch between renders. */
-export function __resetWakeupForTests(): void {
-  wakeupSpoken = false;
-}
+// Re-export so tests can still reach it via the existing import path.
+export { __resetWakeupForTests };
 
 /**
  * Persistent Waz command header.
@@ -73,62 +58,64 @@ export interface WazHeaderProps {
   greeting?: WakeupGreeting | null;
 }
 
-type Reply =
-  | { kind: "none" }
-  | { kind: "greeting"; text: string }
-  | { kind: "ok"; text: string }
-  | { kind: "error"; message: string };
-
 export function WazHeader({
   state,
   onStateChange,
   disabled,
   greeting,
 }: WazHeaderProps) {
-  const [input, setInput] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [reply, setReply] = useState<Reply>({ kind: "none" });
   const [listening, setListening] = useState(false);
   const [voiceBlocked, setVoiceBlocked] = useState(false);
-  const settleTimer = useRef<number | null>(null);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const passiveRecognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const passiveRestartTimer = useRef<number | null>(null);
-  const greetingShownRef = useRef(false);
   const busyRef = useRef(false);
   const disabledRef = useRef(Boolean(disabled));
   const listeningRef = useRef(false);
   const stateRef = useRef<WazState>(state);
-  /**
-   * One-shot "someone tried to impersonate you" prepend emitted by
-   * the backend the first time Wasif passes the voice gate after a
-   * run of failed unauthorized attempts. We hold it here until the
-   * next chat reply lands, then prepend it to the reply text and
-   * clear it. Survives only for the next dispatch — if Wasif sends
-   * a non-chat intent (open, save_preference, etc.) the welcome-back
-   * still piggybacks on whatever Waz next says.
-   */
-  const pendingWelcomeBackRef = useRef<string | null>(null);
-
-  const { focus, setFocus, clearFocus } = useFocus();
-  const {
-    getHandlers,
-    getEntries,
-    getActiveContext,
-    appendSessionMessage,
-    updateSessionMessage,
-  } = useCommand();
 
   const sttSupported = useMemo(() => Boolean(getRecognitionCtor()), []);
   const ttsSupported = useMemo(() => voiceAvailable(), []);
+
+  // Forward refs so the two hooks can reference each other without a
+  // circular declaration. `voiceGate` calls into `submit.setReply` /
+  // `submit.scheduleIdle` only when a denial actually fires, and
+  // `submit` calls `voiceGate.consumePendingWelcomeBack` only inside
+  // `sendChat` — both fire after both hooks have initialised.
+  const submitRef = useRef<ReturnType<typeof useCommandSubmit> | null>(null);
+  const voiceGateRef = useRef<ReturnType<typeof useVoiceGate> | null>(null);
+
+  const voiceGate = useVoiceGate({
+    ttsSupported,
+    onStateChange,
+    setErrorReply: (message) =>
+      submitRef.current?.setReply({ kind: "error", message }),
+    scheduleIdle: (ms) => submitRef.current?.scheduleIdle(ms),
+  });
+  voiceGateRef.current = voiceGate;
+
+  const submit = useCommandSubmit({
+    ttsSupported,
+    onStateChange,
+    focusCardToSelection,
+    consumePendingWelcomeBack: () =>
+      voiceGateRef.current?.consumePendingWelcomeBack() ?? null,
+  });
+  submitRef.current = submit;
+
+  useWakeupSpeak({
+    greeting,
+    ttsSupported,
+    onShowGreeting: (text) => submit.setReply({ kind: "greeting", text }),
+  });
 
   useEffect(() => {
     resetVoiceWakeSession();
   }, []);
 
   useEffect(() => {
-    busyRef.current = busy;
-  }, [busy]);
+    busyRef.current = submit.busy;
+  }, [submit.busy]);
 
   useEffect(() => {
     disabledRef.current = Boolean(disabled);
@@ -159,82 +146,7 @@ export function WazHeader({
     });
   }, []);
 
-  // Display + speak the wakeup greeting exactly once when it first
-  // becomes non-null. The module-level `wakeupSpoken` latch survives
-  // StrictMode double-mount and hot reloads so voice never repeats.
-  // The component-level `greetingShownRef` guards against late
-  // changes to the prop (the parent may keep updating once data
-  // streams in; the wakeup line must stay stable).
-  //
-  // Browser autoplay policy gates audio playback behind a user
-  // gesture. The page-load flow has no prior gesture (OAuth redirect
-  // back loses the activation context), so a synchronous speak()
-  // here silently rejects. Defer the utterance to the first
-  // interaction (pointer / key / touch) so the line is actually
-  // heard. The voice-status subscription separately surfaces a
-  // "Tap to enable Waz voice" button if autoplay is observed as
-  // blocked, giving the user an explicit recovery path.
-  useEffect(() => {
-    if (!greeting || greetingShownRef.current) return;
-    greetingShownRef.current = true;
-    setReply({ kind: "greeting", text: greeting.message });
-    if (
-      !greeting.shouldSpeak ||
-      !ttsSupported ||
-      wakeupSpoken ||
-      typeof document === "undefined" ||
-      document.visibilityState === "hidden"
-    ) {
-      return;
-    }
-
-    const trySpeak = () => {
-      if (wakeupSpoken) return;
-      wakeupSpoken = true;
-      speak(greeting.message);
-    };
-
-    if (startupVoiceReady()) {
-      // Audio context is already unlocked (e.g. user previously
-      // tapped the enable-voice button, or Safari granted autoplay
-      // for the site). Speak the personalized greeting directly —
-      // no separate validation phrase is in flight here.
-      trySpeak();
-      return;
-    }
-
-    const onGesture = () => {
-      detach();
-      if (wakeupSpoken) return;
-      wakeupSpoken = true;
-      // Route through the validation path so the audio is played
-      // inside the user-activation context the browser requires for
-      // autoplay. `text` is the actual wakeup line so the user
-      // hears the personalized greeting, not a placeholder.
-      void validateStartupVoice({
-        userInitiated: true,
-        text: greeting.message,
-      }).catch(() => {
-        // Validation rejects silently; the voice-status subscription
-        // surfaces the recovery button if autoplay still blocked.
-      });
-    };
-    const detach = () => {
-      document.removeEventListener("pointerdown", onGesture);
-      document.removeEventListener("keydown", onGesture);
-      document.removeEventListener("touchstart", onGesture);
-    };
-    document.addEventListener("pointerdown", onGesture);
-    document.addEventListener("keydown", onGesture);
-    document.addEventListener("touchstart", onGesture);
-
-    return () => {
-      detach();
-    };
-  }, [greeting, ttsSupported]);
-
   useEffect(() => () => {
-    if (settleTimer.current) window.clearTimeout(settleTimer.current);
     if (passiveRestartTimer.current) {
       window.clearTimeout(passiveRestartTimer.current);
     }
@@ -244,7 +156,7 @@ export function WazHeader({
 
   const pushToTalk = usePushToTalk({
     enabled: sttSupported && !disabled,
-    blocked: busy || disabled,
+    blocked: submit.busy || disabled,
     onStart: startListening,
     onStop: stopListening,
   });
@@ -311,14 +223,16 @@ export function WazHeader({
           void (voiceCheck ?? verifyVoiceBeforeCommand()).then((gate) => {
             if (disposed) return;
             if (!gate.passed) {
-              respondWithVoiceGateDenial(gate.message);
+              voiceGate.respondWithVoiceGateDenial(gate.message);
               schedulePassive(1_000);
               return;
             }
             if (gate.welcomeBack) {
-              pendingWelcomeBackRef.current = gate.welcomeBack;
+              voiceGate.setPendingWelcomeBack(gate.welcomeBack);
             }
-            void dispatch(candidate.command).finally(() => schedulePassive(1_000));
+            void submit.dispatch(candidate.command).finally(() =>
+              schedulePassive(1_000),
+            );
           });
         };
         rec.onerror = () => {
@@ -355,221 +269,7 @@ export function WazHeader({
       document.removeEventListener("visibilitychange", onVisibility);
       stopPassive();
     };
-  }, [disabled, sttSupported]);
-
-  function scheduleIdle(ms = 4000) {
-    if (settleTimer.current) window.clearTimeout(settleTimer.current);
-    settleTimer.current = window.setTimeout(() => onStateChange("idle"), ms);
-  }
-
-  function clearReplyLater(ms = 6000) {
-    window.setTimeout(() => {
-      setReply((prev) => (prev.kind === "ok" ? { kind: "none" } : prev));
-    }, ms);
-  }
-
-  function onInputChange(value: string) {
-    setInput(value);
-    // First keystroke ends the wakeup greeting — it's served its
-    // purpose. We never auto-time it out; the user dismisses it by
-    // engaging with Waz.
-    setReply((prev) => (prev.kind === "greeting" ? { kind: "none" } : prev));
-  }
-
-  async function dispatch(rawText: string) {
-    const text = rawText.trim();
-    if (!text || busy) return;
-    const active = getActiveContext();
-    const intent = parseCommand(text, focus, active);
-
-    if (intent.kind === "noop") return;
-
-    if (intent.kind === "clear") {
-      clearFocus();
-      setInput("");
-      setReply({ kind: "none" });
-      return;
-    }
-
-    if (intent.kind === "action") {
-      const handler = getHandlers()[intent.action];
-      if (handler) {
-        try {
-          await handler();
-          setInput("");
-          // The renderer is responsible for its own voice utterance
-          // on completion (see GmailMessageRenderer / JobRenderer).
-        } catch (e) {
-          setReply({ kind: "error", message: errorMessage(e).message });
-        }
-        return;
-      }
-      // No registered handler → fall through to chat so Waz can
-      // explain ("there's no draft to send right now").
-    }
-
-    if (intent.kind === "open") {
-      const entries = getEntries(intent.focusKind);
-      const match =
-        findEntry(entries, intent.query) ??
-        (entries.length > 0 ? entries[0] : null);
-      if (match) {
-        setFocus(makeSelection(intent.focusKind, match.id));
-        setInput("");
-        return;
-      }
-      // No entries cached → fall through to chat ("I don't see any
-      // jobs loaded — try refreshing the rail").
-    }
-
-    if (intent.kind === "save_preference") {
-      setBusy(true);
-      onStateChange("thinking");
-      try {
-        await api.preferences.set(intent.preference.key, {
-          value: intent.preference.value,
-          source: "user",
-          note: intent.preference.note,
-        });
-        // If the same utterance is a draft-modify too, chain it
-        // through onModify so the visible widget reflects the new
-        // preference immediately.
-        if (intent.alsoModifyActive && active && "onModify" in active && active.onModify) {
-          await active.onModify(intent.hint);
-        }
-        setReply({ kind: "ok", text: `Saved: ${intent.preference.note}` });
-        if (ttsSupported) {
-          speak("Saved.");
-        }
-        setInput("");
-        scheduleIdle();
-        clearReplyLater();
-      } catch (e) {
-        setReply({ kind: "error", message: errorMessage(e).message });
-        onStateChange("error");
-        scheduleIdle(6000);
-      } finally {
-        setBusy(false);
-      }
-      return;
-    }
-
-    if (intent.kind === "modify_active") {
-      // The parser only returns this when the active context exposes
-      // onModify; the type guard here keeps TS happy.
-      if (active && "onModify" in active && active.onModify) {
-        setBusy(true);
-        onStateChange("thinking");
-        try {
-          await active.onModify(intent.hint);
-          // Renderer is responsible for the voice utterance and the
-          // visible state change. The header just clears the input.
-          setInput("");
-          setReply({ kind: "none" });
-          onStateChange("idle");
-        } catch (e) {
-          setReply({ kind: "error", message: errorMessage(e).message });
-          onStateChange("error");
-          scheduleIdle(6000);
-        } finally {
-          setBusy(false);
-        }
-        return;
-      }
-      // Fall through to chat if the descriptor was withdrawn between
-      // the parser read and dispatch.
-    }
-
-    await sendChat(text);
-  }
-
-  async function sendChat(text: string) {
-    setBusy(true);
-    setReply({ kind: "none" });
-    onStateChange("thinking");
-    const localUserMessageId = `local-user-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    appendSessionMessage({
-      id: localUserMessageId,
-      role: "user",
-      speaker: "Wasif",
-      content: text,
-      status: "pending",
-    });
-    try {
-      // Live conversation thread. The backend persists the rows as
-      // episodic memory, but the frontend latches the id only for
-      // this app instance; refresh/reopen starts a fresh visible
-      // session unless a deliberate history surface is opened.
-      const value: ChatResponse = await api.chat({
-        prompt: text,
-        sessionId: readSessionId() ?? undefined,
-      });
-      if (value.sessionId) writeSessionId(value.sessionId);
-      updateSessionMessage(localUserMessageId, { status: "sent" });
-      // One-shot welcome-back prepend after Wasif returns past failed
-      // unauthorized attempts. The line is dropped after a single
-      // use so it never repeats.
-      const welcomeBack = pendingWelcomeBackRef.current;
-      pendingWelcomeBackRef.current = null;
-      const replyText = welcomeBack
-        ? `${welcomeBack} ${value.content}`
-        : value.content;
-      appendSessionMessage({
-        id: value.assistantMessageId || `local-waz-${Date.now()}`,
-        role: "assistant",
-        speaker: "Waz",
-        content: replyText,
-        status: "sent",
-      });
-      // Two-pass chat router (backend) may have produced a Focus
-      // Panel side-effect — pre-filled Gmail compose, upcoming
-      // calendar events, or memory search hits. Dispatch the
-      // selection so the central widget renders it.
-      if (value.focus) {
-        const selection = focusCardToSelection(value.focus);
-        if (selection) setFocus(selection);
-      }
-      onStateChange("speaking");
-      setReply({ kind: "ok", text: replyText });
-      // The Voice Agent prepares the spoken form (strips markdown,
-      // truncates to the profile's max utterance length). The text
-      // shown on screen is the unmodified response.
-      if (ttsSupported) {
-        speak(replyText);
-      }
-      setInput("");
-      scheduleIdle();
-      clearReplyLater();
-    } catch (e) {
-      const { message } = errorMessage(e);
-      updateSessionMessage(localUserMessageId, { status: "error" });
-      appendSessionMessage({
-        id: `local-waz-error-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-        role: "assistant",
-        speaker: "Waz",
-        content: message,
-        status: "error",
-      });
-      setReply({ kind: "error", message });
-      onStateChange("error");
-      scheduleIdle(6000);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function onSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    void dispatch(input);
-  }
-
-  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
-    // Enter submits, Shift+Enter inserts a newline.
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      void dispatch(input);
-    }
-  }
+  }, [disabled, sttSupported, submit, voiceGate]);
 
   const resetListeningState = useCallback(() => {
     recognitionRef.current = null;
@@ -610,19 +310,19 @@ export function WazHeader({
         if (!transcript) return;
         void (voiceCheck ?? verifyVoiceBeforeCommand()).then((gate) => {
           if (!gate.passed) {
-            respondWithVoiceGateDenial(gate.message);
+            voiceGate.respondWithVoiceGateDenial(gate.message);
             return;
           }
           if (gate.welcomeBack) {
-            pendingWelcomeBackRef.current = gate.welcomeBack;
+            voiceGate.setPendingWelcomeBack(gate.welcomeBack);
           }
-          void dispatch(transcript);
+          void submit.dispatch(transcript);
         });
       };
       rec.onerror = (ev) => {
         handled = true;
         resetListeningState();
-        setReply({
+        submit.setReply({
           kind: "error",
           message: microphoneErrorMessage(ev?.error),
         });
@@ -641,7 +341,7 @@ export function WazHeader({
       return true;
     } catch {
       resetListeningState();
-      setReply({
+      submit.setReply({
         kind: "error",
         message: microphoneErrorMessage(),
       });
@@ -688,20 +388,12 @@ export function WazHeader({
       });
       if (result.status === "ready") {
         setVoiceBlocked(false);
-        if (text) wakeupSpoken = true;
+        if (text) markWakeupSpoken();
       }
     } catch {
       // Voice is best-effort. Failures here just leave the button
       // visible so the user can try again.
     }
-  }
-
-  function respondWithVoiceGateDenial(message?: string) {
-    const text = message?.trim() || VOICE_DENIAL_MESSAGE;
-    setReply({ kind: "error", message: text });
-    onStateChange("speaking");
-    if (ttsSupported) speak(text, { interrupt: true });
-    scheduleIdle(6000);
   }
 
   const voiceInputActive = listening && !disabled;
@@ -718,16 +410,16 @@ export function WazHeader({
         </div>
         <form
           className="waz-header-form"
-          onSubmit={onSubmit}
+          onSubmit={submit.onSubmit}
           aria-label="Command Waz"
         >
           <textarea
             className={`waz-header-input${ptt ? " talk-mode" : ""}`}
-            value={ptt ? "" : input}
-            onChange={(e) => onInputChange(e.target.value)}
-            onKeyDown={onKeyDown}
+            value={ptt ? "" : submit.input}
+            onChange={(e) => submit.onInputChange(e.target.value)}
+            onKeyDown={submit.onKeyDown}
             rows={1}
-            disabled={busy || disabled || voiceInputActive}
+            disabled={submit.busy || disabled || voiceInputActive}
             aria-label={
               ptt
                 ? "Listening — release space to send"
@@ -750,7 +442,7 @@ export function WazHeader({
               type="button"
               className={`waz-header-mic${listening ? " listening" : ""}`}
               onClick={onMicClick}
-              disabled={busy || disabled}
+              disabled={submit.busy || disabled}
               aria-pressed={listening}
               aria-label={listening ? "Stop listening" : "Voice input"}
               title={listening ? "Stop listening" : "Voice input"}
@@ -761,15 +453,15 @@ export function WazHeader({
           <button
             type="submit"
             className="waz-header-send"
-            disabled={busy || disabled || input.trim().length === 0}
-            aria-busy={busy}
+            disabled={submit.busy || disabled || submit.input.trim().length === 0}
+            aria-busy={submit.busy}
             aria-label="Send command"
           >
             <SendGlyph />
           </button>
         </form>
       </div>
-      <WazHeaderReply reply={reply} state={state} />
+      <WazHeaderReply reply={submit.reply} state={state} />
       {voiceBlocked ? (
         <button
           type="button"

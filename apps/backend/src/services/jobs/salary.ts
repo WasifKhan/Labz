@@ -42,6 +42,13 @@ export type CompensationFit =
   | "below_target"
   | "clearly_too_low";
 
+export type CompensationConfidence =
+  | "explicit_high"
+  | "explicit_low"
+  | "unknown_but_likely_high"
+  | "unknown_and_unclear"
+  | "reject_low";
+
 export interface NormalizedCompensation {
   /** Best-effort upper bound in CAD/year; null when not parseable. */
   cadUpperPerYear: number | null;
@@ -53,6 +60,8 @@ export interface NormalizedCompensation {
   sourcePeriod: JobCompensation["period"];
   /** Discrete bucket the UI + ranking engine can render. */
   fit: CompensationFit;
+  /** Explainable confidence class for filtering and display. */
+  confidence: CompensationConfidence;
   /** Short single-sentence reason the operator sees in the UI. */
   reasoning: string;
 }
@@ -77,7 +86,8 @@ export function classifyCompensation(
       sourceCurrency: null,
       sourcePeriod: "unknown",
       fit: "unknown_salary",
-      reasoning: "No salary listed; senior roles often meet the CAD 220K minimum without publishing comp.",
+      confidence: "unknown_and_unclear",
+      reasoning: "No salary listed; senior roles may still meet the CAD 220K floor when the role is clearly senior and technical.",
     };
   }
 
@@ -94,6 +104,7 @@ export function classifyCompensation(
       sourceCurrency,
       sourcePeriod: comp.period,
       fit: "unknown_salary",
+      confidence: "unknown_and_unclear",
       reasoning: `Compensation field present but unparseable ("${comp.display}").`,
     };
   }
@@ -120,6 +131,7 @@ export function classifyCompensation(
       sourceCurrency,
       sourcePeriod: comp.period,
       fit: "unknown_salary",
+      confidence: "unknown_and_unclear",
       reasoning: `Compensation field present but unparseable ("${comp.display}").`,
     };
   }
@@ -133,6 +145,7 @@ export function classifyCompensation(
       sourceCurrency,
       sourcePeriod: comp.period,
       fit: "clearly_too_low",
+      confidence: "reject_low",
       reasoning: `Top of range ≈ CAD ${formatCad(anchor)}${fxNote}, far below the CAD ${formatCad(target)} target.`,
     };
   }
@@ -143,6 +156,7 @@ export function classifyCompensation(
       sourceCurrency,
       sourcePeriod: comp.period,
       fit: "below_target",
+      confidence: "explicit_low",
       reasoning: `Top of range ≈ CAD ${formatCad(anchor)}${fxNote}, below the CAD ${formatCad(target)} target.`,
     };
   }
@@ -153,6 +167,7 @@ export function classifyCompensation(
       sourceCurrency,
       sourcePeriod: comp.period,
       fit: "confirmed_above_target",
+      confidence: "explicit_high",
       reasoning: `Top of range ≈ CAD ${formatCad(anchor)}${fxNote}, comfortably above the CAD ${formatCad(target)} target.`,
     };
   }
@@ -162,6 +177,7 @@ export function classifyCompensation(
     sourceCurrency,
     sourcePeriod: comp.period,
     fit: "likely_above_target",
+    confidence: "explicit_high",
     reasoning: `Top of range ≈ CAD ${formatCad(anchor)}${fxNote}, near or above the CAD ${formatCad(target)} target.`,
   };
 }

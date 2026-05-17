@@ -41,6 +41,16 @@ import {
 import { authorize } from "../permissions.js";
 
 import { AttachmentStageError } from "./attachment-stage.js";
+import { bindAttachmentHandles } from "./_bind.js";
+import {
+  MAX_BODY_LENGTH,
+  MAX_RECIPIENT_LENGTH,
+  MAX_SUBJECT_LENGTH,
+  buildSendApprovalPreview,
+  errorSummary,
+  renderEmailPreviewWithAttachments,
+  validatePrepareSendInput,
+} from "./_gmail-send-helpers.js";
 import { parseHandleIds } from "./handle-ids.js";
 import { buildMultipartMime } from "./mime-builder.js";
 import { GoogleMutationsBase, isLikelyEmail, sanitizeStringArray, stringOr } from "./helpers.js";
@@ -74,9 +84,6 @@ import { GoogleMutationsBase, isLikelyEmail, sanitizeStringArray, stringOr } fro
 
 // ---- ADR-0006 plain-text send constants ---------------------------------
 
-const MAX_RECIPIENT_LENGTH = 254;
-const MAX_SUBJECT_LENGTH = 256;
-const MAX_BODY_LENGTH = 16_000;
 const PREPARE_RATE_WINDOW_MS = 60_000;
 const PREPARE_RATE_MAX = 10;
 
@@ -242,9 +249,10 @@ export class GoogleGmailSendMutationService extends GoogleMutationsBase {
 
     // ADR-0030 — bind any handle ids the request carries. Refuses when
     // the kill-switch is off; surfaces the same 403 the upload endpoint
-    // returns (`attachments_not_authorized`).
+    // returns (`attachments_not_authorized`). Single-path invariant
+    // (ADR-0030 §3.1) — see `./_bind.ts`.
     const handleIds = parseHandleIds(input.attachments);
-    const attachmentPreviews = this.bindSendAttachments(handleIds);
+    const attachmentPreviews = bindAttachmentHandles(this, handleIds);
 
     const draftId = `gmsend-${randomUUID()}`;
     const reply = input.replyTo ?? null;
@@ -320,19 +328,6 @@ export class GoogleGmailSendMutationService extends GoogleMutationsBase {
       warnings: [...validation.warnings, ...subjectWarnings],
       timestamp: now,
     };
-  }
-
-  private bindSendAttachments(
-    handleIds: readonly string[],
-  ): GmailAttachmentPreviewEntry[] {
-    if (handleIds.length === 0) return [];
-    if (!this.deps.attachmentsLive || !this.deps.attachmentStage) {
-      throw new AttachmentStageError(
-        "attachments_not_authorized",
-        "Gmail attachments are not authorized in this deployment (WAZ_GMAIL_ATTACHMENTS_LIVE=false).",
-      );
-    }
-    return this.deps.attachmentStage.bind(handleIds);
   }
 
   // =========================================================================
@@ -721,8 +716,9 @@ export class GoogleGmailSendMutationService extends GoogleMutationsBase {
     if (subject.length === 0) warnings.push("Subject was empty; a default was applied.");
 
     // ADR-0030 — bind any attachment handle ids the request carries.
+    // Single-path invariant (ADR-0030 §3.1) — see `./_bind.ts`.
     const handleIds = parseHandleIds(input.attachments);
-    const attachmentPreviews = this.bindDraftAttachments(handleIds);
+    const attachmentPreviews = bindAttachmentHandles(this, handleIds);
 
     const target = `google:gmail:draft:${to}`;
     const previewPayload = {
@@ -866,17 +862,6 @@ export class GoogleGmailSendMutationService extends GoogleMutationsBase {
         }
       },
     });
-  }
-
-  private bindDraftAttachments(handleIds: readonly string[]): GmailAttachmentPreviewEntry[] {
-    if (handleIds.length === 0) return [];
-    if (!this.deps.attachmentsLive || !this.deps.attachmentStage) {
-      throw new AttachmentStageError(
-        "attachments_not_authorized",
-        "Gmail attachments are not authorized in this deployment (WAZ_GMAIL_ATTACHMENTS_LIVE=false).",
-      );
-    }
-    return this.deps.attachmentStage.bind(handleIds);
   }
 
   // =========================================================================
@@ -1147,93 +1132,6 @@ function toPublicSendDraft(draft: InternalSendDraft): GmailSendDraft {
   return rest;
 }
 
-function validatePrepareSendInput(input: GmailPrepareSendRequest): {
-  errors: string[];
-  warnings: string[];
-  to: string;
-  subject: string;
-  text: string;
-} {
-  const errors: string[] = [];
-  const warnings: string[] = [];
-  if (!input || typeof input !== "object") {
-    return { errors: ["request body must be a JSON object"], warnings, to: "", subject: "", text: "" };
-  }
-  const to = typeof input.to === "string" ? input.to.trim() : "";
-  const subject = typeof input.subject === "string" ? input.subject.trim() : "";
-  const text = typeof input.text === "string" ? input.text : "";
-
-  if (!to) errors.push("to is required");
-  else if (to.length > MAX_RECIPIENT_LENGTH) errors.push("to is too long");
-  else if (!isLikelyEmail(to)) errors.push("to must be a valid email address");
-  if (/[\r\n]/.test(to)) errors.push("to must not contain newline characters");
-
-  if (subject.length > MAX_SUBJECT_LENGTH) {
-    errors.push(`subject must be <= ${MAX_SUBJECT_LENGTH} characters`);
-  }
-  if (/[\r\n]/.test(subject)) {
-    errors.push("subject must not contain newline characters");
-  }
-
-  if (text.length === 0) {
-    errors.push("text is required (plain-text body)");
-  } else if (text.length > MAX_BODY_LENGTH) {
-    errors.push(`text must be <= ${MAX_BODY_LENGTH} characters`);
-  }
-  return { errors, warnings, to, subject, text };
-}
-
-function buildSendApprovalPreview(args: {
-  from: string;
-  to: string;
-  subject: string;
-  text: string;
-  replyThreadId?: string | null;
-  attachments?: GmailAttachmentPreviewEntry[];
-}): string {
-  const bodyPreview = args.text.length > 800
-    ? `${args.text.slice(0, 800)}\n…(${args.text.length - 800} more chars)`
-    : args.text;
-  const lines = [
-    `From: ${args.from}`,
-    `To: ${args.to}`,
-    `Subject: ${args.subject}`,
-  ];
-  if (args.replyThreadId) lines.push(`In-Thread: ${args.replyThreadId}`);
-  if (args.attachments && args.attachments.length > 0) {
-    lines.push("", `Attachments (${args.attachments.length}):`);
-    for (const a of args.attachments) {
-      lines.push(`  ${a.filename} · ${a.contentType} · ${a.size} B · sha256:${a.sha256Prefix}`);
-    }
-  }
-  lines.push("", bodyPreview);
-  return lines.join("\n");
-}
-
-function renderEmailPreviewWithAttachments(args: {
-  from: string;
-  to: string;
-  subject: string;
-  body: string;
-  bodyLength: number;
-  attachments: GmailAttachmentPreviewEntry[];
-}): string {
-  const bodyPreview =
-    args.body.length > 800
-      ? `${args.body.slice(0, 800)}\n…(${args.body.length - 800} more chars)`
-      : args.body;
-  const lines = [`From: ${args.from}`, `To: ${args.to}`, `Subject: ${args.subject}`];
-  if (args.attachments.length > 0) {
-    lines.push("", `Attachments (${args.attachments.length}):`);
-    for (const a of args.attachments) {
-      lines.push(`  ${a.filename} · ${a.contentType} · ${a.size} B · sha256:${a.sha256Prefix}`);
-    }
-  }
-  lines.push("", bodyPreview);
-  return lines.join("\n");
-}
-
-function errorSummary(err: unknown): string {
-  if (err instanceof Error) return `${err.name}: ${err.message.slice(0, 200)}`;
-  return "unknown error";
-}
+// validatePrepareSendInput, buildSendApprovalPreview,
+// renderEmailPreviewWithAttachments, errorSummary, and the
+// MAX_* size caps live in ./_gmail-send-helpers.ts.

@@ -63,4 +63,24 @@ describe("RemotiveProvider", () => {
       period: "year",
     });
   });
+
+  it("does not throw the whole refresh on upstream failure", async () => {
+    const fetchImpl = (async () => {
+      throw new Error("network down");
+    }) as unknown as typeof fetch;
+    const cfg: ProviderConfig = {
+      mode: "live",
+      liveBoardSlug: null,
+      liveBoardSlugs: [],
+      timeoutMs: 1000,
+      fetchImpl,
+    };
+    const provider = new RemotiveProvider(cfg);
+
+    const result = await provider.listJobs(10);
+
+    assert.equal(result.liveFetchUsed, false);
+    assert.deepEqual(result.listings, []);
+    assert.match(result.fetchNote, /failed/i);
+  });
 });

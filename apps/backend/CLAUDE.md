@@ -56,13 +56,19 @@ the runtime.
      card. `waz.chat.route` (low risk, no fresh approval) and
      each tool's underlying action class are listed in the
      permissions catalog.
+   - `JobsService` optional job relevance reranker
+     (`jobs.relevance.llm.score`, ADR-0037) — structured-JSON
+     scoring over already-discovered public job metadata plus the
+     bounded Wasif job-search profile summary. It never sends raw
+     resume text, never writes to a provider, and falls back to the
+     deterministic ranker when the LLM path is unavailable.
 
    No other code path may import the OpenAI SDK or instantiate
    `OpenAiProvider` / `OpenAiSpeechProvider` /
    `OpenAiEmbeddingProvider`, and no other code path may instantiate
-   `ElevenLabsSpeechProvider`. The three chat-completion paths
-   (`/api/chat`, `/api/google/gmail/draft-suggest`, and the chat
-   router's pass-1 classifier) consume the `LlmProvider` interface
+   `ElevenLabsSpeechProvider`. The chat-completion consumers
+   (`/api/chat`, `/api/google/gmail/draft-suggest`, the chat
+   router's pass-1 classifier, and the jobs reranker) consume the `LlmProvider` interface
    (swap point for chat); the TTS path is the only consumer of
    `OpenAiSpeechProvider` and `ElevenLabsSpeechProvider`, both
    behind the `SpeechProvider` interface (swap point for voice);

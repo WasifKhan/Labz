@@ -418,6 +418,7 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
   const jobs = new JobsService(config, audit, approvals, db, {
     google,
     captchaSolver,
+    llmProvider: provider,
   });
   const banking = new BankingService(config, audit);
   const phone = new PhoneService(config, audit);

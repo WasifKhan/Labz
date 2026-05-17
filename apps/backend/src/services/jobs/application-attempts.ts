@@ -13,10 +13,8 @@ import type {
 
 import type { DatabaseHandle } from "../../db/index.js";
 
-import {
-  normalizeCompany,
-  type CanonicalJobRepository,
-} from "./canonical.js";
+import type { CanonicalJobRepository } from "./canonical.js";
+import { NON_BLOCKING_ATTEMPT_STATES } from "./_constants.js";
 
 /**
  * Durable application-attempt repository.
@@ -280,7 +278,16 @@ export class ApplicationAttemptRepository {
       .filter((r): r is ApplicationRecord => r !== null);
   }
 
-  /** Canonical-job ids that should NOT appear on the available list. */
+  /**
+   * Canonical-job ids that should NOT appear on the available list.
+   *
+   * The "live" predicate — which attempt states block re-surfacing —
+   * is policy, not persistence; the canonical list lives in
+   * `NON_BLOCKING_ATTEMPT_STATES` (see `_constants.ts`). The SQL
+   * stays here because the read is over `application_attempts`, but
+   * the state algebra is imported so adding / removing a blocking
+   * state is a one-line change in `_constants.ts`.
+   */
   liveCanonicalJobIds(): Set<string> {
     const rows = this.db
       .prepare<[], { canonical_job_id: string; state: string }>(
@@ -289,17 +296,21 @@ export class ApplicationAttemptRepository {
       .all();
     const set = new Set<string>();
     for (const r of rows) {
-      // Skip 'skipped_duplicate' (never user-visible attempts) and
-      // 'failed' (user can retry — those reappear on the list).
-      if (r.state === "skipped_duplicate" || r.state === "failed") continue;
+      if (NON_BLOCKING_ATTEMPT_STATES.has(r.state)) continue;
       set.add(r.canonical_job_id);
     }
     return set;
   }
 
-  /** Count successfully sent applications by normalized company since `since`. */
-  recentAppliedCompanyCounts(since: Date): Map<string, number> {
-    const rows = this.db
+  /**
+   * Successful applications since `since`, returned as raw `(company)`
+   * rows. The caller is responsible for normalizing the company field
+   * and rolling up counts — that's policy
+   * (`MAX_AVAILABLE_JOBS_PER_COMPANY`, `RECENT_APPLICATION_*`) and
+   * lives in `JobsService`, not the repo.
+   */
+  recentAppliedCompanyRows(since: Date): Array<{ company: string }> {
+    return this.db
       .prepare<[string], { company: string }>(
         `SELECT c.company AS company
            FROM application_attempts AS a
@@ -308,13 +319,6 @@ export class ApplicationAttemptRepository {
             AND COALESCE(a.completed_at, a.updated_at, a.created_at) >= ?`,
       )
       .all(since.toISOString());
-    const counts = new Map<string, number>();
-    for (const row of rows) {
-      const company = normalizeCompany(row.company);
-      if (!company) continue;
-      counts.set(company, (counts.get(company) ?? 0) + 1);
-    }
-    return counts;
   }
 
   findByCanonical(canonicalJobId: string): ApplicationRecord | null {

@@ -120,6 +120,13 @@ describe("classifyLocation", () => {
   it("classifies 'Remote · Worldwide' as remote_acceptable", () => {
     const v = classifyLocation(makeJob({ location: "Remote · Worldwide" }));
     assert.equal(v.fit, "remote_acceptable");
+    assert.equal(v.category, "global_remote");
+  });
+
+  it("rejects remote roles restricted outside Canada/USA/North America", () => {
+    const v = classifyLocation(makeJob({ location: "Remote · UK/EU only" }));
+    assert.equal(v.fit, "non_gta_onsite_reject");
+    assert.equal(v.category, "restricted_remote");
   });
 
   it("accepts hybrid in Toronto", () => {
@@ -181,6 +188,8 @@ describe("scoreCanonicalJob — seniority + domain", () => {
     const r = scoreCanonicalJob(job);
     assert.notEqual(r.tier, "reject");
     assert.notEqual(r.tier, "weak");
+    assert.equal(r.compensation.confidence, "unknown_but_likely_high");
+    assert.equal(r.compensation.fit, "unknown_salary_but_plausible");
     // Salary is unknown but role is senior — concerns must mention it.
     const concernsJoined = r.concerns.join(" ");
     assert.match(concernsJoined, /not listed|unknown/i);
@@ -235,6 +244,9 @@ describe("scoreCanonicalJob — seniority + domain", () => {
     assert.notEqual(r.tier, "reject");
     assert.ok(r.tags.includes("Agentic AI"));
     assert.ok(r.tags.includes("Leadership"));
+    assert.ok(r.skillMatch > 0);
+    assert.ok(r.leadershipMatch > 0);
+    assert.ok(r.reasonForInclusion);
   });
 
   it("downranks data-analyst roles even when title says AI", () => {
@@ -412,6 +424,21 @@ describe("job eligibility — stricter engineering and compensation gate", () =>
       decision.reasonCode === "non_engineering_role" ||
         decision.reasonCode === "unknown_salary_weak_fit",
     );
+  });
+
+  it("blocks Tilt regardless of role fit", () => {
+    const job = makeJob({
+      title: "Head of AI",
+      company: "Tilt",
+      summary:
+        "Lead engineers building production LLM systems, agentic workflows, MCP, " +
+        "recommendation systems, and ML platform infrastructure.",
+      location: "Remote · Canada",
+      compensation: comp({ min: 300_000, max: 360_000, currency: "CAD" }),
+    });
+    const decision = decideJobEligibility(job);
+    assert.equal(decision.eligible, false);
+    assert.equal(decision.reasonCode, "blocked_company");
   });
 });
 

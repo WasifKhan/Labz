@@ -90,8 +90,12 @@ export function JobRenderer({
           {j.location ? <> · {j.location}</> : null}
           {j.compensation ? (
             <> · <span className="focus-job-comp">{j.compensation.display}</span></>
+          ) : match ? (
+            <> · <span className="focus-job-comp">{formatCompConfidence(match.compensation.confidence)}</span></>
           ) : null}
           {j.employmentType ? <> · {j.employmentType}</> : null}
+          {j.postedAt ? <> · {formatPostedDate(j.postedAt)}</> : null}
+          <> · {j.primaryProvider}</>
         </p>
         <p className="focus-job-tags">
           {j.remote ? <span className="jobs-row-tag remote">Remote</span> : null}
@@ -305,11 +309,24 @@ function MatchAnalysis({ match }: { match: JobMatchScore }) {
       <dl className="focus-job-match-grid">
         <div>
           <dt>Compensation</dt>
-          <dd>{match.compensation.reasoning}</dd>
+          <dd>
+            {match.compensation.reasoning}
+            <span className="muted"> · {formatCompConfidence(match.compensation.confidence)}</span>
+          </dd>
         </div>
         <div>
           <dt>Location</dt>
-          <dd>{match.location.reasoning}</dd>
+          <dd>
+            {match.location.reasoning}
+            <span className="muted"> · {match.location.category.replace(/_/g, " ")}</span>
+          </dd>
+        </div>
+        <div>
+          <dt>Fit breakdown</dt>
+          <dd>
+            Skills {match.skillMatch}/100 · Seniority {match.seniorityMatch}/100 ·
+            Leadership {match.leadershipMatch}/100
+          </dd>
         </div>
       </dl>
       {match.tags.length > 0 ? (
@@ -346,6 +363,30 @@ function MatchAnalysis({ match }: { match: JobMatchScore }) {
       ) : null}
     </section>
   );
+}
+
+function formatPostedDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "Posted date unknown";
+  return `Posted ${date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  })}`;
+}
+
+function formatCompConfidence(confidence: JobMatchScore["compensation"]["confidence"]): string {
+  switch (confidence) {
+    case "explicit_high":
+      return "Comp high";
+    case "explicit_low":
+      return "Comp low";
+    case "unknown_but_likely_high":
+      return "Comp likely high";
+    case "unknown_and_unclear":
+      return "Comp unknown";
+    case "reject_low":
+      return "Comp rejected";
+  }
 }
 
 function ApplyAction({

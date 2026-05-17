@@ -39,6 +39,7 @@ export type DetectedFieldCategory =
   | "work-authorization"
   | "salary"
   | "eeo"
+  | "tracking"
   | "custom-question"
   | "unsupported";
 
@@ -560,6 +561,16 @@ export function buildDetectedFieldPlans(
         reason: "Resume upload field detected.",
       };
     }
+    if (field.category === "tracking") {
+      return {
+        field,
+        status: "skip-optional",
+        value: null,
+        redaction: "none",
+        reason:
+          "Internal application metadata field handled by the provider page.",
+      };
+    }
     if (field.category === "unsupported" || field.kind === "unsupported") {
       return {
         field,
@@ -635,11 +646,12 @@ function normalizeFieldId(value: string): string {
   return normalized.replace(/\s+/g, "-") || "field";
 }
 
-function classifyField(
+export function classifyField(
   normalizedLabel: string,
   kind: DetectedFieldKind,
 ): DetectedFieldCategory {
   const text = normalizedLabel;
+  if (/^tags?\s*(?:\[\])?$/.test(text)) return "tracking";
   if (kind === "file" || /\b(resume|cv|curriculum vitae)\b/.test(text)) {
     return "resume";
   }
@@ -735,6 +747,12 @@ function valueForField(
         reason: applicant.salaryExpectation
           ? undefined
           : "Salary expectation field detected; no configured salary answer.",
+      };
+    case "tracking":
+      return {
+        value: null,
+        redaction: "none",
+        reason: "Internal application metadata field.",
       };
     case "custom-question":
       return {

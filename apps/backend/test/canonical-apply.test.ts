@@ -277,7 +277,7 @@ describe("Cross-board deduplication", () => {
     db.close();
   });
 
-  it("caps available jobs at two per company", async () => {
+  it("keeps multiple distinct valid roles at the same company visible", async () => {
     const audit = new InMemoryAuditLog(200);
     const approvals = new InMemoryApprovalsService(60, audit);
     const db = openDatabase(":memory:");
@@ -317,11 +317,12 @@ describe("Cross-board deduplication", () => {
       { providers: { greenhouse, lever, ashby } },
     );
     const res = await service.listAvailableJobs(5);
-    assert.equal(res.jobs.filter((j) => j.company === "Acme").length, 2);
+    assert.equal(res.jobs.filter((j) => j.company === "Acme").length, 3);
+    assert.equal(res.companyCapSuppressedCount, 0);
     db.close();
   });
 
-  it("counts recent successful applications toward the per-company cap", async () => {
+  it("recent applications hide only the applied job, not the whole company", async () => {
     const audit = new InMemoryAuditLog(200);
     const approvals = new InMemoryApprovalsService(60, audit);
     const db = openDatabase(":memory:");
@@ -361,12 +362,14 @@ describe("Cross-board deduplication", () => {
       { providers: { greenhouse, lever, ashby } },
     );
     const before = await service.listAvailableJobs(5);
+    assert.equal(before.jobs.filter((j) => j.company === "Acme").length, 3);
     await service.applyCanonical(before.jobs[0]!.id, {
       idempotencyKey: "recent-company-cap-1",
       resume: STUB_RESUME,
     });
     const after = await service.listAvailableJobs(5);
-    assert.equal(after.jobs.filter((j) => j.company === "Acme").length, 1);
+    assert.equal(after.jobs.filter((j) => j.company === "Acme").length, 2);
+    assert.equal(after.companyCapSuppressedCount, 0);
     db.close();
   });
 });
@@ -1125,9 +1128,16 @@ function mkListing(over: {
     team: null,
     employmentType: null,
     url: `https://example.invalid/${over.id}`,
-    postedAt: null,
-    summary: "test fixture listing",
-    compensation: null,
+    postedAt: new Date().toISOString(),
+    summary:
+      "Senior AI and ML platform engineering role focused on LLM systems, ranking, recommendations, distributed systems, and technical leadership.",
+    compensation: {
+      display: "CAD 260,000 - 320,000",
+      min: 260_000,
+      max: 320_000,
+      currency: "CAD",
+      period: "year",
+    },
     fixture: true,
   };
 }

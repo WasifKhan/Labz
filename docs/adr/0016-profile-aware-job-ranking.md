@@ -142,7 +142,8 @@ Docs updated alongside this ADR:
   explicitly listed in `apps/backend/CLAUDE.md` and adding a third
   needs its own ADR, (b) cost + latency on every refresh, and (c)
   the heuristic ranker covers the named criteria transparently and
-  is testable. An LLM re-ranker on top can land in a future ADR.
+  is testable. ADR-0037 later accepted a bounded LLM re-ranker on
+  top of these hard gates.
 - **Title-only filter.** Rejected — Wasif explicitly asked that
   title not be a hard filter, since strong AI/ML engineering
   management roles often hide under titles like "Engineering
@@ -158,7 +159,7 @@ Docs updated alongside this ADR:
 
 ## Open follow-ups
 
-- LLM re-ranker on top of the heuristic score (separate ADR).
+- LLM re-ranker on top of the heuristic score — accepted in ADR-0037.
 - Preference-backed overrides for the profile tables so Wasif can
   tune comp threshold or add bullseye titles without a redeploy.
 - Per-employer "save for later" surface — the current dismiss flow

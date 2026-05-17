@@ -140,7 +140,6 @@ const KNOWN_KINDS: ReadonlySet<FocusKind> = new Set<FocusKind>([
   "bank-account",
   "approval",
   "profile",
-  "people",
 ]);
 
 /**

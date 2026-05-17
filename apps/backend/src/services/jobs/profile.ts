@@ -19,8 +19,11 @@ import type { CanonicalJob } from "@waz/contracts";
  * imports from here, never from a hard-coded string elsewhere.
  */
 
-/** Compensation target. Used by the salary normalizer. */
-export const COMPENSATION_TARGET_CAD = 220_000;
+/**
+ * Preferred compensation target. Roles above this band rank better.
+ * The hard floor is intentionally lower and lives in eligibility.ts.
+ */
+export const COMPENSATION_TARGET_CAD = 250_000;
 
 /**
  * Currency → CAD conversion. Best-effort fixed rates. We intentionally
@@ -44,6 +47,13 @@ export const CURRENCY_TO_CAD: Record<string, number> = {
 
 /** A Wasif-shaped role profile. */
 export interface ApplicantProfile {
+  /** Evidence used to refresh the profile. Do not put raw resume text here. */
+  sourceEvidence: {
+    generatedAt: string;
+    llmAssisted: boolean;
+    driveDocuments: readonly string[];
+    summary: string;
+  };
   /** Title fragments the ranking engine should treat as bullseye matches. */
   bullseyeTitles: readonly string[];
   /** Title fragments that are a strong match (one rung off bullseye). */
@@ -60,6 +70,8 @@ export interface ApplicantProfile {
   ragKeywords: readonly string[];
   mlPlatformKeywords: readonly string[];
   leadershipKeywords: readonly string[];
+  adjacentLeadershipKeywords: readonly string[];
+  searchRankingKeywords: readonly string[];
   /** Comma-separated short skills the resume centers on; used for tag matching. */
   resumeSkills: readonly string[];
   /** Comp threshold in CAD. */
@@ -77,6 +89,22 @@ export interface ApplicantProfile {
  * in lowercase so the matcher can run case-insensitive on free text.
  */
 export const WASIF_PROFILE: ApplicantProfile = {
+  sourceEvidence: {
+    generatedAt: "2026-05-17",
+    llmAssisted: true,
+    driveDocuments: [
+      "Wasif Khan Resume (AI Lead)",
+      "Wasif Khan Resume (Optimized)",
+      "Wasif Khan Resume",
+      "Facts",
+    ],
+    summary:
+      "Drive review found a current AI Lead / Head of AI profile in Toronto with " +
+      "10+ years across agentic AI, LLM platforms, real-time recommendations, " +
+      "MLOps, team leadership, cloud AI infrastructure, and staff-level ML roles. " +
+      "Compensation evidence and current instructions support CAD 250K preferred " +
+      "with CAD 220K as the hard floor.",
+  },
   bullseyeTitles: [
     "agentic ai manager",
     "agentic ai lead",
@@ -99,6 +127,15 @@ export const WASIF_PROFILE: ApplicantProfile = {
     "manager, machine learning",
     "manager, applied ml",
     "manager, applied ai",
+    "director of ai engineering",
+    "director, ai engineering",
+    "head of machine learning",
+    "head of ml",
+    "head of applied ai",
+    "vp ai",
+    "vp of ai",
+    "vp machine learning",
+    "ai platform director",
   ],
   strongTitles: [
     "staff ml engineer",
@@ -118,6 +155,24 @@ export const WASIF_PROFILE: ApplicantProfile = {
     "rag engineer",
     "ai automation lead",
     "software engineering manager, ai",
+    "staff applied ai engineer",
+    "staff applied ml engineer",
+    "principal machine learning engineer",
+    "principal applied ai engineer",
+    "principal applied ml engineer",
+    "principal llm engineer",
+    "principal software engineer, ai",
+    "staff software engineer, ai",
+    "staff software engineer, machine learning",
+    "staff software engineer, ml",
+    "staff engineer, search",
+    "staff engineer, ranking",
+    "staff engineer, personalization",
+    "staff engineer, recommendations",
+    "principal engineer, search",
+    "principal engineer, ranking",
+    "principal engineer, personalization",
+    "principal engineer, recommendations",
   ],
   acceptableTitles: [
     "senior ai engineer",
@@ -136,6 +191,15 @@ export const WASIF_PROFILE: ApplicantProfile = {
     "tech lead",
     "applied ai engineer",
     "applied scientist",
+    "software engineer, ai",
+    "software engineer, machine learning",
+    "software engineer, ml",
+    "machine learning platform engineer",
+    "search engineer",
+    "ranking engineer",
+    "personalization engineer",
+    "recommendations engineer",
+    "recommender systems engineer",
   ],
   juniorTitles: [
     "intern",
@@ -212,6 +276,12 @@ export const WASIF_PROFILE: ApplicantProfile = {
     "inference",
     "model serving",
     "ml platform",
+    "agent platform",
+    "ai native",
+    "genai",
+    "generative ai",
+    "model evaluation",
+    "prompt optimization",
   ],
   ragKeywords: [
     "rag",
@@ -221,6 +291,10 @@ export const WASIF_PROFILE: ApplicantProfile = {
     "vector db",
     "embeddings",
     "semantic search",
+    "hybrid search",
+    "retrieval",
+    "reranking",
+    "re-ranking",
   ],
   mlPlatformKeywords: [
     "mlops",
@@ -239,6 +313,15 @@ export const WASIF_PROFILE: ApplicantProfile = {
     "ray",
     "sagemaker",
     "vertex ai",
+    "snowflake",
+    "databricks",
+    "kafka",
+    "feature engineering",
+    "model monitoring",
+    "observability",
+    "evaluation framework",
+    "gpu",
+    "distributed training",
   ],
   leadershipKeywords: [
     "manage",
@@ -257,6 +340,36 @@ export const WASIF_PROFILE: ApplicantProfile = {
     "engineering leader",
     "head of",
     "director of",
+  ],
+  adjacentLeadershipKeywords: [
+    "director of engineering",
+    "engineering director",
+    "head of engineering",
+    "vp engineering",
+    "engineering manager",
+    "platform engineering",
+    "data platform",
+    "ai strategy",
+    "technical roadmap",
+    "roadmap",
+    "cross-functional",
+    "stakeholder",
+  ],
+  searchRankingKeywords: [
+    "ranking",
+    "search ranking",
+    "recommendation",
+    "recommendations",
+    "recommender",
+    "recommender systems",
+    "personalization",
+    "personalisation",
+    "retrieval",
+    "semantic search",
+    "news ranking",
+    "feed ranking",
+    "ads ranking",
+    "marketplace ranking",
   ],
   resumeSkills: [
     "ai",
@@ -278,6 +391,10 @@ export const WASIF_PROFILE: ApplicantProfile = {
     "qlora",
     "real-time recommendations",
     "recommender systems",
+    "recommendation systems",
+    "ranking",
+    "search",
+    "personalization",
     "mlops",
     "ml platform",
     "ai platform",
@@ -288,6 +405,15 @@ export const WASIF_PROFILE: ApplicantProfile = {
     "python",
     "kubernetes",
     "terraform",
+    "snowflake",
+    "redis",
+    "postgresql",
+    "databricks",
+    "kafka",
+    "mlflow",
+    "kubeflow",
+    "pytorch",
+    "tensorflow",
   ],
   compensationMinCad: COMPENSATION_TARGET_CAD,
   gtaCities: [
@@ -335,7 +461,7 @@ export const WASIF_PROFILE: ApplicantProfile = {
     "RLHF, LoRA/QLoRA, real-time recommendation systems, MLOps and " +
     "model serving, cloud architecture across AWS/GCP/Azure. " +
     "Senior IC and management capability. Toronto/GTA. Remote-friendly. " +
-    "Minimum relevant compensation threshold CAD 220K.",
+    "Preferred compensation threshold CAD 250K; hard floor CAD 220K.",
 };
 
 /**

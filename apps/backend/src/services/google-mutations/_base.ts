@@ -119,15 +119,21 @@ export interface GoogleMutationsDependencies {
 }
 
 export class GoogleMutationsBase {
-  protected readonly prepares = new Map<string, InternalPrepare<unknown>>();
+  // NOTE: members below are widened from `protected` → `public` so that the
+  // submodule free-functions (see _drive-file-crud.ts, _gmail-draft-create.ts,
+  // etc.) can read them through the typed `Context = this` shape used by the
+  // shell-class + free-function-body pattern. Visibility-only widening; no
+  // behavior change. These remain "internal" by convention — only the
+  // sibling submodule files invoke them.
+  readonly prepares = new Map<string, InternalPrepare<unknown>>();
 
-  constructor(protected readonly deps: GoogleMutationsDependencies) {}
+  constructor(readonly deps: GoogleMutationsDependencies) {}
 
   // =========================================================================
   // Gmail draft create
   // =========================================================================
 
-  protected allow(actionClass: string): void {
+  allow(actionClass: string): void {
     const outcome = authorize({ kind: "user", id: "wasif" }, actionClass);
     if (outcome.decision === "deny") {
       throw new ForbiddenError(`Action "${actionClass}" denied: ${outcome.reason}`);
@@ -135,7 +141,7 @@ export class GoogleMutationsBase {
     // 'require-approval' is fine; the prepare flow issues the approval explicitly.
   }
 
-  protected async ensureWriteToken(
+  async ensureWriteToken(
     actionClass: string,
     scopeCheck: (scopes: string[]) => boolean,
   ): Promise<StoredTokens> {
@@ -159,7 +165,7 @@ export class GoogleMutationsBase {
     return tokens;
   }
 
-  protected async refreshAccessToken(): Promise<string> {
+  async refreshAccessToken(): Promise<string> {
     if (!this.deps.oauth) {
       throw new ServiceUnavailableError("Google OAuth is not configured.");
     }
@@ -170,7 +176,7 @@ export class GoogleMutationsBase {
     return tokens.accessToken;
   }
 
-  protected async requireSender(): Promise<string> {
+  async requireSender(): Promise<string> {
     const from = await this.deps.resolveSenderEmail();
     if (!from) {
       throw new ServiceUnavailableError(
@@ -184,7 +190,7 @@ export class GoogleMutationsBase {
    * Record the prepare envelope, append the prepare audit entry,
    * and build the public response.
    */
-  protected recordPrepare<TResponse, TInflight>(args: {
+  recordPrepare<TResponse, TInflight>(args: {
     actionClass: string;
     riskClass: RiskClass;
     reversibility: Reversibility;
@@ -254,7 +260,7 @@ export class GoogleMutationsBase {
    * Shared execute path: validates the prepare/approval pair, runs
    * `perform`, and emits the execute-side audit entry.
    */
-  protected async executeMedHighAction<TInflight, TResult>(args: {
+  async executeMedHighAction<TInflight, TResult>(args: {
     prepareId: string;
     approvalId: string;
     actionClass: string;

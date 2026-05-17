@@ -8,7 +8,9 @@ extended by [`ADR-0016`](../adr/0016-profile-aware-job-ranking.md)
 extended by [`ADR-0017`](../adr/0017-jobs-real-provider-post.md)
 (real third-party POST authorized across all supported providers) and
 [`ADR-0018`](../adr/0018-jobs-browser-apply.md) (Puppeteer browser
-driver authorized for supported postings when live mode is enabled).
+driver authorized for supported postings when live mode is enabled),
+with optional LLM relevance reranking authorized by
+[`ADR-0037`](../adr/0037-jobs-llm-relevance-reranker.md).
 
 ---
 
@@ -163,35 +165,50 @@ constraints guarantee "apply once" semantics:
 
 Every canonical row surfaced through `/api/jobs/available` is run
 through a heuristic ranker before the response leaves the backend.
-Before ranking, live rows with a provider `postedAt` older than 30
-days are filtered out. Rows with unknown provider age and bundled
-fixtures are retained so the feed does not drop fresh-but-undated
-upstream postings or let local fixtures decay over wall-clock time.
+Freshness is a hard gate: rows with a missing, invalid, or older-than
+30-day `postedAt` are dropped before ranking, including fixture rows.
 The ranker reads a single source of truth:
 `apps/backend/src/services/jobs/profile.ts` — title bullseye /
 strong / acceptable / junior / non-target tables, agentic-AI /
-LLM-platform / RAG / ML-platform / leadership keyword tables,
-comp threshold (CAD 220K), GTA city set, North-America tokens,
-and a currency→CAD FX table.
+LLM-platform / RAG / ML-platform / recommendations / ranking /
+personalization / leadership keyword tables, compensation targets,
+GTA city set, North-America tokens, and a currency→CAD FX table.
+
+The current profile was refreshed from Wasif's Drive resumes on
+2026-05-17. Source evidence is stored in the profile file so future
+agents can update the criteria without guessing. ADR-0037 authorizes
+an optional runtime LLM reranker after hard filters have run. The
+deterministic heuristic ranker remains the fallback and still owns the
+hard gates.
 
 Four pure helpers compose the verdict:
 
 - `salary.ts` → `classifyCompensation(job)` →
-  `{ cadUpperPerYear, fit, reasoning, … }`. Buckets:
+  `{ cadUpperPerYear, fit, confidence, reasoning, … }`. Buckets:
   `confirmed_above_target | likely_above_target | unknown_salary |
   unknown_salary_but_plausible | below_target | clearly_too_low`.
+  Confidence buckets:
+  `explicit_high | explicit_low | unknown_but_likely_high |
+  unknown_and_unclear | reject_low`.
 - `eligibility.ts` → `decideJobEligibility(job)` rejects
   non-engineering roles, junior / low-seniority roles, known salaries
-  below CAD 220K, and unknown-salary roles without strong Wasif-profile
-  keyword alignment before jobs reach the UI. It also emits audit
-  detail with accepted / rejected samples and reason codes.
+  below CAD 220K, Tilt roles, and unknown-salary roles without strong
+  Wasif-profile keyword alignment before jobs reach the UI. The
+  ranking target is CAD 250K+ when evidence exists; CAD 220K is the
+  hard low-compensation floor. It also emits audit detail with
+  accepted / rejected samples and reason codes.
 - `location.ts` → `classifyLocation(job)` →
-  `{ fit, isRemote, inGta, reasoning }`. Buckets:
+  `{ fit, category, isRemote, inGta, reasoning }`. Fit buckets:
   `remote_preferred | remote_acceptable | gta_hybrid_or_onsite |
-  location_unclear | non_gta_onsite_reject`.
+  location_unclear | non_gta_onsite_reject`. Category buckets:
+  `gta_commutable | canada_remote | usa_remote |
+  north_america_remote | global_remote | restricted_remote |
+  invalid_location`.
 - `ranking.ts` → `scoreCanonicalJob(job)` → `JobMatchScore`
   (`score`, `tier`, `summary`, `reasons`, `concerns`, `tags`,
-  plus the two verdicts above).
+  `seniorityMatch`, `geographyMatch`, `compensationMatch`,
+  `skillMatch`, `leadershipMatch`, `reasonForInclusion`,
+  `reasonForExclusion`, plus the verdicts above).
 
 Hard rejects are surfaced as `tier === "reject"` and dropped from
 the active feed; the count lands on
@@ -204,45 +221,76 @@ show "N hidden — poor fit" honestly. Rejection conditions:
 - Junior / intern / co-op / new-grad title.
 - Hybrid or on-site outside the GTA.
 - Known compensation upper bound below CAD 220K.
+- Clearly restricted remote geography outside Canada / USA / North
+  America compatibility.
+- Company is Tilt.
 - Unknown salary without strong senior/staff/principal AI, ML,
   backend, data infrastructure, distributed systems, or engineering
   leadership alignment.
 
 Title is a **signal**, not a hard filter. A bare "Engineering
-Manager" role with strong agentic-AI / leadership signals in the
-description ranks `good` or better. A "Senior AI" title with sales,
-product-only, or data-analyst responsibilities is rejected or
-downranked before it can appear in the active board.
+Manager" or "Software Engineer" role with strong agentic-AI, applied
+ML, recommendation systems, ranking, ML platform, or technical
+leadership signals can rank `good` or better. A "Director" or
+"Senior AI" title with sales, product-only, or data-analyst
+responsibilities is rejected or downranked before it can appear in
+the active board.
 
-After ranking, `/api/jobs/available` caps active recommendations to
-two jobs per normalized company. Successful applications from the
-previous 14 days count toward that same company budget, so a company
-Wasif has already applied to cannot keep dominating the active feed.
-Rows hidden by that budget are counted in
-`AvailableJobsResponse.companyCapSuppressedCount`; live postings hidden
-by the 30-day freshness gate are counted in
-`AvailableJobsResponse.staleSuppressedCount`.
+Display eligibility and application pacing are separate concepts.
+After ranking, `/api/jobs/available` does **not** cap active
+recommendations to two jobs per company. A successful application
+hides that exact canonical job, but other distinct valid roles at the
+same company can still appear. Apply automation may still decide not
+to apply to every role from one company in a later layer.
+`AvailableJobsResponse.companyCapSuppressedCount` is retained for
+backwards-compatible clients and is `0`.
 
 The active feed target is 10 eligible jobs whenever the configured
 upstream sources contain enough valid matches. The backend therefore
 over-fetches from each configured provider before applied/dismissed/
-standing-rule/freshness/ranking/company-cap filters run, and reports
+standing-rule/freshness/ranking filters run, and reports
 `AvailableJobsResponse.targetMinimumJobs` so the frontend can explain
 low-result states honestly instead of looking empty or broken.
+The backend does not relax freshness, geography compatibility, known
+low compensation, Tilt exclusion, irrelevant function, or junior
+seniority to fill the board. Unknown salary may remain visible only
+when seniority and skill fit strongly suggest likely compensation.
+
+`AvailableJobsResponse.auditSummary` records source fetch counts,
+raw jobs retrieved, per-source raw counts, freshness rejections,
+eligibility rejections, ranking rejections, rejection reason counts,
+deduplication effects, kept/displayed counts, and bounded samples of
+rejected/displayed jobs with reason codes. This is the primary
+debugging surface when fewer than 10 jobs are shown.
+
+When OpenAI is configured, `JobsService` may run
+`jobs.relevance.llm.score` over a bounded set of non-hard-rejected
+candidate rows. The prompt includes only public job metadata and the
+structured Wasif job-search profile summary, not raw resume text. The
+model must return JSON decisions with relevance score, seniority,
+geography, compensation, skill, leadership, inclusion reason, and
+exclusion reason. Malformed output, timeout, provider failure, or
+missing credentials leaves the heuristic ranking unchanged and records
+a metadata-only audit entry.
 
 The contract counterpart is `ScoredCanonicalJob` in
-`packages/contracts/src/index.ts`. The frontend renders the tier
-chip + tags on the rail card and a `MatchAnalysis` panel on the
-focus view (`apps/frontend/src/components/focus/renderers/JobRenderer.tsx`).
+`packages/contracts/src/jobs.ts`. The frontend renders the tier chip,
+tags, source, posted date, salary or salary-confidence, location
+category, inclusion reason, and match-analysis panel on the rail card
+and focus view
+(`apps/frontend/src/components/focus/renderers/JobRenderer.tsx`).
 
 ### 4d. Broad live discovery + optional ATS fan-out
 
 When `JOB_BOARDS_LIVE=true`, Remotive is the default broad discovery
 source. It does not require company slugs. Its provider fetches a
-bounded page of active remote jobs, drops rows without a provider
-publication date, drops rows older than 30 days, and hands the
-remaining rows to the existing canonical store and profile-aware
-ranker. That is the path for no-preset-company discovery.
+bounded page of up to 500 active remote jobs, drops rows without a
+provider publication date, drops rows older than 30 days, and hands
+the remaining rows to the existing canonical store and profile-aware
+ranker. Remotive failures are source-local: a failed upstream request
+returns zero Remotive rows with a fetch note instead of failing the
+entire discovery refresh. That is the path for no-preset-company
+discovery.
 
 The Greenhouse / Lever / Ashby providers remain available for
 explicit company-board fan-out, but they are source-specific
@@ -320,6 +368,15 @@ For every read call the backend appends:
   count, and the free-form fetch note (e.g., "Live fetch failed
   (AbortError). Using fixtures.").
 - **Never** the raw upstream payload.
+- For `/api/jobs/available`, structured ranking/audit counts:
+  source fetch count, raw jobs retrieved, per-source raw counts,
+  freshness rejects, geography / compensation / relevance rejects,
+  deduped jobs, kept jobs, final displayed jobs, and bounded rejected
+  / displayed samples with main reason, inclusion reason, and score.
+- For `jobs.relevance.llm.score`, metadata only: status, evaluated
+  count, applied decision count, LLM-rejected count, model id when
+  available, and short failure reason. Never raw prompts, raw resume
+  content, raw job descriptions, or raw model responses.
 
 For every application transition the backend appends:
 
@@ -353,16 +410,18 @@ upstream. Local revocation behaviours:
 
 ## 8. Failure modes
 
-- **Rate limits** — none of the three providers publish explicit
+- **Rate limits** — none of the ATS board providers publish explicit
   rate limits on their public board APIs, so each provider issues a
   single request with a short timeout (default 5 s, configurable
-  via `JOB_BOARDS_TIMEOUT_MS`). No retries. On any failure the
-  provider falls back to fixtures and notes the failure class in
-  the audit detail.
+  via `JOB_BOARDS_TIMEOUT_MS`). No retries. ATS provider failures
+  fall back to fixtures only in fixture-compatible paths; Remotive
+  failures return zero Remotive rows with a fetch note so one broad
+  source cannot fail the whole refresh.
 - **Schema drift** — every upstream field is parsed defensively and
-  unknown shapes fall back to fixtures with a `unparseable` note.
-- **Transient failure** — surfaced as `degraded` / fixture fallback;
-  not as a 5xx to the client.
+  unknown shapes fall back to fixtures or zero source-local rows with
+  a `unparseable` / failure note.
+- **Transient failure** — surfaced as `degraded`, fixture fallback,
+  or source-local zero rows; not as a 5xx to the client.
 - **Auth failure** — not applicable (no credentials).
 - **Partial failure** — listings tolerate per-job parse failures by
   dropping the malformed entry. The audit entry records the

@@ -83,9 +83,20 @@ export const JOBS_CATALOG: Record<string, ActionDescriptor> = {
     reversibility: "reversible",
     description:
       "Return canonical job rows that have not yet been applied to. " +
-      "Filters out any canonical job with a non-terminal application record " +
-      "and caps recommendations to two per company, counting recent " +
-      "successful applications.",
+      "Filters out any canonical job with a non-terminal application record, " +
+      "standing dismissal, stale posting date, incompatible geography, low " +
+      "compensation, or poor relevance. Display eligibility is separate from " +
+      "application pacing; no company-level display cap is applied.",
+    requiresFreshApproval: false,
+  },
+  "jobs.relevance.llm.score": {
+    actionClass: "jobs.relevance.llm.score",
+    riskClass: "low",
+    reversibility: "reversible",
+    description:
+      "Optional ADR-0037 LLM rerank of already-discovered public job metadata " +
+      "against Wasif's structured job-search profile. No provider writes, no " +
+      "raw resume text, and deterministic heuristic ranking remains the fallback.",
     requiresFreshApproval: false,
   },
   "jobs.application.apply": {

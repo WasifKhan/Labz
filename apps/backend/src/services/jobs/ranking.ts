@@ -57,6 +57,9 @@ export function scoreCanonicalJob(
   const reasons: string[] = [];
   const concerns: string[] = [];
   let score = 0;
+  let seniorityMatch = 0;
+  let skillMatch = 0;
+  let leadershipMatch = 0;
 
   // -------- Title / seniority signals -------------------------------
   // Title gives us our biggest single signal, but is never the sole
@@ -75,16 +78,19 @@ export function scoreCanonicalJob(
   if (bullseyeMatch.length > 0) {
     titleTier = "bullseye";
     score += 35;
+    seniorityMatch += 35;
     reasons.push(`Title matches bullseye role: "${bullseyeMatch[0]}".`);
     tags.push("Bullseye title");
   } else if (strongMatch.length > 0) {
     titleTier = "strong";
     score += 25;
+    seniorityMatch += 25;
     reasons.push(`Title matches strong role: "${strongMatch[0]}".`);
     tags.push("Senior AI title");
   } else if (acceptableMatch.length > 0) {
     titleTier = "acceptable";
     score += 15;
+    seniorityMatch += 15;
     reasons.push(`Title matches acceptable role: "${acceptableMatch[0]}".`);
   } else {
     // No title match — we'll lean entirely on description-level signals.
@@ -96,19 +102,25 @@ export function scoreCanonicalJob(
   // -------- Domain / agentic-AI signals -----------------------------
   const agenticMatches = matchedKeywords(haystack, WASIF_PROFILE.agenticAiKeywords);
   if (agenticMatches.length > 0) {
-    score += Math.min(20, 6 + agenticMatches.length * 3);
+    const boost = Math.min(20, 6 + agenticMatches.length * 3);
+    score += boost;
+    skillMatch += boost;
     reasons.push(`Agentic AI signals: ${agenticMatches.slice(0, 3).join(", ")}.`);
     tags.push("Agentic AI");
   }
   const llmMatches = matchedKeywords(haystack, WASIF_PROFILE.llmPlatformKeywords);
   if (llmMatches.length > 0) {
-    score += Math.min(15, 4 + llmMatches.length * 2);
+    const boost = Math.min(15, 4 + llmMatches.length * 2);
+    score += boost;
+    skillMatch += boost;
     reasons.push(`LLM / platform signals: ${llmMatches.slice(0, 3).join(", ")}.`);
     tags.push("LLM Platform");
   }
   const ragMatches = matchedKeywords(haystack, WASIF_PROFILE.ragKeywords);
   if (ragMatches.length > 0) {
-    score += Math.min(8, 3 + ragMatches.length * 2);
+    const boost = Math.min(8, 3 + ragMatches.length * 2);
+    score += boost;
+    skillMatch += boost;
     reasons.push(`RAG signals: ${ragMatches.slice(0, 3).join(", ")}.`);
     tags.push("RAG");
   }
@@ -117,9 +129,24 @@ export function scoreCanonicalJob(
     WASIF_PROFILE.mlPlatformKeywords,
   );
   if (mlPlatformMatches.length > 0) {
-    score += Math.min(10, 3 + mlPlatformMatches.length * 2);
+    const boost = Math.min(10, 3 + mlPlatformMatches.length * 2);
+    score += boost;
+    skillMatch += boost;
     reasons.push(`ML platform signals: ${mlPlatformMatches.slice(0, 3).join(", ")}.`);
     tags.push("ML Platform");
+  }
+  const searchRankingMatches = matchedKeywords(
+    haystack,
+    WASIF_PROFILE.searchRankingKeywords,
+  );
+  if (searchRankingMatches.length > 0) {
+    const boost = Math.min(10, 4 + searchRankingMatches.length * 2);
+    score += boost;
+    skillMatch += boost;
+    reasons.push(
+      `Search/ranking/recommendation signals: ${searchRankingMatches.slice(0, 3).join(", ")}.`,
+    );
+    tags.push("Search/Ranking");
   }
 
   // -------- Leadership / staff-IC signals ---------------------------
@@ -130,7 +157,9 @@ export function scoreCanonicalJob(
   const titleSignalsLeadership =
     /\b(manager|director|head of|lead|leader|principal|staff)\b/.test(titleLower);
   if (leadershipMatches.length > 0 || titleSignalsLeadership) {
-    score += titleSignalsLeadership ? 12 : 7;
+    const boost = titleSignalsLeadership ? 12 : 7;
+    score += boost;
+    leadershipMatch += boost;
     if (titleSignalsLeadership) tags.push("Leadership");
     else tags.push("Mentorship / lead");
     reasons.push(
@@ -138,6 +167,19 @@ export function scoreCanonicalJob(
         ? "Title carries leadership / staff-IC ownership."
         : `Leadership ownership in description: ${leadershipMatches.slice(0, 2).join(", ")}.`,
     );
+  }
+  const adjacentLeadershipMatches = matchedKeywords(
+    haystack,
+    WASIF_PROFILE.adjacentLeadershipKeywords,
+  );
+  if (adjacentLeadershipMatches.length > 0) {
+    const boost = Math.min(8, 3 + adjacentLeadershipMatches.length * 2);
+    score += boost;
+    leadershipMatch += boost;
+    reasons.push(
+      `Adjacent engineering leadership signals: ${adjacentLeadershipMatches.slice(0, 3).join(", ")}.`,
+    );
+    tags.push("Engineering leadership");
   }
 
   // -------- Compensation fit ----------------------------------------
@@ -181,6 +223,17 @@ export function scoreCanonicalJob(
       score += 4;
       tags.push("Comp not listed");
       break;
+  }
+  const compensationForOutput = { ...compensation };
+  if (
+    compensation.fit === "unknown_salary" &&
+    (titleTier === "bullseye" ||
+      titleTier === "strong" ||
+      titleSignalsLeadership ||
+      skillMatch >= 18)
+  ) {
+    compensationForOutput.fit = "unknown_salary_but_plausible";
+    compensationForOutput.confidence = "unknown_but_likely_high";
   }
 
   // -------- Location fit --------------------------------------------
@@ -319,21 +372,68 @@ export function scoreCanonicalJob(
     reasons,
     concerns,
     tags: dedupePreserving(tags),
+    seniorityMatch: clampScore(seniorityMatch),
+    geographyMatch: locationScore(location.fit),
+    compensationMatch: compensationScore(compensationForOutput.fit),
+    skillMatch: clampScore(skillMatch),
+    leadershipMatch: clampScore(leadershipMatch),
+    reasonForInclusion: tier === "reject" ? null : reasons[0] ?? summary,
+    reasonForExclusion: tier === "reject" ? rejectReason ?? concerns[0] ?? summary : null,
     compensation: {
-      fit: compensation.fit,
-      cadUpperPerYear: compensation.cadUpperPerYear,
-      cadMidpointPerYear: compensation.cadMidpointPerYear,
-      sourceCurrency: compensation.sourceCurrency,
-      sourcePeriod: compensation.sourcePeriod,
-      reasoning: compensation.reasoning,
+      fit: compensationForOutput.fit,
+      cadUpperPerYear: compensationForOutput.cadUpperPerYear,
+      cadMidpointPerYear: compensationForOutput.cadMidpointPerYear,
+      sourceCurrency: compensationForOutput.sourceCurrency,
+      sourcePeriod: compensationForOutput.sourcePeriod,
+      confidence: compensationForOutput.confidence,
+      reasoning: compensationForOutput.reasoning,
     },
     location: {
       fit: location.fit,
+      category: location.category,
       isRemote: location.isRemote,
       inGta: location.inGta,
       reasoning: location.reasoning,
     },
   };
+}
+
+function clampScore(value: number): number {
+  if (value <= 0) return 0;
+  if (value >= 100) return 100;
+  return Math.round(value);
+}
+
+function locationScore(fit: LocationVerdict["fit"]): number {
+  switch (fit) {
+    case "remote_preferred":
+      return 100;
+    case "gta_hybrid_or_onsite":
+      return 90;
+    case "remote_acceptable":
+      return 70;
+    case "location_unclear":
+      return 35;
+    case "non_gta_onsite_reject":
+      return 0;
+  }
+}
+
+function compensationScore(fit: NormalizedCompensation["fit"]): number {
+  switch (fit) {
+    case "confirmed_above_target":
+      return 100;
+    case "likely_above_target":
+      return 85;
+    case "unknown_salary_but_plausible":
+      return 65;
+    case "unknown_salary":
+      return 35;
+    case "below_target":
+      return 10;
+    case "clearly_too_low":
+      return 0;
+  }
 }
 
 function buildSummary(args: {

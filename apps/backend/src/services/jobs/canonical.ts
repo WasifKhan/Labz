@@ -21,15 +21,14 @@ import type { JobUrlValidator } from "./url-validator.js";
  * collapses those sightings into a single canonical row so the home
  * page never shows the same job twice.
  *
- * Identity strategy (most-specific first):
+ * Identity strategy:
  *
- *   1. ATS apply-URL fingerprint — when two listings share the same
- *      canonical apply URL stripped of tracking params, they are the
- *      same posting.
- *   2. (normalized company, normalized title, normalized location) —
- *      handles the common case where the same role is listed on the
- *      company's Greenhouse and Lever boards. Locations are bucketed
- *      ("Remote · US" and "Remote, United States" collapse).
+ *   (normalized company, normalized title, normalized location) —
+ *   handles the common case where the same role is listed on the
+ *   company's Greenhouse and Lever boards with different provider URLs.
+ *   Locations are bucketed ("Remote · US" and "Remote, United States"
+ *   collapse). URLs remain on source sightings for display/apply, but
+ *   are not the primary hash input because cross-board URLs often differ.
  *
  * We do NOT use the provider's own external id — that's per-board.
  * The user's spec was explicit about this in §2: "Do not rely only
