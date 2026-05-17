@@ -7,7 +7,7 @@ import type {
 } from "@waz/contracts";
 
 import { api, errorMessage, type Loadable } from "../../../lib/api";
-import { formatBytes } from "../../../lib/mime";
+import { formatBytes } from "../../../lib/util";
 import { speak } from "../../../lib/voice";
 import { useCommand, type ActiveContextDescriptor } from "../../command/context";
 import { useInboxRefresh } from "../../GoogleWorkspace";

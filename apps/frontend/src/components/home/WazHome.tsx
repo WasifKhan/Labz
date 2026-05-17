@@ -21,8 +21,7 @@ import {
   WAZBALL_THEMES,
   useAppearance,
 } from "../../lib/appearance";
-import { useStartupContext } from "../../lib/useStartupContext";
-import { useWakeupGreeting } from "../../lib/useWakeupGreeting";
+import { useStartupContext, useWakeupGreeting } from "../../lib/hooks";
 import { ErrorBoundary } from "../ErrorBoundary";
 import { WazPresence, type WazState } from "../WazPresence";
 import { GoogleRails, InboxRefreshProvider } from "../GoogleWorkspace";

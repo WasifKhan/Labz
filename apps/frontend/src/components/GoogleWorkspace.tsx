@@ -19,7 +19,7 @@ import type {
 } from "@waz/contracts";
 
 import { api, errorMessage, type Loadable } from "../lib/api";
-import { formatRelative } from "../lib/format";
+import { formatRelative } from "../lib/util";
 import { useFocus } from "./focus/context";
 import type { FocusSelection } from "./focus/types";
 import { useCommand } from "./command/context";

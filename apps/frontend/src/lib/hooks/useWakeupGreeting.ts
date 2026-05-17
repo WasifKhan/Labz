@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 
-import { api } from "./api";
+import { api } from "../api";
 import {
   generateWakeupGreeting,
   type GreetingContext,
   type WakeupGreeting,
-} from "./greeting";
+} from "../util/greeting";
 
 export interface WakeupOptions {
   /** Display name from `/api/status`. Null when not yet loaded. */

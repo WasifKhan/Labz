@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import { shouldIgnoreGlobalShortcutForTyping } from "../../lib/keyboard";
+import { shouldIgnoreGlobalShortcutForTyping } from "../../lib/util";
 
 interface UsePushToTalkOptions {
   enabled: boolean;

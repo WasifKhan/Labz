@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 
 import { App } from "./App.js";
 import { AppearanceProvider } from "./lib/appearance";
-import { initializeLiveSession } from "./lib/liveSession";
+import { initializeLiveSession } from "./lib/util";
 import "./styles.css";
 
 const container = document.getElementById("root");

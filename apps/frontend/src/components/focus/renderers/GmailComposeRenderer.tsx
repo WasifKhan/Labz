@@ -15,7 +15,7 @@ import type {
 } from "@waz/contracts";
 
 import { api, ApiError, errorMessage } from "../../../lib/api";
-import { formatBytes } from "../../../lib/mime";
+import { formatBytes } from "../../../lib/util";
 import { speak } from "../../../lib/voice";
 import { useFocus } from "../context";
 import { useInboxRefresh } from "../../GoogleWorkspace";

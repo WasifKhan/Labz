@@ -4,7 +4,7 @@
 // `components/home/`.
 
 import { StartupVoiceGate } from "./components/StartupVoiceGate";
-import { useAuth } from "./lib/auth";
+import { useAuth } from "./lib/hooks";
 import { LoginScreen } from "./components/auth/LoginScreen";
 import { AccessDeniedScreen } from "./components/auth/AccessDeniedScreen";
 import { WazHome } from "./components/home/WazHome";

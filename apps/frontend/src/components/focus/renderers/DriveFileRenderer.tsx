@@ -5,7 +5,7 @@ import type {
 } from "@waz/contracts";
 
 import { api, errorMessage, type Loadable } from "../../../lib/api";
-import { formatBytes } from "../../../lib/mime";
+import { formatBytes } from "../../../lib/util";
 
 type PreviewState =
   | { kind: "idle" }

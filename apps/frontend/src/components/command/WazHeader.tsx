@@ -12,9 +12,12 @@ import type { ChatResponse, FocusCard } from "@waz/contracts";
 import type { FocusSelection } from "../focus/types";
 
 import { api, errorMessage } from "../../lib/api";
-import { displayClaudeBulletsOnly } from "../../lib/claudeOutput";
-import { type WakeupGreeting } from "../../lib/greeting";
-import { readSessionId, writeSessionId } from "../../lib/sessionId";
+import {
+  displayClaudeBulletsOnly,
+  readSessionId,
+  writeSessionId,
+  type WakeupGreeting,
+} from "../../lib/util";
 import { cancelSpeech, speak, voiceAvailable } from "../../lib/voice";
 import {
   resetVoiceWakeSession,

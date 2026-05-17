@@ -1,7 +1,7 @@
 import type {
   DrivePermissionModifyPreparePayload,
 } from "@waz/contracts";
-import { formatBytes } from "../../lib/mime";
+import { formatBytes } from "../../lib/util";
 import type { ApprovalCardProps } from "./approvalRegistry";
 import { BaseApprovalCard } from "./BaseApprovalCard";
 

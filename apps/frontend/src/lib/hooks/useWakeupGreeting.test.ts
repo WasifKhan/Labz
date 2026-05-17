@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { createElement } from "react";
 
 import { useWakeupGreeting } from "./useWakeupGreeting";
-import type { WakeupGreeting } from "./greeting";
+import type { WakeupGreeting } from "../util/greeting";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

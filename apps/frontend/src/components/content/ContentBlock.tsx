@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 
-import { decodeHtmlEntities, sanitizeHtml } from "../../lib/sanitize-html";
+import { decodeHtmlEntities, sanitizeHtml } from "../../lib/util";
 
 /**
  * Generic content renderer used by every Focus Panel surface.

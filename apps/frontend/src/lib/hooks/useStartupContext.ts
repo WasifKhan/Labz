@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { StartupContextResponse } from "@waz/contracts";
 
-import { api, type Loadable } from "./api";
+import { api, type Loadable } from "../api";
 
 /**
  * Startup-context hook (ADR-0021).

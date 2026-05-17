@@ -8,7 +8,7 @@ import type {
 } from "@waz/contracts";
 
 import { api, errorMessage, type Loadable } from "../../lib/api";
-import { useApplyToJob } from "../../lib/jobs/applyToJob";
+import { useApplyToJob } from "../../lib/hooks";
 import { isFocused, useFocus } from "../focus/context";
 import { useCommand } from "../command/context";
 import { JobApplyProgress } from "../jobs/JobApplyProgress";

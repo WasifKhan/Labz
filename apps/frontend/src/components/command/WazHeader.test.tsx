@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
-import type { WakeupGreeting } from "../../lib/greeting";
-import { resetSessionId } from "../../lib/sessionId";
+import type { WakeupGreeting } from "../../lib/util";
+import { resetSessionId } from "../../lib/util";
 import { __setVoiceCheckVerifierForTests } from "../../lib/voice/check";
 import { __resetStartupVoiceForTests } from "../../lib/voice/startup";
 import { emitVoiceStatus } from "../../lib/voice/status";

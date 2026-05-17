@@ -8,7 +8,7 @@ import type {
 } from "@waz/contracts";
 
 import { api, errorMessage, type Loadable } from "../lib/api";
-import { formatRelative } from "../lib/format";
+import { formatRelative } from "../lib/util";
 import { IntegrationCard, type ConnectionState } from "./IntegrationCard";
 
 export interface GooglePanelProps {

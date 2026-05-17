@@ -8,7 +8,7 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 
-import { shouldIgnoreGlobalShortcutForTyping } from "../../lib/keyboard";
+import { shouldIgnoreGlobalShortcutForTyping } from "../../lib/util";
 import type { FocusKind, FocusSelection, FocusState } from "./types";
 
 interface FocusContextValue {

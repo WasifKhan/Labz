@@ -32,7 +32,7 @@ import {
   styleDirectionFor,
   type VoiceProfile,
 } from "./profile";
-import { appPermissionState } from "../localPermissions";
+import { appPermissionState } from "../util/localPermissions";
 import { emitVoiceStatus } from "./status";
 
 /** Outcome of a speak attempt — useful for tests and audit. */

@@ -9,7 +9,7 @@ import type {
 } from "@waz/contracts";
 
 import { api, errorMessage, type Loadable } from "../../../lib/api";
-import { useApplyToJob } from "../../../lib/jobs/applyToJob";
+import { useApplyToJob } from "../../../lib/hooks";
 import { speak } from "../../../lib/voice";
 import { useCommand, type ActiveContextDescriptor } from "../../command/context";
 import { JobApplyProgress } from "../../jobs/JobApplyProgress";

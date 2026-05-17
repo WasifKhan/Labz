@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-import { displayClaudeBulletsOnly } from "../../../lib/claudeOutput";
+import { displayClaudeBulletsOnly } from "../../../lib/util";
 import { WazPresence } from "../../WazPresence";
 import { useCommand } from "../../command/context";
 

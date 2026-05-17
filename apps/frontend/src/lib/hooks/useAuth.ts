@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import type { AuthSessionResponse } from "@waz/contracts";
 
-import { api, ApiError, onUnauthorized } from "./api";
+import { api, ApiError, onUnauthorized } from "../api";
 
 /**
  * Application sign-in state (ADR-0022).
