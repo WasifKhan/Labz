@@ -319,10 +319,19 @@ export function allowsUnknownSalary(
   const titleImpliesSeniority = engineering.titleMatches.some((m) =>
     SENIOR_BY_TITLE_KEYWORDS.has(m),
   );
+  // ATS feeds almost never include salary in the listing body, so a
+  // recognized senior engineering posting is allowed to clear the
+  // unknown-salary gate on its own. The upstream `isEngineering` check
+  // already requires either an engineering title match or ≥3
+  // strong-alignment context keywords (AI, ML, python, aws, mlops,
+  // ranking, recommender, etc.) before reaching this point, and the
+  // seniority gate prunes mid-level roles. That's enough signal — a
+  // stricter keyword floor here was filtering out legitimate
+  // Anthropic/Cohere/Databricks/Inflection senior postings whose
+  // public summary is too short to clear it.
   return (
     engineering.isEngineering &&
-    (engineering.seniorOrLeadership || titleImpliesSeniority) &&
-    alignment.strongUnknownSalaryFit
+    (engineering.seniorOrLeadership || titleImpliesSeniority)
   );
 }
 
