@@ -117,6 +117,14 @@ export async function listAvailableJobs(
   available = available.filter((j) =>
     j.sources.some((s) => ctx.providers.has(s.provider)),
   );
+  // When live fetch is on, drop canonical rows whose only sources are
+  // fixtures. These linger in the store after switching from
+  // JOB_BOARDS_LIVE=false to true and pollute the live panel with
+  // demo data. A row that's been re-discovered live keeps at least
+  // one non-fixture source and survives.
+  if (ctx.config.jobs.liveFetch) {
+    available = available.filter((j) => j.sources.some((s) => !s.fixture));
+  }
   // Hash-level filter catches the case where the canonical row is
   // re-discovered under a new id but the same identity hash. The
   // dismissed row's `canonical_hash` mirrors the canonical row's
