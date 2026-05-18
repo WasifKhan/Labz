@@ -241,7 +241,16 @@ function normalizeDecision(raw: unknown): LlmDecision | null {
 
 function applyDecision(row: ScoredJobRow, decision: LlmDecision): ScoredJobRow {
   const score = decision.relevanceScore;
-  const reject = !decision.include && score < 45;
+  // The eligibility filter already enforced hard gates (geography,
+  // comp, seniority, non-target). The LLM is a re-ranker, not a
+  // re-rejector — but a confident "this is clearly off-domain" call
+  // (e.g. an AI strategy/PM title sneaking through eligibility on a
+  // generic keyword match) is still worth honoring. Require both a low
+  // headline score AND a low skill match before accepting an LLM veto;
+  // a hallucinated reject that has high skill_match (the model just
+  // misread geography or seniority) no longer flips the row.
+  const reject =
+    !decision.include && score < 30 && decision.skillMatch < 35;
   const tier = reject ? "reject" : tierFromScore(score);
   const inclusion = cleanReason(decision.reasonForInclusion);
   const exclusion = cleanReason(decision.reasonForExclusion);
