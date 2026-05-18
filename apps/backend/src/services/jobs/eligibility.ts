@@ -272,10 +272,17 @@ export function scoreKeywordAlignment(job: CanonicalJob): SkillAlignmentDecision
     matched.length +
     Math.min(4, seniority.length) +
     titleBoost.length * 3;
+  // A recognized senior AI/ML title (bullseye or strong tier in the
+  // Wasif profile) is sufficient on its own. ATS feeds from
+  // Greenhouse/Lever/Ashby rarely include salary OR a deep description
+  // in the listing body, so requiring score ≥ 8 and ≥3 profile-keyword
+  // hits was rejecting legitimate Anthropic/Cohere/Databricks/Inflection
+  // postings. Fall back to the old strict rule when there's no
+  // titleBoost — that keeps non-AI engineering postings from sneaking
+  // through on unknown salary alone.
   const strongUnknownSalaryFit =
-    score >= 8 &&
-    (seniority.length > 0 || titleBoost.length > 0) &&
-    matched.length >= 3;
+    titleBoost.length > 0 ||
+    (score >= 8 && seniority.length > 0 && matched.length >= 3);
   const reasons: string[] = [];
   const concerns: string[] = [];
   if (matched.length > 0) {
