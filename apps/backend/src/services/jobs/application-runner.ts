@@ -186,7 +186,35 @@ export function buildPlan(
       return buildAshbyPlan(inputs);
     case "remotive":
       return buildRemotivePlan(inputs);
+    case "remoteok":
+      return buildRemoteOkPlan(inputs);
+    case "himalayas":
+      return buildExternalDiscoveryPlan(inputs, "Himalayas");
+    case "jobicy":
+      return buildExternalDiscoveryPlan(inputs, "Jobicy");
+    case "arbeitnow":
+      return buildExternalDiscoveryPlan(inputs, "Arbeitnow");
   }
+}
+
+function buildExternalDiscoveryPlan(
+  inputs: RunnerInputs,
+  sourceName: string,
+): ApplicationProgressStep[] {
+  const steps: ApplicationProgressStep[] = [];
+  const now = new Date().toISOString();
+  pushPreparing(steps, now, `${sourceName} listing`);
+  pushApplicantFields(steps, now, inputs.applicant);
+  pushResumeStep(steps, now, inputs.resume);
+  steps.push({
+    stage: "submitting",
+    label: "Open external application link",
+    status: "requires_user_input",
+    at: now,
+    note: `${sourceName} is a discovery source; the final application happens on the linked employer form.`,
+    detail: { kind: "action", actionId: "open-external-apply" },
+  });
+  return steps;
 }
 
 function buildGreenhousePlan(inputs: RunnerInputs): ApplicationProgressStep[] {
@@ -260,6 +288,24 @@ function buildRemotivePlan(inputs: RunnerInputs): ApplicationProgressStep[] {
     at: now,
     note:
       "Remotive is a discovery source; the final application happens on the linked employer form.",
+    detail: { kind: "action", actionId: "open-external-apply" },
+  });
+  return steps;
+}
+
+function buildRemoteOkPlan(inputs: RunnerInputs): ApplicationProgressStep[] {
+  const steps: ApplicationProgressStep[] = [];
+  const now = new Date().toISOString();
+  pushPreparing(steps, now, "RemoteOK listing");
+  pushApplicantFields(steps, now, inputs.applicant);
+  pushResumeStep(steps, now, inputs.resume);
+  steps.push({
+    stage: "submitting",
+    label: "Open external application link",
+    status: "requires_user_input",
+    at: now,
+    note:
+      "RemoteOK is a discovery source; the final application happens on the linked employer form.",
     detail: { kind: "action", actionId: "open-external-apply" },
   });
   return steps;

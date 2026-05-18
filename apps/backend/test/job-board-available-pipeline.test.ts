@@ -308,14 +308,31 @@ describe("available jobs pipeline", () => {
     const remotive = mkProvider("remotive", remotiveCalls, [
       mkListing("remotive", "broad-1", "Staff AI Engineer", "Broad Source Co"),
     ]);
+    const remoteokCalls: JobProviderId[] = [];
+    const remoteok = mkProvider("remoteok", remoteokCalls, []);
+    const himalayasCalls: JobProviderId[] = [];
+    const himalayas = mkProvider("himalayas", himalayasCalls, []);
+    const jobicyCalls: JobProviderId[] = [];
+    const jobicy = mkProvider("jobicy", jobicyCalls, []);
+    const arbeitnowCalls: JobProviderId[] = [];
+    const arbeitnow = mkProvider("arbeitnow", arbeitnowCalls, []);
     const live = new JobsService(liveCfg, audit, approvals, db, {
-      providers: { remotive },
+      providers: { remotive, remoteok, himalayas, jobicy, arbeitnow },
     });
 
     const res = await live.listAvailableJobs();
 
     assert.deepEqual(remotiveCalls, ["remotive"]);
-    assert.deepEqual(res.providers.map((p) => p.id), ["remotive"]);
+    // ADR-0038 + broad-discovery expansion: Remotive, RemoteOK,
+    // Himalayas, Jobicy, and Arbeitnow are all registered as broad-
+    // discovery sources in live mode. Order is insertion.
+    assert.deepEqual(res.providers.map((p) => p.id), [
+      "remotive",
+      "remoteok",
+      "himalayas",
+      "jobicy",
+      "arbeitnow",
+    ]);
     assert.ok(res.jobs.some((j) => j.company === "Broad Source Co"));
     assert.equal(
       res.jobs.some((j) => j.company === "Old Slug Co"),

@@ -95,6 +95,10 @@ export function buildProviderPreview(
     lever: "lever:application",
     ashby: "ashby:application",
     remotive: "remotive:external-apply",
+    remoteok: "remoteok:external-apply",
+    himalayas: "himalayas:external-apply",
+    jobicy: "jobicy:external-apply",
+    arbeitnow: "arbeitnow:external-apply",
   };
   const lines = [
     `Role: ${jobTitle}`,

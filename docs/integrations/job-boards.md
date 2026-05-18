@@ -1,4 +1,4 @@
-# Job Boards (Greenhouse, Lever, Ashby, Remotive) — Integration Spec
+# Job Boards (Greenhouse, Lever, Ashby, Remotive, RemoteOK, Himalayas, Jobicy, Arbeitnow) — Integration Spec
 
 Implements the [integration template](./integration-template.md).
 Authorised by [`ADR-0005`](../adr/0005-job-boards-foundation.md),
@@ -18,8 +18,12 @@ with optional LLM relevance reranking authorized by
 
 Give Waz a one-click apply surface across public job sources. The
 original slice covers company-scoped ATS boards (Greenhouse, Lever,
-Ashby). Live discovery also includes Remotive's public remote-jobs API
-as a broad, no-company-preset source. The home page renders a single
+Ashby). Live discovery also includes Remotive's public remote-jobs API,
+RemoteOK's public remote-jobs API (per
+[`ADR-0038`](../adr/0038-remoteok-broad-discovery.md)), and Himalayas /
+Jobicy / Arbeitnow (per
+[`ADR-0040`](../adr/0040-himalayas-jobicy-arbeitnow-broad-discovery.md))
+as broad, no-company-preset sources. The home page renders a single
 cross-board-deduplicated list; clicking Apply on a row creates a
 durable, audit-logged application attempt. In fixture mode
 (`JOB_BOARDS_LIVE=false`) the submit step is preview-only and no
@@ -106,6 +110,76 @@ public unauthenticated endpoint family:
     preserve Remotive as the provider/source label, and avoid frequent
     polling. The provider caches live results in-process for six
     hours.
+
+- **RemoteOK — public remote-jobs endpoint** (ADR-0038)
+  - Allows: read active remote job listings across companies.
+  - Why: second broad-discovery source complementing Remotive so the
+    panel has enough breadth for senior AI leadership / staff ML
+    roles that Remotive's index under-weights.
+  - Source contract: public no-auth API at
+    `https://remoteok.com/api`, an array whose first entry is a
+    legal-disclaimer pseudo-row (filtered out) followed by job
+    objects keyed by `id`, `position`, `company`, `tags`, `date`,
+    `epoch`, `location`, `salary_min`, `salary_max`, `description`,
+    `url`, `apply_url`.
+  - Usage constraints: read-only, no credentials, no submission.
+    Listings are filtered to the last 30 days locally; the canonical
+    layer dedups any overlap with Remotive by URL + (company, title,
+    location) similarity. The provider caches live results in-process
+    for six hours.
+  - CAPTCHA / anti-bot posture: RemoteOK serves the public JSON
+    endpoint without anti-bot challenges today. If the upstream ever
+    starts returning anti-bot HTML, the provider treats it as a
+    source-local failure (`liveFetchUsed: false`, audited fetch
+    note) and falls back to zero rows. We do not attempt to bypass
+    anti-bot systems — ADR-0039.
+
+- **Himalayas — public remote-jobs endpoint** (ADR-0040)
+  - Allows: read active remote job listings across companies.
+  - Source contract: public no-auth JSON at
+    `https://himalayas.app/jobs/api`, returning `{ jobs: [...] }`
+    where each row carries `guid`, `title`, `companyName`,
+    `applicationLink`, `pubDate`, `categories[]`,
+    `locationRestrictions[]`, and `description`.
+  - Usage constraints: read-only, no credentials, no submission.
+    30-day local freshness filter; 6-hour in-process cache.
+    Compensation is not surfaced by the upstream and stays `null`.
+  - Failure posture: source-local fallback to zero rows with an
+    audited fetch note.
+
+- **Jobicy — public v3 remote-jobs endpoint** (ADR-0040)
+  - Allows: read active remote job listings across companies.
+  - Source contract: public no-auth JSON at
+    `https://jobicy.com/api/v3/remote-jobs`, returning
+    `{ jobs: [...] }` with `id`, `url`, `jobTitle`, `companyName`,
+    `jobIndustry[]`, `jobType[]`, `jobGeo`, `jobLevel`, `pubDate`,
+    `annualSalaryMin`, `annualSalaryMax`, `salaryCurrency`,
+    `jobDescription`, `jobExcerpt`.
+  - Usage constraints: read-only, no credentials, no submission.
+    30-day local freshness filter; 6-hour in-process cache.
+    Structured compensation is mapped onto `JobCompensation` when
+    the upstream provides a numeric range; the currency is mapped
+    to the supported set (USD / CAD / EUR / GBP) and falls back to
+    `null` otherwise.
+  - Failure posture: source-local fallback to zero rows with an
+    audited fetch note.
+
+- **Arbeitnow — public job-board endpoint** (ADR-0040)
+  - Allows: read active job listings (remote and on-site).
+  - Source contract: public no-auth JSON at
+    `https://www.arbeitnow.com/api/job-board-api`, returning
+    `{ data: [...] }` with `slug`, `company_name`, `title`,
+    `description`, `remote` (bool), `url`, `tags[]`,
+    `job_types[]`, `location`, and `created_at` (unix epoch
+    seconds).
+  - Usage constraints: read-only, no credentials, no submission.
+    30-day local freshness filter; 6-hour in-process cache.
+    Compensation is not surfaced by the upstream and stays `null`.
+    Location is preserved verbatim; the downstream eligibility /
+    location layer is responsible for filtering for Wasif's
+    geography (GTA / Canada / USA remote).
+  - Failure posture: source-local fallback to zero rows with an
+    audited fetch note.
 
 ## 4. Data classes produced
 
@@ -282,15 +356,19 @@ and focus view
 
 ### 4d. Broad live discovery + optional ATS fan-out
 
-When `JOB_BOARDS_LIVE=true`, Remotive is the default broad discovery
-source. It does not require company slugs. Its provider fetches a
-bounded page of up to 500 active remote jobs, drops rows without a
-provider publication date, drops rows older than 30 days, and hands
-the remaining rows to the existing canonical store and profile-aware
-ranker. Remotive failures are source-local: a failed upstream request
-returns zero Remotive rows with a fetch note instead of failing the
-entire discovery refresh. That is the path for no-preset-company
-discovery.
+When `JOB_BOARDS_LIVE=true`, Remotive, RemoteOK (ADR-0038), Himalayas,
+Jobicy, and Arbeitnow (ADR-0040) are the default broad discovery
+sources. Neither requires company slugs.
+Remotive fetches a bounded page of up to 500 active remote jobs;
+RemoteOK fetches the public `/api` feed (the array's first
+disclaimer entry is filtered out). Both providers drop rows without
+a provider publication date, drop rows older than 30 days, and hand
+the remaining rows to the existing canonical store, where dedup by
+URL + (company, title, location) similarity merges overlap before
+profile-aware ranking. Per-source failures are source-local: a
+failed upstream request returns zero rows for that provider with an
+audited fetch note instead of failing the entire discovery refresh.
+That is the path for no-preset-company discovery.
 
 The Greenhouse / Lever / Ashby providers remain available for
 explicit company-board fan-out, but they are source-specific
@@ -316,13 +394,15 @@ per-job detail fetch can route to the right board.
 
 These slug variables are source configuration, not company ranking
 filters. The currently authorized public ATS endpoints are
-company-board endpoints; broad discovery comes from Remotive unless a
-future authorized source supersedes it.
+company-board endpoints; broad discovery comes from Remotive +
+RemoteOK (ADR-0038) + Himalayas / Jobicy / Arbeitnow (ADR-0040)
+unless a future authorized source supersedes it.
 
 The no-preset-company path must keep those ATS slug variables empty.
-Waz then scans the broad Remotive pool for postings from the last 30
-days and applies the profile, compensation, location, dismissal, and
-application-history filters after discovery.
+Waz then scans the combined Remotive + RemoteOK + Himalayas + Jobicy
++ Arbeitnow pool for postings from the last 30 days and applies the
+profile, compensation, location, dismissal, and application-history
+filters after discovery.
 
 ## 5. Actions supported
 

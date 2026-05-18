@@ -29,6 +29,10 @@ import {
   GreenhouseProvider,
   LeverProvider,
   RemotiveProvider,
+  RemoteOkProvider,
+  HimalayasProvider,
+  JobicyProvider,
+  ArbeitnowProvider,
   type JobProvider,
   type ProviderConfig,
 } from "../providers/jobs/index.js";
@@ -172,6 +176,53 @@ export class JobsService {
         "remotive",
         overrides.providers?.remotive ??
           new RemotiveProvider({
+            mode,
+            liveBoardSlug: null,
+            liveBoardSlugs: [],
+            timeoutMs,
+          }),
+      ]);
+      // ADR-0038: RemoteOK is a second broad-discovery source. Same
+      // read-only posture as Remotive; the canonical layer dedups
+      // overlap by URL + (company, title, location) similarity.
+      providers.push([
+        "remoteok",
+        overrides.providers?.remoteok ??
+          new RemoteOkProvider({
+            mode,
+            liveBoardSlug: null,
+            liveBoardSlugs: [],
+            timeoutMs,
+          }),
+      ]);
+      // Himalayas, Jobicy, Arbeitnow — same read-only broad-discovery
+      // posture as Remotive / RemoteOK. Each is public, no-auth,
+      // and runs through the same canonical / dedup / ranking
+      // pipeline. Per-source failures are source-local.
+      providers.push([
+        "himalayas",
+        overrides.providers?.himalayas ??
+          new HimalayasProvider({
+            mode,
+            liveBoardSlug: null,
+            liveBoardSlugs: [],
+            timeoutMs,
+          }),
+      ]);
+      providers.push([
+        "jobicy",
+        overrides.providers?.jobicy ??
+          new JobicyProvider({
+            mode,
+            liveBoardSlug: null,
+            liveBoardSlugs: [],
+            timeoutMs,
+          }),
+      ]);
+      providers.push([
+        "arbeitnow",
+        overrides.providers?.arbeitnow ??
+          new ArbeitnowProvider({
             mode,
             liveBoardSlug: null,
             liveBoardSlugs: [],

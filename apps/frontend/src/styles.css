@@ -45,8 +45,8 @@
 }
 
 :root[data-app-theme="light"] {
-  --bg: #e4ebf1;
-  --bg-2: #d7e0e8;
+  --bg: #d6dee6;
+  --bg-2: #c4cfd9;
   --panel: rgba(240, 245, 249, 0.76);
   --panel-strong: rgba(231, 239, 246, 0.94);
   --border: rgba(31, 52, 70, 0.16);
@@ -61,10 +61,31 @@
   --err: #ba3046;
   --shadow: 0 12px 34px rgba(22, 36, 52, 0.16);
   --shadow-glow: 0 0 34px rgba(39, 121, 190, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.46);
-  --body-bg-layer-1: radial-gradient(1200px 720px at 50% -12%, rgba(64, 142, 165, 0.18), transparent 60%);
-  --body-bg-layer-2: radial-gradient(1100px 620px at 98% 112%, rgba(173, 130, 62, 0.11), transparent 58%);
-  --body-bg-layer-3: radial-gradient(900px 520px at 0% 110%, rgba(94, 74, 158, 0.10), transparent 60%);
-  --grid-line: rgba(20, 46, 66, 0.055);
+  /* Layered radial washes give the otherwise-flat light background a
+   * sense of depth — a cool top-center vignette, a warmer corner glow,
+   * and a deeper bottom-left shade so the orb has something other than
+   * paper-white to sit against. */
+  --body-bg-layer-1: radial-gradient(1280px 760px at 50% -10%, rgba(46, 96, 138, 0.30), transparent 62%);
+  --body-bg-layer-2: radial-gradient(1100px 620px at 100% 108%, rgba(168, 124, 56, 0.18), transparent 58%);
+  --body-bg-layer-3: radial-gradient(960px 540px at -4% 108%, rgba(74, 60, 132, 0.20), transparent 60%);
+  --grid-line: rgba(20, 46, 66, 0.07);
+
+  /* Wazball tokens — light-mode palette. The dark-mode tokens above are
+   * tuned for a near-black background where bright cyan reads as glow;
+   * on a light background that same cyan disappears. These are deeper
+   * teal / cobalt versions so the orb, orbits, fragments, and traces
+   * keep their identity while staying readable against #d6dee6. */
+  --wazball-core: #0a7f99;
+  --wazball-core-deep: #022538;
+  --wazball-core-soft: #1aa4be;
+  --wazball-face: #086a83;
+  --wazball-ring: #035d7d;
+  --wazball-ring-2: #0a4a96;
+  --wazball-shard: #0c8aa6;
+  --wazball-shard-2: #0b4892;
+  --wazball-glow: rgba(6, 86, 116, 0.55);
+  --wazball-glow-2: rgba(11, 70, 140, 0.42);
+  --wazball-shadow: rgba(4, 18, 30, 0.92);
 
   color-scheme: light;
 }
@@ -1051,6 +1072,16 @@ code {
     inset 0 1px 0 rgba(255, 255, 255, 0.04);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
+}
+/* Light mode: the dark-mode panel uses a faint white wash that disappears
+ * against a light body. Tint the panel slightly cool-grey so the orb has
+ * a backing surface distinguishable from the page. */
+:root[data-app-theme="light"] .focus-panel {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.62), rgba(225, 232, 240, 0.42));
+  box-shadow:
+    0 18px 50px rgba(22, 36, 52, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
 }
 /* Corner brackets — non-decorative; mark the Focus Panel as the
  * primary surface. Use ::before for the top-left bracket and ::after

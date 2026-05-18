@@ -1,7 +1,15 @@
 // ---------- Job boards (ADR-0005, Greenhouse / Lever / Ashby) ---------
 
 /** Stable identifier per supported provider. Extending requires an ADR. */
-export type JobProviderId = "greenhouse" | "lever" | "ashby" | "remotive";
+export type JobProviderId =
+  | "greenhouse"
+  | "lever"
+  | "ashby"
+  | "remotive"
+  | "remoteok"
+  | "himalayas"
+  | "jobicy"
+  | "arbeitnow";
 
 /** Connection / readiness state for a single job-board provider. */
 export type JobProviderState =

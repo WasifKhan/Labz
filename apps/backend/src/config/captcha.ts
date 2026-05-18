@@ -10,7 +10,19 @@ export function loadCaptcha(): CaptchaConfig {
     rawProvider === "2captcha" ? "2captcha" : "none";
   const apiKey = readOptional("CAPTCHA_SOLVER_API_KEY");
   const liveRaw = (readOptional("CAPTCHA_SOLVER_LIVE") ?? "").toLowerCase();
-  const live = liveRaw === "true" && provider !== "none" && Boolean(apiKey);
+  // ADR-0019 Band A authorised the third-party CAPTCHA solver path,
+  // but a subsequent Wasif instruction supersedes that authorisation:
+  // "Do not bypass CAPTCHAs. Do not solve CAPTCHAs with an LLM. Do not
+  // fake human verification. If a job site blocks automation or
+  // requires human verification, Waz should pause, explain the
+  // blocker, and ask Wasif to complete it manually." The solver code
+  // remains in tree so the audit trail and per-solve schema stay
+  // available if Wasif ever re-authorises it, but `live` is forced
+  // off here regardless of env so the pipeline's `isLive()` gate is
+  // always false. The pause-and-handoff `needs_user_action`
+  // short-circuit is therefore the only live CAPTCHA path.
+  void liveRaw;
+  const live = false;
   const rawAllowlist = readOptional("CAPTCHA_SOLVER_ALLOWLIST") ?? "";
   const allowlist = new Map<string, Set<string>>();
   for (const line of rawAllowlist.split(/[,\n]/)) {

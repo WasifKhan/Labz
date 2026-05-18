@@ -302,12 +302,33 @@ export function allowsUnknownSalary(
   engineering: EngineeringRoleDecision,
   alignment: SkillAlignmentDecision,
 ): boolean {
+  // A bullseye/strong title ("head of ai", "director of ai", "staff
+  // ml engineer", "principal ml engineer") is a seniority signal on
+  // its own — these are de-facto leadership/staff roles that pay
+  // toward the CAD 220K floor in this market. Without this branch, a
+  // strong AI-leadership posting that just happens to omit the word
+  // "senior" anywhere in the body gets filtered out at the eligibility
+  // gate, which was one of the dominant causes of a sparse panel.
+  const titleImpliesSeniority = engineering.titleMatches.some((m) =>
+    SENIOR_BY_TITLE_KEYWORDS.has(m),
+  );
   return (
     engineering.isEngineering &&
-    engineering.seniorOrLeadership &&
+    (engineering.seniorOrLeadership || titleImpliesSeniority) &&
     alignment.strongUnknownSalaryFit
   );
 }
+
+const SENIOR_BY_TITLE_KEYWORDS = new Set<string>(
+  [
+    ...WASIF_PROFILE.bullseyeTitles,
+    ...WASIF_PROFILE.strongTitles,
+    "engineering lead",
+    "engineering director",
+    "director of engineering",
+    "head of engineering",
+  ].map((k) => k.toLowerCase()),
+);
 
 export function decideJobEligibility(job: CanonicalJob): JobEligibilityDecision {
   const engineering = detectEngineeringRole(job);

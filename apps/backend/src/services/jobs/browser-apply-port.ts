@@ -148,6 +148,21 @@ export const ALLOWED_HOSTS: Record<JobProviderId, ReadonlySet<string>> = {
   lever: new Set(["jobs.lever.co", "hire.lever.co"]),
   ashby: new Set(["jobs.ashbyhq.com"]),
   remotive: new Set(["remotive.com", "www.remotive.com"]),
+  // RemoteOK listings point to the external apply URL on the
+  // employer's own ATS. The browser-apply driver only navigates to
+  // RemoteOK's own listing page if the canonical URL is itself a
+  // remoteok.com page; otherwise the per-provider allowlist for the
+  // resolved ATS host applies. ADR-0038.
+  remoteok: new Set(["remoteok.com", "remoteok.io"]),
+  // Himalayas, Jobicy, and Arbeitnow are discovery-only sources
+  // (ADR-pending). Like RemoteOK, their listings point at an external
+  // employer ATS; the per-provider allowlist below only covers the
+  // source's own listing host. Browser-apply will short-circuit to
+  // `needs_user_action` on these unless the canonical URL itself is
+  // one of these hosts.
+  himalayas: new Set(["himalayas.app", "www.himalayas.app"]),
+  jobicy: new Set(["jobicy.com", "www.jobicy.com"]),
+  arbeitnow: new Set(["www.arbeitnow.com", "arbeitnow.com"]),
 };
 
 /**

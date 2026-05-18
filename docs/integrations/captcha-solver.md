@@ -1,7 +1,16 @@
-# CAPTCHA solver integration — 2Captcha (Band A)
+# CAPTCHA solver integration — 2Captcha (Band A) — **DORMANT**
 
-Authorized by [ADR-0019](../adr/0019-automated-captcha-resolution.md)
-under **Band A** (`jobs.application.*` only).
+Originally authorized by
+[ADR-0019](../adr/0019-automated-captcha-resolution.md) under
+**Band A** (`jobs.application.*` only), then **suspended by
+[ADR-0039](../adr/0039-captcha-solver-dormant.md) (2026-05-17).**
+The solver code, audit schema, allowlist parsing, and rate-limit
+floor remain in tree, but `apps/backend/src/config/captcha.ts`
+forces `live = false` unconditionally. The only live CAPTCHA path
+for `jobs.application.*` is the pause-and-handoff
+`needs_user_action` short-circuit. Re-enabling the solver requires
+a successor ADR **and** flipping the `live = false` line back to
+the env-driven branch; an env-only change is no longer sufficient.
 
 This spec extends the [integration template](./integration-template.md).
 

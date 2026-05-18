@@ -163,7 +163,9 @@ Every action Waz can take must be classified by risk before execution. See
 [ADR-0017](./docs/adr/0017-jobs-real-provider-post.md),
 [ADR-0018](./docs/adr/0018-jobs-browser-apply.md), and
 [ADR-0019](./docs/adr/0019-automated-captcha-resolution.md)
-**Band A**).** The `jobs.application.apply` and
+**Band A**, **superseded-in-part by
+[ADR-0039](./docs/adr/0039-captcha-solver-dormant.md)** —
+solver dormant; pause-and-handoff is the only live CAPTCHA path).** The `jobs.application.apply` and
 `jobs.application.submit` action classes are **low-risk** and do
 **not** require a fresh approval. This is the only named carve-out
 from the "high-risk always requires approval" rule and does **not**
@@ -468,22 +470,25 @@ lifted by an accepted ADR — Claude must NOT treat them as forbidden:
   running background workers remain blocked everywhere else.
 
 - **Third-party CAPTCHA-solver invocation within
-  `jobs.application.*`.** Authorized by
-  [ADR-0019](./docs/adr/0019-automated-captcha-resolution.md)
-  **Band A** (Bands B and C remain unaccepted). The solver fires
-  only as a sub-step of an already-authorized apply attempt, only
-  when `CAPTCHA_SOLVER_LIVE=true`, only when the matched
-  `(parentActionClass, challengeType)` pair is in
-  `CAPTCHA_SOLVER_ALLOWLIST`, only via the configured third-party
-  provider (currently 2Captcha — in-house solving remains
-  forbidden), and only inside the local rate-limit floor (3 solves
-  per rolling 60 s, 50 per rolling 24 h). Every solve emits a
-  `waz.captcha.solve` audit entry; the challenge image / sitekey /
-  response token / observed credentials are never stored. Solver
-  unavailability falls back to the pre-ADR-0019 `needs_user_action`
-  short-circuit. Other high-risk surfaces (Gmail send, Calendar,
-  Drive mutation, banking) keep their existing CAPTCHA posture and
-  are not authorized to invoke the solver under Band A.
+  `jobs.application.*` — DORMANT under
+  [ADR-0039](./docs/adr/0039-captcha-solver-dormant.md).** The
+  Band A authorisation in
+  [ADR-0019](./docs/adr/0019-automated-captcha-resolution.md) is
+  **suspended**: `apps/backend/src/config/captcha.ts` forces
+  `live = false` regardless of env, so the pipeline's `isLive()`
+  gate never fires the solver. The only live CAPTCHA path for
+  `jobs.application.*` is pause-and-handoff: the apply flow detects
+  the CAPTCHA / login / MFA widget, transitions the row to
+  `needs_user_action`, records the exact blocker reason into
+  `progressSteps[]`, and surfaces it in the Focus Panel for Wasif
+  to resolve manually. The solver class, audit schema, allowlist
+  parsing, and no-token-stored invariants remain in tree so re-
+  enabling later does not require re-implementing them — but
+  re-enabling requires a successor ADR and a code change in
+  `loadCaptcha`. An env-only flip is insufficient. Other high-risk
+  surfaces (Gmail send, Calendar, Drive mutation, banking) keep
+  their pre-existing CAPTCHA posture; none of them was ever
+  authorised to invoke the solver and none is now.
 
 - **Scheduled in-process memory tasks — prioritized Drive memory
   sync, Gmail memory sync, episodic-to-durable rollup, rolling

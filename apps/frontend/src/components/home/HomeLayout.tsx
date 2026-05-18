@@ -1,10 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  type PointerEvent as ReactPointerEvent,
-} from "react";
+import { useEffect, useMemo, useState } from "react";
 import type {
   GoogleStatusResponse,
   HealthResponse,
@@ -119,19 +113,30 @@ export function HomeLayout() {
     appMode: devMode ? "dev" : "prod",
   });
 
-  const handleBackgroundPointerDown = useCallback(
-    (event: ReactPointerEvent<HTMLElement>) => {
+  // Document-level pointer-down clears the Focus Panel back to wazball
+  // whenever the operator left-clicks anywhere that isn't a widget. We
+  // attach at the document level (rather than on `<main>`) so the page
+  // gutters that sit outside `.waz-home`'s `max-width: 2200px` band
+  // (root CLAUDE.md §13) still count as background on ultrawide
+  // displays. Capture phase fires before module handlers, so a stray
+  // click inside a rail aside's gap area still routes through here.
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const onPointerDown = (event: PointerEvent) => {
       if (event.button !== 0) return;
       if (!isBackgroundFocusResetTarget(event.target)) return;
       clearFocus();
       clearSessionMessages();
-    },
-    [clearFocus, clearSessionMessages],
-  );
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+    };
+  }, [clearFocus, clearSessionMessages]);
 
   return (
     <InboxRefreshProvider>
-      <main className="waz-home" onPointerDownCapture={handleBackgroundPointerDown}>
+      <main className="waz-home">
           <TopBar
             health={health}
             status={status}

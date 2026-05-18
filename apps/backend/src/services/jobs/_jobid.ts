@@ -22,7 +22,11 @@ export function parseJobId(jobId: string): {
     provider !== "greenhouse" &&
     provider !== "lever" &&
     provider !== "ashby" &&
-    provider !== "remotive"
+    provider !== "remotive" &&
+    provider !== "remoteok" &&
+    provider !== "himalayas" &&
+    provider !== "jobicy" &&
+    provider !== "arbeitnow"
   ) {
     throw new ValidationError(`Unsupported provider "${provider}".`);
   }

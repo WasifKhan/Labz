@@ -1,6 +1,12 @@
 # ADR-0019 — Automated CAPTCHA resolution across high-risk action surfaces
 
-- **Status:** Accepted
+- **Status:** Accepted — **superseded-in-part by
+  [ADR-0039](./0039-captcha-solver-dormant.md) (2026-05-17).** The
+  third-party solver authorisation is **suspended**: the solver code
+  and audit schema remain in tree, but `apps/backend/src/config/captcha.ts`
+  forces `live = false` regardless of env, and the apply pipeline's
+  pause-and-handoff `needs_user_action` short-circuit is the only
+  live CAPTCHA behaviour. Re-enabling requires a successor ADR.
 - **Date:** 2026-05-15
 - **Owner:** Wasif
 - **Scope band selected at acceptance:** **A** — `jobs.application.*`

@@ -740,6 +740,86 @@
   }
 }
 
+/* Light-mode tuning.
+ *
+ * The dark-mode design leans on `mix-blend-mode: screen` and bright
+ * white highlights — both of which collapse to invisible against a
+ * light page. Switch the decorative layers to `multiply` so they
+ * darken the background instead of brightening it, and bump the
+ * stroke / border contrast on rings and fragments so the orbiting
+ * geometry stays legible. The wazball-* tokens themselves are
+ * already darkened in styles.css under [data-app-theme="light"]. */
+:root[data-app-theme="light"] .waz-data-trace-field,
+:root[data-app-theme="light"] .waz-node-field,
+:root[data-app-theme="light"] .waz-axis,
+:root[data-app-theme="light"] .waz-core-aura,
+:root[data-app-theme="light"] .waz-core-spark-field,
+:root[data-app-theme="light"] .waz-core-highlight,
+:root[data-app-theme="light"] .waz-face-pulse {
+  mix-blend-mode: multiply;
+}
+
+:root[data-app-theme="light"] .waz-orbit-line-main {
+  border-color: color-mix(in srgb, var(--wazball-ring) 70%, transparent);
+  box-shadow:
+    0 0 calc(var(--waz-size) * 0.018) color-mix(in srgb, var(--wazball-ring) 50%, transparent),
+    inset 0 0 calc(var(--waz-size) * 0.008) color-mix(in srgb, var(--wazball-core) 32%, transparent);
+}
+
+:root[data-app-theme="light"] .waz-orbit-track-vertical .waz-orbit-line-main,
+:root[data-app-theme="light"] .waz-orbit-track-particle .waz-orbit-line-main {
+  border-color: color-mix(in srgb, var(--wazball-ring-2) 78%, transparent);
+}
+
+:root[data-app-theme="light"] .waz-orbit-line-ghost {
+  border-color: color-mix(in srgb, var(--wazball-ring-2) 56%, transparent);
+  opacity: 0.42;
+}
+
+:root[data-app-theme="light"] .waz-fragment-body {
+  border-color: color-mix(in srgb, var(--wazball-ring) 72%, transparent);
+  box-shadow:
+    0 0 calc(var(--fragment-size) * 1.4) color-mix(in srgb, var(--wazball-glow) 70%, transparent),
+    inset 0 0 calc(var(--fragment-size) * 0.6) color-mix(in srgb, var(--wazball-shard) 38%, transparent);
+}
+
+/* The fragment-body's pale-white inner highlight is invisible on white;
+ * swap it for a shard-tinted highlight so the crystalline facets read. */
+:root[data-app-theme="light"] .waz-fragment-body {
+  background:
+    radial-gradient(circle at 32% 28%, color-mix(in srgb, var(--wazball-core-soft) 70%, transparent), transparent 18%),
+    linear-gradient(135deg, color-mix(in srgb, var(--wazball-shard) 90%, transparent), color-mix(in srgb, var(--wazball-shard-2) 78%, transparent));
+}
+
+:root[data-app-theme="light"] .waz-fragment-sphere .waz-fragment-body {
+  background:
+    radial-gradient(circle at 34% 30%, color-mix(in srgb, var(--wazball-core-soft) 86%, transparent), color-mix(in srgb, var(--wazball-shard) 90%, transparent) 22%, transparent 24%),
+    repeating-conic-gradient(from 18deg, color-mix(in srgb, var(--wazball-shard) 78%, transparent) 0 12deg, color-mix(in srgb, var(--wazball-shard-2) 64%, transparent) 12deg 24deg);
+}
+
+:root[data-app-theme="light"] .waz-node-beacon {
+  border-color: color-mix(in srgb, var(--wazball-ring) 72%, transparent);
+  background:
+    radial-gradient(circle, color-mix(in srgb, var(--wazball-core-soft) 80%, transparent), transparent 26%),
+    radial-gradient(circle, color-mix(in srgb, var(--wazball-ring-2) 70%, transparent), transparent 72%);
+}
+
+:root[data-app-theme="light"] .waz-micro-particle > span {
+  background:
+    radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--wazball-core-soft) 80%, transparent), transparent 22%),
+    var(--wazball-ring);
+}
+
+:root[data-app-theme="light"] .waz-atmosphere-back {
+  opacity: calc(0.34 * var(--state-intensity));
+  mix-blend-mode: multiply;
+}
+
+:root[data-app-theme="light"] .waz-atmosphere-front {
+  opacity: calc(0.26 * var(--state-intensity));
+  mix-blend-mode: multiply;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .waz-presence {
     --wazball-orbit-scale: 2.2;
