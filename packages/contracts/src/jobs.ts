@@ -476,6 +476,12 @@ export type ApplicationProgressStage =
   | "navigating"
   /** Browser discovered the application form and is filling fields. */
   | "filling_form"
+  /**
+   * LLM drafted a free-text answer for a discovered question. Emitted
+   * ahead of the field-fill it produces so the operator sees drafts
+   * arrive in the live log before the confirm-and-send gate.
+   */
+  | "drafting_answer"
   /** Browser is attaching the resume / cover letter. */
   | "uploading_documents"
   | "submitting"
