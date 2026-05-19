@@ -27,8 +27,9 @@ email records.
 Required records:
 
 - `A` record: `wasif-ai.com` -> `76.76.21.21` (Vercel edge).
-- `CNAME` record: `www.wasif-ai.com` -> `cname.vercel-dns.com`
-  (or the exact value Vercel reports for the project).
+- `www.wasif-ai.com`: use the exact record Vercel reports for the
+  project. On 2026-05-19 Vercel reported
+  `A www.wasif-ai.com 76.76.21.21`.
 - `CNAME` record: `api.wasif-ai.com` -> the Render-provided backend
   host once the backend custom domain is configured.
 
