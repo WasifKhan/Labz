@@ -399,6 +399,32 @@ export async function applyCanonical(
         timestamp: new Date().toISOString(),
       };
     }
+    if (browserOutcome && browserOutcome.outcome === "disallowed-host") {
+      // The posting routes its apply through a custom employer portal
+      // (e.g. `instacart.careers`) instead of a Greenhouse/Lever/Ashby
+      // embedding host. The wire-POST fallback is structurally
+      // incapable of succeeding here — it talks to the ATS's own
+      // submission endpoint, which doesn't own this posting's
+      // submission. Skip the wire-POST entirely (otherwise the operator
+      // sees a misleading "401" right after the host-allowlist refusal)
+      // and route to `needs_user_action` so the apply is completed
+      // manually. Once Pass 1 Slice 5 lands, the screencast widget will
+      // pick this up as a first-class flow.
+      ctx.attempts.update(claim.record.id, {
+        status: "needs_user_action",
+        needsUserReviewReason: browserOutcome.reason,
+        progressSteps: browserOutcome.steps,
+        completed: true,
+      });
+      const refreshed = ctx.attempts.get(claim.record.id)!;
+      return {
+        record: refreshed,
+        created: true,
+        warnings: [...ruleOverrideWarnings, ...prepared.warnings],
+        reason: browserOutcome.reason,
+        timestamp: new Date().toISOString(),
+      };
+    }
     if (
       browserOutcome &&
       browserOutcome.outcome === "manual-review-required"
