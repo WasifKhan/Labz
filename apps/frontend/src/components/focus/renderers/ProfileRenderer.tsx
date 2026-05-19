@@ -3,12 +3,12 @@ import type {
   GoogleStatusResponse,
   PersonalContextSource,
   StatusResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { api, errorMessage, type Loadable } from "../../../lib/api";
 
 /**
- * Focus renderer for Wasif's personal profile. Reads from the two
+ * Focus renderer for Labeeb's personal profile. Reads from the two
  * non-secret status endpoints the home page already polls:
  *
  *   - `/api/status` → display name, primary email, per-source readiness
@@ -16,7 +16,7 @@ import { api, errorMessage, type Loadable } from "../../../lib/api";
  *
  * Nothing personal is invented here. Age / gender / DOB / etc. are
  * NOT shown — root CLAUDE.md §6 forbids inventing profile data, and
- * the backend's `applicant` profile is intentionally limited to name,
+ * the backend's owner profile is intentionally limited to name,
  * email, optional phone / location / public profile URLs. Any
  * configured public URL appears as a clickable link; missing values
  * render as a quiet "not configured" hint, never as a placeholder.
@@ -70,7 +70,7 @@ export function ProfileRenderer() {
   }
 
   const personal = status.value.layers.personal;
-  const displayName = personal.displayName ?? "Wasif";
+  const displayName = personal.displayName ?? "Labeeb";
   const email = personal.primaryEmail;
   const googleConnected =
     google.state === "ok" && google.value.state === "connected";
@@ -123,7 +123,7 @@ export function ProfileRenderer() {
       </section>
 
       <p className="muted focus-profile-foot">
-        Waz only stores the fields shown above. Age, gender, and other
+        Labz only stores the fields shown above. Age, gender, and other
         sensitive attributes are intentionally not part of the local
         profile (root CLAUDE.md §6).
       </p>

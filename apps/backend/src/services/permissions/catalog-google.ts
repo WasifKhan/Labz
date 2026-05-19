@@ -188,7 +188,7 @@ export const GOOGLE_CATALOG: Record<string, ActionDescriptor> = {
   },
   // Side effect of a successful, already-approved send: remove the
   // UNREAD label from the message that was just replied to so the
-  // unread tab updates. Low-risk + reversible (Wasif can mark unread
+  // unread tab updates. Low-risk + reversible (Labeeb can mark unread
   // again from Gmail). Inherits the gmail.modify scope already granted
   // for the send. Not a standalone surface — invoked only by
   // GmailSendService.send after `users.messages.send` returns 200.
@@ -197,7 +197,7 @@ export const GOOGLE_CATALOG: Record<string, ActionDescriptor> = {
     riskClass: "low",
     reversibility: "reversible",
     description:
-      "Remove the UNREAD label from a Gmail message Wasif just replied to. " +
+      "Remove the UNREAD label from a Gmail message Labeeb just replied to. " +
       "Runs only after a successful send whose approval already covered the " +
       "outbound action; no separate approval is required.",
     requiresFreshApproval: false,
@@ -228,7 +228,7 @@ export const GOOGLE_CATALOG: Record<string, ActionDescriptor> = {
   // ADR-0009 §2: self-only modification — medium, no fresh approval.
   // The service layer inspects attendees at prepare-time and re-
   // authorizes under the `.shared` action class below when any
-  // non-Wasif attendee is present. The catalogue cannot encode the
+  // non-Labeeb attendee is present. The catalogue cannot encode the
   // tier-split naturally; the runtime classification does it.
   "google.calendar.event.modify": {
     actionClass: "google.calendar.event.modify",
@@ -243,7 +243,7 @@ export const GOOGLE_CATALOG: Record<string, ActionDescriptor> = {
     riskClass: "high",
     reversibility: "partially-reversible",
     description:
-      "Modify an event with attendees other than Wasif. External invitees see the edit.",
+      "Modify an event with attendees other than Labeeb. External invitees see the edit.",
     requiresFreshApproval: true,
   },
   "google.calendar.event.delete": {

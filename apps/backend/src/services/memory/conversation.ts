@@ -4,7 +4,7 @@ import type {
   ConversationMessage,
   ConversationMessageRole,
   ConversationSession,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import type { DatabaseHandle } from "../../db/index.js";
 import { ValidationError } from "../../errors.js";
@@ -95,7 +95,7 @@ export class ConversationService {
 
   /** Append a message, creating the session row on demand. */
   append(input: AppendMessageInput): AppendMessageResult {
-    this.allow("waz.conversation.write");
+    this.allow("labz.conversation.write");
     const role = input.role;
     if (!VALID_ROLES.has(role)) {
       throw new ValidationError(`Unknown conversation role: ${String(role)}`);
@@ -172,7 +172,7 @@ export class ConversationService {
 
     auditAction(this.audit, {
       actor: ACTOR,
-      actionClass: "waz.conversation.write",
+      actionClass: "labz.conversation.write",
       target: `conversation:${sessionId}`,
       outcome: "success",
       detail: {
@@ -192,7 +192,7 @@ export class ConversationService {
 
   /** Replace the per-session rolling summary text. */
   updateSummary(sessionId: string, summary: string): void {
-    this.allow("waz.conversation.write");
+    this.allow("labz.conversation.write");
     const now = new Date().toISOString();
     this.db
       .prepare<[string, string, string]>(
@@ -201,7 +201,7 @@ export class ConversationService {
       .run(summary, now, sessionId);
     auditAction(this.audit, {
       actor: ACTOR,
-      actionClass: "waz.conversation.write",
+      actionClass: "labz.conversation.write",
       target: `conversation:${sessionId}`,
       outcome: "success",
       detail: {
@@ -213,7 +213,7 @@ export class ConversationService {
 
   /** Most-recent N messages across all sessions, chronological order. */
   recentMessages(limit: number): ConversationMessage[] {
-    this.allow("waz.conversation.read");
+    this.allow("labz.conversation.read");
     const n = clampInt(limit, 1, 500);
     // `created_at` resolves to a millisecond ISO string; two
     // messages appended in the same tick tie. `rowid` is the
@@ -231,7 +231,7 @@ export class ConversationService {
 
   /** Messages for a single session in chronological order. */
   sessionMessages(sessionId: string): ConversationMessage[] {
-    this.allow("waz.conversation.read");
+    this.allow("labz.conversation.read");
     const rows = this.db
       .prepare<[string], MessageRow>(
         "SELECT id, session_id, role, content, surface, importance, tags_json, extracted_memory_ids_json, created_at " +
@@ -243,7 +243,7 @@ export class ConversationService {
 
   /** Recent sessions sorted by last activity. */
   recentSessions(limit: number): ConversationSession[] {
-    this.allow("waz.conversation.read");
+    this.allow("labz.conversation.read");
     const n = clampInt(limit, 1, 200);
     const rows = this.db
       .prepare<[number], SessionRow>(
@@ -255,7 +255,7 @@ export class ConversationService {
   }
 
   getSession(sessionId: string): ConversationSession | null {
-    this.allow("waz.conversation.read");
+    this.allow("labz.conversation.read");
     const row = this.db
       .prepare<[string], SessionRow>(
         "SELECT id, surface, started_at, last_message_at, message_count, summary, summary_updated_at " +
@@ -290,7 +290,7 @@ export class ConversationService {
     if (removed > 0) {
       auditAction(this.audit, {
         actor: ACTOR,
-        actionClass: "waz.conversation.write",
+        actionClass: "labz.conversation.write",
         target: "conversation:*",
         outcome: "success",
         detail: {

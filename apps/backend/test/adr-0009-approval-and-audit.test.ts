@@ -7,7 +7,7 @@ import type { FastifyInstance } from "fastify";
 
 import { buildServer } from "../src/server.js";
 import type { AppConfig } from "../src/config.js";
-import type { AuditEntry } from "@waz/contracts";
+import type { AuditEntry } from "@labz/contracts";
 
 /**
  * ADR-0009 §3 + §5 — approval-gate and audit-log discipline.
@@ -37,12 +37,12 @@ const FIXTURE_SENSITIVE = {
   bodyText: "SECRET-BODY-TEXT-the-quick-brown-fox-jumps",
   diffText: "DIFF-LINE-MARKER-this-paragraph-was-rewritten",
   fileBytes: "FILE-BYTES-MARKER-deadbeefcafebabe",
-  contactNotes: "PII-NOTES-Wasif-pretends-to-hate-sushi-but-actually-loves-it",
+  contactNotes: "PII-NOTES-Labeeb-pretends-to-hate-sushi-but-actually-loves-it",
   externalEmail: "external-attendee@example.test",
 };
 
 function freshTokenDir(): string {
-  return mkdtempSync(join(tmpdir(), "waz-adr0009-"));
+  return mkdtempSync(join(tmpdir(), "labz-adr0009-"));
 }
 
 function baseConfig(overrides: Partial<AppConfig> = {}): AppConfig {
@@ -110,7 +110,6 @@ function baseConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       linkedinUrl: null,
       portfolioUrl: null,
       githubUrl: null,
-      resumeNameHint: "resume",
     },
     ...overrides,
   };
@@ -211,7 +210,7 @@ function defaultGoogleResponder(url: string): { status: number; body: unknown } 
         location: null,
         start: { dateTime: "2030-01-01T12:00:00Z" },
         end: { dateTime: "2030-01-01T13:00:00Z" },
-        attendees: [{ email: "wasif@tilt.app", self: true }],
+        attendees: [{ email: "labeeb@tilt.app", self: true }],
       },
     };
   }
@@ -290,7 +289,7 @@ function defaultGoogleResponder(url: string): { status: number; body: unknown } 
   if (/openidconnect\.googleapis\.com|\/userinfo|oauth2\/v\d/.test(url)) {
     return {
       status: 200,
-      body: { email: "wasif@tilt.app", sub: "uid-1", name: "Wasif" },
+      body: { email: "labeeb@tilt.app", sub: "uid-1", name: "Labeeb" },
     };
   }
   // Mutating endpoints fall back to a generic 200.
@@ -449,7 +448,7 @@ const MUTATION_ROUTES: MutationRoute[] = [
     body: {
       eventId: "evt-fixture-1",
       summary: "Renamed (test fixture)",
-      attendees: [{ email: "wasif@tilt.app", self: true }],
+      attendees: [{ email: "labeeb@tilt.app", self: true }],
     },
   },
   {
@@ -765,7 +764,7 @@ describe("ADR-0009 §3 — approval payload carries the real mutation preview", 
 // ---------------------------------------------------------------------------
 
 describe("ADR-0009 §5 — audit chain", () => {
-  it("prepare fires a .prepare audit entry and waz.approvals.issued", async () => {
+  it("prepare fires a .prepare audit entry and labz.approvals.issued", async () => {
     const { app, cleanup } = await freshConnected();
     try {
       const prep = await callPrepare(app, "/api/google/gmail/message/delete/prepare", {
@@ -776,8 +775,8 @@ describe("ADR-0009 §5 — audit chain", () => {
       const entries = await readAudit(app);
       const classes = entries.map((e) => e.actionClass);
       assert.ok(
-        classes.includes("waz.approvals.issued"),
-        "waz.approvals.issued must fire on every approval creation (ADR-0009 §5)",
+        classes.includes("labz.approvals.issued"),
+        "labz.approvals.issued must fire on every approval creation (ADR-0009 §5)",
       );
       assert.ok(
         classes.some(
@@ -812,8 +811,8 @@ describe("ADR-0009 §5 — audit chain", () => {
       const entries = await readAudit(app);
       const classes = entries.map((e) => e.actionClass);
       assert.ok(
-        classes.includes("waz.approvals.denied"),
-        "denial must produce a waz.approvals.denied audit entry",
+        classes.includes("labz.approvals.denied"),
+        "denial must produce a labz.approvals.denied audit entry",
       );
       // No execute success/failure entries should fire when the approval is denied.
       const execAttempts = entries.filter(
@@ -1132,12 +1131,12 @@ import { classifyCalendarModifyAction } from "../src/services/google-mutations/i
  */
 describe("ADR-0009 §2 — classifyCalendarModifyAction (pure helper)", () => {
   it("classifies an empty attendee list as MEDIUM (event.modify)", () => {
-    const ac = classifyCalendarModifyAction([], "wasif@tilt.app");
+    const ac = classifyCalendarModifyAction([], "labeeb@tilt.app");
     assert.equal(ac, "google.calendar.event.modify");
   });
 
   it("classifies a self-only attendee set as MEDIUM (event.modify)", () => {
-    const ac = classifyCalendarModifyAction(["wasif@tilt.app"], "wasif@tilt.app");
+    const ac = classifyCalendarModifyAction(["labeeb@tilt.app"], "labeeb@tilt.app");
     assert.equal(
       ac,
       "google.calendar.event.modify",
@@ -1146,34 +1145,34 @@ describe("ADR-0009 §2 — classifyCalendarModifyAction (pure helper)", () => {
   });
 
   it("matches selfEmail case-insensitively", () => {
-    const ac = classifyCalendarModifyAction(["WASIF@tilt.app"], "wasif@tilt.app");
+    const ac = classifyCalendarModifyAction(["LABEEB@tilt.app"], "labeeb@tilt.app");
     assert.equal(ac, "google.calendar.event.modify");
   });
 
-  it("escalates to HIGH (event.modify.shared) when a non-Wasif attendee is present", () => {
+  it("escalates to HIGH (event.modify.shared) when a non-Labeeb attendee is present", () => {
     const ac = classifyCalendarModifyAction(
-      ["wasif@tilt.app", "external@example.test"],
-      "wasif@tilt.app",
+      ["labeeb@tilt.app", "external@example.test"],
+      "labeeb@tilt.app",
     );
     assert.equal(
       ac,
       "google.calendar.event.modify.shared",
-      "any non-Wasif attendee must escalate to the shared (high) tier — " +
+      "any non-Labeeb attendee must escalate to the shared (high) tier — " +
         "ADR-0009 §2 attendee-tier split.",
     );
   });
 
-  it("escalates when an attendee list contains ONLY non-Wasif addresses", () => {
+  it("escalates when an attendee list contains ONLY non-Labeeb addresses", () => {
     const ac = classifyCalendarModifyAction(
       ["external@example.test", "other@example.test"],
-      "wasif@tilt.app",
+      "labeeb@tilt.app",
     );
     assert.equal(ac, "google.calendar.event.modify.shared");
   });
 });
 
 describe("ADR-0009 §2 — /api/google/calendar/event/modify/prepare re-authorizes under .shared tier with external attendees", () => {
-  it("creates a HIGH + irreversible approval when proposed attendees include a non-Wasif address", async () => {
+  it("creates a HIGH + irreversible approval when proposed attendees include a non-Labeeb address", async () => {
     // Custom responder: the existing event is self-only, but the
     // proposed attendees in the request body add an external attendee.
     const { app, cleanup } = await freshConnected();
@@ -1185,7 +1184,7 @@ describe("ADR-0009 §2 — /api/google/calendar/event/modify/prepare re-authoriz
           eventId: "evt-fixture-1",
           summary: "Renamed (test fixture)",
           attendees: [
-            { email: "wasif@tilt.app", self: true },
+            { email: "labeeb@tilt.app", self: true },
             { email: FIXTURE_SENSITIVE.externalEmail },
           ],
         },
@@ -1208,7 +1207,7 @@ describe("ADR-0009 §2 — /api/google/calendar/event/modify/prepare re-authoriz
       assert.equal(
         approval?.actionClass,
         "google.calendar.event.modify.shared",
-        "modify with non-Wasif attendee must re-authorize under .shared (ADR-0009 §2)",
+        "modify with non-Labeeb attendee must re-authorize under .shared (ADR-0009 §2)",
       );
       assert.equal(approval?.riskClass, "high");
       assert.equal(

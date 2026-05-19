@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
-import type { AuthSessionResponse } from "@waz/contracts";
+import type { AuthSessionResponse } from "@labz/contracts";
 
 import { api, ApiError, onUnauthorized } from "../api";
 

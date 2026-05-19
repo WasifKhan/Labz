@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import type { PeopleListResponse } from "@waz/contracts";
+import type { PeopleListResponse } from "@labz/contracts";
 
 /**
  * People-memory roster (ADR-0034).

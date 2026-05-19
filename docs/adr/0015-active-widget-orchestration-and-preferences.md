@@ -2,14 +2,14 @@
 
 - **Status:** Accepted
 - **Date:** 2026-05-14
-- **Owner:** Wasif
-- **Extends:** [ADR-0007](./0007-wasif-first-identity.md) (Wasif-first identity & personal-fact resolution), [ADR-0011](./0011-llm-gmail-draft-suggest.md) (LLM-backed Gmail draft suggestions)
+- **Owner:** Labeeb
+- **Extends:** [ADR-0007](./0007-labeeb-first-identity.md) (Labeeb-first identity & personal-fact resolution), [ADR-0011](./0011-llm-gmail-draft-suggest.md) (LLM-backed Gmail draft suggestions)
 - **Related specs:** [`docs/agents/orchestration.md`](../agents/orchestration.md), [`docs/agents/personal-context-memory.md`](../agents/personal-context-memory.md), [`docs/memory/memory-architecture.md`](../memory/memory-architecture.md), [`docs/product/home-layout.md`](../product/home-layout.md)
 
 ## Context
 
-Today Waz has a competent **command bus** in the frontend
-(`apps/frontend/src/components/command/`): the WazHeader parses typed
+Today Labz has a competent **command bus** in the frontend
+(`apps/frontend/src/components/command/`): the LabzHeader parses typed
 or voice input through `parseCommand()`, resolves it to one of
 `{action, open, clear, chat, noop}`, and dispatches it. Renderers in
 the Focus Panel register handlers (`draft / send / apply / cancel`)
@@ -20,7 +20,7 @@ parser doesn't recognise falls through to `/api/chat` as a question.
 That model gets us "open the second one", "send the draft", and "apply
 to this", but it has a clear gap: **the active widget's state is not
 addressable.** When a Gmail draft is being edited in the Focus Panel
-and Wasif types "make this more concise" or "say I'm only interested
+and Labeeb types "make this more concise" or "say I'm only interested
 above 250K CAD", the parser sees no known verb, falls through to
 `/api/chat`, and the draft does not update. The active widget can be
 *acted on* with explicit verbs, but it cannot be *modified in place*
@@ -29,7 +29,7 @@ already names this seam; this ADR fills it.)
 
 Two further gaps make that worse:
 
-1. **No durable preference store.** Wasif can say "I only want roles
+1. **No durable preference store.** Labeeb can say "I only want roles
    above 250K CAD" today, but there is nowhere to put that fact, so
    the next draft does not know it. The personal-context-memory
    agent's durable layer ([`docs/memory/memory-architecture.md`](../memory/memory-architecture.md))
@@ -41,7 +41,7 @@ Two further gaps make that worse:
    thread"). Without that, a generic "modify the visible thing"
    intent has nothing to bind to.
 
-The product change Wasif asked for in this iteration is:
+The product change Labeeb asked for in this iteration is:
 
 > Chat and voice commands must intelligently interact with, modify,
 > and control the main display widget. Example: a draft is visible;
@@ -154,7 +154,7 @@ same trust class as the existing `userHint` field. It is **not** a
 read of upstream inbox content. ADR-0011 §2's rule that the browser
 must not send the original Gmail message body is unchanged — the
 backend still loads that body server-side via the gmail.modify scope
-when modify-mode runs. The browser sends only what Wasif and Waz
+when modify-mode runs. The browser sends only what Labeeb and Labz
 have already collaboratively produced.
 
 **Audit log.** A new metric — `currentDraftLength` (character count
@@ -195,7 +195,7 @@ implementation).
 
 Justification for `low` on write/delete: single-user, local-only
 state that never reaches an external system. The act of issuing the
-write *is* Wasif's authorisation. Consistent with how the catalog
+write *is* Labeeb's authorisation. Consistent with how the catalog
 already classifies `jobs.application.dismiss` and
 `jobs.application.restore`. Audit-logged on every call.
 
@@ -219,7 +219,7 @@ this list documents the seed shape so callers don't drift.
 
 **Hydration into prompts.** `PersonalContextService` reads preferences
 and exposes them on `identity()` / `describe()`. The Gmail draft
-system prompt (ADR-0011) embeds a "Wasif's standing preferences"
+system prompt (ADR-0011) embeds a "Labeeb's standing preferences"
 section so every generated and modified draft is preference-aware
 without any new LLM call.
 
@@ -241,7 +241,7 @@ What this unblocks:
 - Future drafts and chat replies inherit standing preferences
   ("min comp ≥ 250K CAD") without any new LLM consumer.
 - New widgets register an active-context provider with `onModify` and
-  inherit the same orchestration — no changes to WazHeader needed.
+  inherit the same orchestration — no changes to LabzHeader needed.
 - `JobRenderer`, `BankAccountRenderer`, and future renderers gain a
   generic seam for "modify this in place" without each one growing
   bespoke chat plumbing.

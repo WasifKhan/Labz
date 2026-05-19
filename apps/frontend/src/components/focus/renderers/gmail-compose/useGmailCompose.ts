@@ -11,7 +11,7 @@ import type {
   GmailSendResponse,
   GmailDraftExecuteResponse,
   GmailDraftPrepareResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { api, ApiError, errorMessage } from "../../../../lib/api";
 import { speak } from "../../../../lib/voice";
@@ -216,7 +216,7 @@ export function useGmailCompose({
             setFormState({
               kind: "error",
               message:
-                "Attachments aren't enabled on this server (WAZ_GMAIL_ATTACHMENTS_LIVE=false). Send the message without attachments.",
+                "Attachments aren't enabled on this server (LABZ_GMAIL_ATTACHMENTS_LIVE=false). Send the message without attachments.",
             });
           }
           setRows((prev) =>

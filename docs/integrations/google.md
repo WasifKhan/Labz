@@ -8,7 +8,7 @@ and [`../adr/0028-full-google-corpus-memory-indexing.md`](../adr/0028-full-googl
 ## 1. Purpose
 
 Read and (within the authorized action-class catalogue) mutate
-Wasif's own Google account so Waz can show "what's in front of me
+Labeeb's own Google account so Labz can show "what's in front of me
 right now" on the home page **and** carry out the per-action,
 approval-gated mutation surfaces authorized by
 [`ADR-0009`](../adr/0009-google-comprehensive-mutation.md). Consumed
@@ -27,7 +27,7 @@ Use cases authorized today:
 - Show the next 5 Calendar events on the primary calendar.
 - Show the 5 most recently modified Drive files (name, modified
   time).
-- Index the full visible Gmail corpus into local memory for Wasif's
+- Index the full visible Gmail corpus into local memory for Labeeb's
   own personal-context retrieval. ADR-0028 removes the previous
   application cap and includes Spam/Trash in the memory listing.
 - Index only the ADR-0028 prioritized Drive set into local memory:
@@ -62,18 +62,18 @@ Use cases **not** authorized:
 `Authorized` — ADR-0004 (foundation, read-only surfaces),
 ADR-0006 (`gmail.send`), ADR-0009 (comprehensive mutation set).
 
-Consent is granted by Wasif via the local OAuth flow against
-Wasif's own Google account. The integration **must not** assume
+Consent is granted by Labeeb via the local OAuth flow against
+Labeeb's own Google account. The integration **must not** assume
 access to any other account. The API OAuth callback, token bootstrap,
 status check, and Google read helpers must verify the connected
-identity against `WAZ_ALLOWED_EMAIL` (`wasif.k1112@gmail.com` in the
+identity against `LABZ_ALLOWED_EMAIL` (`labeeb.k1112@gmail.com` in the
 local/default configuration). A mismatch clears the stored token,
 emits a local revocation audit entry, and surfaces a re-consent
 instruction instead of treating the integration as connected.
 
 ### Current state — bootstrap-token over-scoping
 
-Wasif's existing `GOOGLE_REFRESH_TOKEN` in his local `.env` was
+Labeeb's existing `GOOGLE_REFRESH_TOKEN` in his local `.env` was
 minted against the wider scope set (`gmail.modify`, full `calendar`,
 full `drive`) before ADR-0009 existed. Until ADR-0009 was accepted
 the bootstrap allowlist rejected that token with
@@ -83,7 +83,7 @@ scope widening). With ADR-0009 §1 accepted, the allowlist now
 matches the wider scope set, and the existing refresh token is
 accepted at bootstrap. See
 [`ADR-0009 §7`](../adr/0009-google-comprehensive-mutation.md). The
-gating layer for *what Waz can actually do* moves from "what
+gating layer for *what Labz can actually do* moves from "what
 scopes does the token carry" to "what action classes are listed in
 §5 and what does the approval gate decide" — see §10 below.
 
@@ -186,7 +186,7 @@ per ADR-0009 §3 and produces the audit-event chain in ADR-0009 §5.
 | `google.gmail.message.delete`                           | Permanent delete of a Gmail message, bypassing trash.                                         | **high**   | irreversible                        | **fresh per-action approval**            | `gmail.modify`         |
 | `google.calendar.event.create`                          | Create a new event on a calendar owned by the connected account.                              | medium     | reversible                          | per-action approval                      | `calendar`             |
 | `google.calendar.event.modify`                          | Modify time, location, description, or self-only attendee on an event with attendees `= {self}`. | medium  | reversible                          | per-action approval                      | `calendar`             |
-| `google.calendar.event.modify.shared`                   | Modify an event with any non-Wasif attendee. Externally visible.                              | **high**   | reversible-but-visible              | **fresh per-action approval**            | `calendar`             |
+| `google.calendar.event.modify.shared`                   | Modify an event with any non-Labeeb attendee. Externally visible.                              | **high**   | reversible-but-visible              | **fresh per-action approval**            | `calendar`             |
 | `google.calendar.event.delete`                          | Delete a calendar event; cancellation notices may dispatch.                                   | **high**   | irreversible                        | **fresh per-action approval**            | `calendar`             |
 | `google.drive.file.create`                              | Create a new Drive file owned by the connected account.                                       | medium     | reversible                          | per-action approval                      | `drive`                |
 | `google.drive.file.update-content`                      | Replace or append file content; prior revision recoverable.                                   | medium     | reversible (revision history)       | per-action approval                      | `drive`                |
@@ -231,7 +231,7 @@ Gmail send (`google.gmail.send.execute`) and draft-create
 attachments under the bounded contract below. Every other axis of
 ADR-0006 §7 (HTML body, CC, BCC, multi-recipient, threading)
 remains blocked. The feature is gated by
-`WAZ_GMAIL_ATTACHMENTS_LIVE` (default `false`); when off, the
+`LABZ_GMAIL_ATTACHMENTS_LIVE` (default `false`); when off, the
 upload endpoint and the `attachments` field on prepare requests
 both return `403 attachments_not_authorized`.
 
@@ -289,7 +289,7 @@ or executables requires a successor ADR.
   approval envelope's lifetime, then zero-filled and dropped on
   send / draft-create success, denial, expiry, cancel, or process
   exit (ADR-0030 §4 "Zero-fill semantics").
-- The backend refuses to boot with `WAZ_GMAIL_ATTACHMENTS_LIVE=true`
+- The backend refuses to boot with `LABZ_GMAIL_ATTACHMENTS_LIVE=true`
   if Node's `--max-old-space-size` (or `NODE_OPTIONS`-derived
   equivalent) is below `512 MB` (ADR-0030 §9.1).
 
@@ -299,7 +299,7 @@ requests per rolling 60 s` and `200 requests per rolling 24 h`
 per session. This is independent of the ADR-0006 §8 prepare-send
 budget (`10 per rolling 60 s`) — uploads are expensive and a
 saturated upload rate must not consume the prepare-send budget.
-Per-IP rate-limiting is explicitly declined (Waz is single-user
+Per-IP rate-limiting is explicitly declined (Labz is single-user
 per ADR-0007).
 
 **Two-step flow (ADR-0030 §3.1 "approach b").** The handle is the
@@ -320,7 +320,7 @@ POST /api/google/gmail/draft/prepare-create     (JSON; ADR-0009 §2 shape + atta
 POST /api/google/gmail/draft/create
 ```
 
-The upload endpoint terminates inside the Waz backend and never
+The upload endpoint terminates inside the Labz backend and never
 touches Google. It is its own action class
 (`google.gmail.attachment.stage`, **medium**-risk, no approval
 gate; see
@@ -350,7 +350,7 @@ The five-event chain shape from
 §7 is unchanged; ADR-0030 widens the *fields* recorded inside the
 chain, not the chain itself.
 
-**Env gate.** `WAZ_GMAIL_ATTACHMENTS_LIVE` defaults to `false` in
+**Env gate.** `LABZ_GMAIL_ATTACHMENTS_LIVE` defaults to `false` in
 every environment. Operators flipping it on a misconfigured
 system get a refusal-to-boot from `assertGmailAttachmentInvariants`
 (missing `gmail.modify` scope, unhealthy audit sink, heap floor
@@ -388,7 +388,7 @@ There are two revocation paths and both must work:
    - Deletes the local token file.
    - Marks the integration as `disconnected` in status.
    - Emits an audit entry of class `google.oauth.revoked-upstream`.
-2. **User clicks "Disconnect" in the Waz UI.** `POST
+2. **User clicks "Disconnect" in the Labz UI.** `POST
    /api/google/disconnect`:
    - Deletes the local token file.
    - Calls Google's `/revoke` endpoint best-effort (no
@@ -456,7 +456,7 @@ table.
 | Surface  | Authorized action classes                                                                                                                                                                                                  | Approval posture                                                                                  |
 |----------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------|
 | Gmail    | `draft.create`, `message.modify-labels`, `message.trash`, `message.delete`, `send.prepare`, `send.execute`                                                                                                                | All approval-gated. `message.delete` and `send.execute` require **fresh** approval.               |
-| Calendar | `event.create`, `event.modify` (self-only), `event.modify.shared` (any non-Wasif attendee), `event.delete`                                                                                                                | All approval-gated. `event.modify.shared` and `event.delete` require **fresh** approval.          |
+| Calendar | `event.create`, `event.modify` (self-only), `event.modify.shared` (any non-Labeeb attendee), `event.delete`                                                                                                                | All approval-gated. `event.modify.shared` and `event.delete` require **fresh** approval.          |
 | Drive    | `file.create`, `file.update-content`, `file.rename`, `file.move`, `file.delete`, `permission.modify`                                                                                                                       | All approval-gated. `file.delete` and `permission.modify` require **fresh** approval. `permission.modify` is the sole external-sharing surface. |
 | Docs     | `document.modify`                                                                                                                                                                                                          | Approval-gated. Reversible via Google's revision history.                                         |
 | Contacts | `contact.create`, `contact.modify`, `contact.delete`                                                                                                                                                                       | All approval-gated. `contact.delete` requires **fresh** approval.                                 |

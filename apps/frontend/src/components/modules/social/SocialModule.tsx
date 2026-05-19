@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { SocialPlatform, SocialSummaryResponse } from "@waz/contracts";
+import type { SocialPlatform, SocialSummaryResponse } from "@labz/contracts";
 
 import { api, errorMessage, type Loadable } from "../../../lib/api";
 import { isFocused, useFocus } from "../../focus/context";

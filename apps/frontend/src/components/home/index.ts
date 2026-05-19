@@ -1,4 +1,4 @@
-export { WazHome, WazBrandButton, isBackgroundFocusResetTarget } from "./WazHome";
+export { LabzHome, LabzBrandButton, isBackgroundFocusResetTarget } from "./LabzHome";
 export { HomeLayout } from "./HomeLayout";
 export { TopBar } from "./TopBar";
 export { ConfigErrorBanner } from "./ConfigErrorBanner";

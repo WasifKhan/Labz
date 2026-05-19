@@ -8,11 +8,10 @@ import { auditAction } from "../permissions.js";
 /**
  * Last-known compact widget state (ADR-0021).
  *
- * Lets the startup-context bundle quote "you had 12 unread emails
- * and 3 open job applications last time" without re-fetching every
- * panel synchronously on boot. Writes come from the route layer
- * after each successful widget data fetch; reads are pull-only on
- * startup.
+ * Lets the startup-context bundle quote compact recent widget state
+ * without re-fetching every panel synchronously on boot. Writes come
+ * from the route layer after each successful widget data fetch; reads
+ * are pull-only on startup.
  */
 
 const ACTOR = "backend.services.memory.widget-snapshots";
@@ -37,7 +36,7 @@ export class WidgetSnapshotService {
   ) {}
 
   set(key: string, payload: unknown): void {
-    this.allow("waz.widget.snapshot.write");
+    this.allow("labz.widget.snapshot.write");
     if (typeof key !== "string" || !key.trim()) {
       throw new ValidationError("widget snapshot key must be a non-empty string");
     }
@@ -66,7 +65,7 @@ export class WidgetSnapshotService {
       .run(k, json, now);
     auditAction(this.audit, {
       actor: ACTOR,
-      actionClass: "waz.widget.snapshot.write",
+      actionClass: "labz.widget.snapshot.write",
       target: `widget-snapshot:${k}`,
       outcome: "success",
       detail: { op: "set", payloadBytes: json.length },
@@ -74,7 +73,7 @@ export class WidgetSnapshotService {
   }
 
   list(): WidgetSnapshot[] {
-    this.allow("waz.memory.read");
+    this.allow("labz.memory.read");
     const rows = this.db
       .prepare<[], SnapshotRow>(
         "SELECT key, payload_json, captured_at FROM widget_snapshots ORDER BY captured_at DESC",

@@ -28,7 +28,7 @@ export async function ensureEmbedding(
 ): Promise<boolean> {
   if (!ctx.embeddingCfg.enabled) return false;
   if (!ctx.embedder?.isConfigured()) return false;
-  ctx.allow("waz.memory.embed.write");
+  ctx.allow("labz.memory.embed.write");
   let content = contentOverride;
   if (!content) {
     const row = ctx.db
@@ -52,7 +52,7 @@ export async function ensureEmbedding(
       // honest. Audit-logged so the operator can surface a misconfig.
       auditAction(ctx.audit, {
         actor: ACTOR,
-        actionClass: "waz.memory.embed.write",
+        actionClass: "labz.memory.embed.write",
         target: `memory:${recordId}`,
         outcome: "failure",
         detail: {
@@ -79,7 +79,7 @@ export async function ensureEmbedding(
       .run(recordId, model, dim, JSON.stringify(vec), now);
     auditAction(ctx.audit, {
       actor: ACTOR,
-      actionClass: "waz.memory.embed.write",
+      actionClass: "labz.memory.embed.write",
       target: `memory:${recordId}`,
       outcome: "success",
       detail: {
@@ -93,7 +93,7 @@ export async function ensureEmbedding(
   } catch (err) {
     auditAction(ctx.audit, {
       actor: ACTOR,
-      actionClass: "waz.memory.embed.write",
+      actionClass: "labz.memory.embed.write",
       target: `memory:${recordId}`,
       outcome: "failure",
       detail: {
@@ -110,7 +110,7 @@ export function getEmbedding(
   ctx: StoreContext,
   recordId: string,
 ): { model: string; dim: number; vector: number[] } | null {
-  ctx.allow("waz.memory.embed.read");
+  ctx.allow("labz.memory.embed.read");
   const row = ctx.db
     .prepare<[string], EmbeddingRow>(
       "SELECT record_id, model, dim, vector, created_at FROM memory_embeddings WHERE record_id = ?",
@@ -132,7 +132,7 @@ export function listIdsMissingEmbedding(
   model: string,
   limit = 1_000,
 ): string[] {
-  ctx.allow("waz.memory.embed.read");
+  ctx.allow("labz.memory.embed.read");
   const n = clampInt(limit, 1, 10_000);
   const rows = ctx.db
     .prepare<[string, number], { id: string }>(

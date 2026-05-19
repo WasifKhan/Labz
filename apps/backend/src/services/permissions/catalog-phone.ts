@@ -54,13 +54,12 @@ export const PHONE_CATALOG: Record<string, ActionDescriptor> = {
     requiresFreshApproval: false,
   },
   "phone.message.send": {
-    // Classified low-risk because the route handler treats Wasif's
-    // explicit UI click as the consent record (same rationale as the
-    // ADR-0010 / ADR-0017 jobs.application.* carve-out). Until live
-    // SMS is authorised, every send is also gated by the mock /
-    // twilio provider, which returns `state: "blocked"` for the
-    // unauthorised real-wire path. The audit entry records
-    // recipient (masked) + body length + outcome — never the body.
+    // Classified low-risk because the route handler treats Labeeb's
+    // explicit UI click as the consent record. Until live SMS is
+    // authorised, every send is also gated by the mock / twilio
+    // provider, which returns `state: "blocked"` for the unauthorised
+    // real-wire path. The audit entry records recipient (masked) +
+    // body length + outcome — never the body.
     actionClass: "phone.message.send",
     riskClass: "low",
     reversibility: "irreversible",

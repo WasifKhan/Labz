@@ -4,7 +4,7 @@ description: Execute an approved plan: write code, write tests, keep the change 
 
 # /implement
 
-Use only **after** `/plan` has produced a plan Wasif has approved.
+Use only **after** `/plan` has produced a plan Labeeb has approved.
 
 ## What it does
 

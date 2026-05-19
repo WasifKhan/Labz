@@ -8,7 +8,7 @@ import type {
   SocialPlatform,
   SocialProviderStatus,
   SocialProviderStatusResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { api, errorMessage, type Loadable } from "../../../lib/api";
 

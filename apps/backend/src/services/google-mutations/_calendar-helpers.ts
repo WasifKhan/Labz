@@ -3,7 +3,7 @@ import type {
   CalendarEventPreparePayload,
   CalendarEventTimeInput,
   CalendarEventView,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import type {
   CalendarAttendeeInput,
@@ -38,7 +38,7 @@ export function normalizeAttendee(
  * local-part-trimmed address.
  *
  * NOTE: ADR-0009 §2 also escalates a modify to the shared tier when
- * the *pre-existing* event already has non-Wasif attendees, even if
+ * the *pre-existing* event already has non-Labeeb attendees, even if
  * the modify removes them all — external invitees still see the
  * change (e.g., cancellation notices). This helper covers ONE side
  * of that OR (the post-modify set). Callers that need the full
@@ -110,7 +110,7 @@ export function renderCalendarPreview(payload: CalendarEventPreparePayload): str
     `Start: ${after.start.dateTime ?? after.start.date ?? "(unknown)"}`,
     `End:   ${after.end.dateTime ?? after.end.date ?? "(unknown)"}`,
     `Location: ${after.location ?? "(none)"}`,
-    `Attendees: ${after.attendees.length}${payload.hasExternalAttendees ? " (includes non-Wasif)" : ""}`,
+    `Attendees: ${after.attendees.length}${payload.hasExternalAttendees ? " (includes non-Labeeb)" : ""}`,
     `Structural: ${payload.structuralChangeSummary}`,
   ].join("\n");
 }

@@ -2,26 +2,26 @@
 
 - **Status:** Accepted
 - **Date:** 2026-05-15
-- **Owner:** Wasif
+- **Owner:** Labeeb
 
 ## Context
 
-Waz has been local-only since [ADR-0002](./0002-foundation-stack.md):
+Labz has been local-only since [ADR-0002](./0002-foundation-stack.md):
 single-host Docker Compose, browser at `http://localhost:5173`,
-no network exposure. Wasif now wants to use Waz from machines other
+no network exposure. Labeeb now wants to use Labz from machines other
 than his primary laptop — a phone, a second computer, a friend's
 machine — without rebuilding the local stack everywhere.
 
-The product remains [single-user](./0007-wasif-first-identity.md).
+The product remains [single-user](./0007-labeeb-first-identity.md).
 There is no multi-tenant model coming. The only requirement is:
 
-> Waz must be reachable on the public internet (eventually at a
-> domain such as `waz.ai`), but only Wasif may sign in. Every other
+> Labz must be reachable on the public internet (eventually at a
+> domain such as `labz.ai`), but only Labeeb may sign in. Every other
 > Google identity is rejected cleanly. No password / magic-link /
 > demo / guest flow exists in production.
 
 Existing root-`CLAUDE.md` rules — §5 (permissioning),
-§12 (high-risk action blocklist), §16 (Wasif-first transparency) —
+§12 (high-risk action blocklist), §16 (Labeeb-first transparency) —
 apply unchanged. This ADR is **only** about the public-hosting +
 sign-in surface; it does not weaken any existing permission rule.
 
@@ -42,7 +42,7 @@ sign-in surface; it does not weaken any existing permission rule.
    API client for login would conflate two consent screens with
    wildly different scope footprints — that conflation is rejected.
 
-3. **Allowlist of exactly one email.** `WAZ_ALLOWED_EMAIL` is the
+3. **Allowlist of exactly one email.** `LABZ_ALLOWED_EMAIL` is the
    only address permitted to authenticate. Compared
    case-insensitively after trimming. Production refuses to start
    with this unset.
@@ -57,20 +57,20 @@ sign-in surface; it does not weaken any existing permission rule.
    addition to — never instead of — the server gate.
    `NODE_ENV=development` requests that clearly originate from
    loopback (`localhost`, `127.0.0.1`, `::1`) are treated as the
-   local operator surface and receive a synthetic Wasif principal
+   local operator surface and receive a synthetic Labeeb principal
    instead of requiring OAuth.
 
 5. **Cookies.** Session cookie is `HttpOnly`,
    `SameSite=Lax` (configurable), `Secure` in production, signed
    with a >= 32-char secret. The OAuth state nonce uses a separate
    single-use cookie. Cookie `Domain` is configurable so a shared
-   parent domain (`waz.ai` + `api.waz.ai`) can be used.
+   parent domain (`labz.ai` + `api.labz.ai`) can be used.
 
 6. **Hard production guard.** A boot-time check refuses to start a
    `NODE_ENV=production` server with: missing client id / secret /
    session secret / allowed email; a session secret shorter than 32
    characters; `AUTH_COOKIE_SECURE=false`;
-   `WAZ_ENABLE_DEV_AUTH_BYPASS=true`; or no app origin / allowed
+   `LABZ_ENABLE_DEV_AUTH_BYPASS=true`; or no app origin / allowed
    origins set. Failure mode is loud and specific so the operator
    can fix the misconfigured env without reading a stack trace.
 
@@ -93,10 +93,10 @@ sign-in surface; it does not weaken any existing permission rule.
    `assertProductionAuthInvariants` is non-negotiable.
 
 10. **Existing permission model is unchanged.** The session
-    principal is always `wasif`. Risk classification, approval
+    principal is always `labeeb`. Risk classification, approval
     gates, audit logs, hard prohibitions in root `CLAUDE.md` §12 —
     all still apply. The only thing this ADR changes is *whether
-    the browser is allowed to reach Waz at all*.
+    the browser is allowed to reach Labz at all*.
 
 ## Consequences
 
@@ -104,33 +104,33 @@ sign-in surface; it does not weaken any existing permission rule.
   one for Gmail / Drive / Calendar access (ADR-0004 / 0009). Each
   has its own consent screen, its own client id / secret, its own
   redirect URI(s).
-- **A new env var surface.** `WAZ_ALLOWED_EMAIL`,
+- **A new env var surface.** `LABZ_ALLOWED_EMAIL`,
   `AUTH_GOOGLE_CLIENT_ID`, `AUTH_GOOGLE_CLIENT_SECRET`,
-  `AUTH_SESSION_SECRET`, `AUTH_LOGIN_CALLBACK_URL`, `WAZ_APP_ORIGIN`,
+  `AUTH_SESSION_SECRET`, `AUTH_LOGIN_CALLBACK_URL`, `LABZ_APP_ORIGIN`,
   `AUTH_COOKIE_*`. Documented in
   [`docs/deployment/environment-variables.md`](../deployment/environment-variables.md).
 - **Local development still works without sign-in.** Loopback
   requests in development open directly and `/api/auth/session`
-  reports a synthetic Wasif session so the SPA renders the home
+  reports a synthetic Labeeb session so the SPA renders the home
   screen. Production is unaffected.
 - **Cross-origin cookie flow.** When the frontend (Vercel) and
   backend (Render) are on different parent domains, the cookie
   needs `SameSite=None` + `Secure`. The recommended layout shares a
-  parent (`waz.ai` for the SPA, `api.waz.ai` for the backend, with
-  `AUTH_COOKIE_DOMAIN=.waz.ai`) so `SameSite=Lax` works and the
+  parent (`labz.ai` for the SPA, `api.labz.ai` for the backend, with
+  `AUTH_COOKIE_DOMAIN=.labz.ai`) so `SameSite=Lax` works and the
   OAuth top-level redirect carries cookies cleanly.
 - **Vercel preview deployments are not auto-authorised.** Each
-  preview origin must be added to `WAZ_ALLOWED_ORIGINS` (and to the
+  preview origin must be added to `LABZ_ALLOWED_ORIGINS` (and to the
   Google OAuth client's redirect URIs) to be reachable. Leaving
   this off is the safe default — previews can be tested without
   sign-in by setting up a separate dev backend.
 - **The audit log gains five new action classes.**
-  `waz.auth.login.initiated`,
-  `waz.auth.login.succeeded`,
-  `waz.auth.login.rejected_*`,
-  `waz.auth.logout`,
-  `waz.auth.request.rejected`,
-  `waz.auth.rate_limited`.
+  `labz.auth.login.initiated`,
+  `labz.auth.login.succeeded`,
+  `labz.auth.login.rejected_*`,
+  `labz.auth.logout`,
+  `labz.auth.request.rejected`,
+  `labz.auth.rate_limited`.
 
 ## Alternatives considered
 
@@ -146,7 +146,7 @@ sign-in surface; it does not weaken any existing permission rule.
   the consent screen would request the full Gmail / Drive /
   Calendar scope set just to sign in, breaking the "least-privilege
   consent" model and confusing the user.
-- **IP allowlist only.** Rejected — Wasif works from multiple
+- **IP allowlist only.** Rejected — Labeeb works from multiple
   networks, and an IP allowlist is brittle in a way an
   identity-based check isn't.
 - **A bearer-token preshared secret in the URL.** Rejected —
@@ -166,7 +166,7 @@ sign-in surface; it does not weaken any existing permission rule.
   Acceptable for a single-user system; revisit when a second
   device's session needs to be killable independently.
 - **Preview-deploy ergonomics.** Today, every Vercel preview origin
-  must be added to `WAZ_ALLOWED_ORIGINS` and the Google OAuth
+  must be added to `LABZ_ALLOWED_ORIGINS` and the Google OAuth
   client's redirect list. If preview velocity ever matters, a
-  wildcard-prefix matcher (`*.waz-frontend.vercel.app`) is the
+  wildcard-prefix matcher (`*.labz-frontend.vercel.app`) is the
   natural extension — explicitly out of scope here.

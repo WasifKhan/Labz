@@ -1,6 +1,6 @@
 # runtime/
 
-The agent runtime that will eventually host Waz's **5 conceptual agents**.
+The agent runtime that will eventually host Labz's **5 conceptual agents**.
 **Empty.** Specs exist; no code yet.
 
 ## Where the code actually lives today
@@ -27,7 +27,7 @@ arrangement is the legitimate home for these seams until an ADR moves them.
 ## Not to be confused with
 
 [`../.claude/agents/`](../.claude/agents/) — those are Claude Code
-**development** personas that build Waz. Unrelated to the runtime
+**development** personas that build Labz. Unrelated to the runtime
 agents this directory would eventually host.
 
 ## Status

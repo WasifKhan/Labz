@@ -19,7 +19,7 @@ issues `fetch()` against the backend — a hard rule fixed by
 `apps/frontend/src/lib/CLAUDE.md` ("the single fetch boundary"). The
 file has grown to **492 lines**, of which:
 
-- ~100 lines are a single `import type { … } from "@waz/contracts"`
+- ~100 lines are a single `import type { … } from "@labz/contracts"`
   block carrying roughly **95 contract symbols**.
 - ~285 lines are the `api` object — roughly **80 endpoint wrappers**
   grouped under 17 nested objects (`api.google.*`, `api.jobs.*`,
@@ -32,14 +32,14 @@ file has grown to **492 lines**, of which:
   `onUnauthorized` 401-listener registry, and `errorMessage`.
 
 Slot 0c's frontend audit examined a parallel proposal — mirroring the
-`@waz/contracts` package as a per-domain frontend re-export layer
+`@labz/contracts` package as a per-domain frontend re-export layer
 (`lib/contracts/google.ts`, `lib/contracts/jobs.ts`, …) so the FE never
-imports from `@waz/contracts` directly. The audit covered **47 files**
-under `apps/frontend/src/` that import from `@waz/contracts` and **119
+imports from `@labz/contracts` directly. The audit covered **47 files**
+under `apps/frontend/src/` that import from `@labz/contracts` and **119
 FE-declared types** that compose contract types. It found:
 
 - **Zero drift.** Every consumer uses `import type` from the bare
-  `@waz/contracts` barrel. The package ships **no runtime** — only
+  `@labz/contracts` barrel. The package ships **no runtime** — only
   type declarations — so a re-export wall would not gate anything at
   runtime, only at the `import` source-path axis.
 - **No naming collisions** between contract types and FE-local types
@@ -117,19 +117,19 @@ files. No domain is invented; no domain is dropped.
 
 ### 2. What this is NOT
 
-This split is **not** a `@waz/contracts` mirror. Contract types
-continue to be imported directly from `@waz/contracts` by every
+This split is **not** a `@labz/contracts` mirror. Contract types
+continue to be imported directly from `@labz/contracts` by every
 consumer (the 47 audit-counted files, and any future ones). Specifically:
 
-- `lib/api/_client.ts` imports `ErrorEnvelope` from `@waz/contracts`.
+- `lib/api/_client.ts` imports `ErrorEnvelope` from `@labz/contracts`.
 - Each `lib/api/<domain>.ts` file imports its request / response
-  types from `@waz/contracts`.
+  types from `@labz/contracts`.
 - Components, renderers, hooks, and tests outside `lib/api/` continue
-  to import contract types from `@waz/contracts`.
+  to import contract types from `@labz/contracts`.
 
 There is no `lib/contracts/` directory and no re-export wall. The
 audit found zero drift across 47 files / 119 FE-declared types, and
-`@waz/contracts` ships no runtime — a mirror would protect nothing
+`@labz/contracts` ships no runtime — a mirror would protect nothing
 and would add ~17 files of maintenance toil per new contract symbol.
 This ADR explicitly rejects that proposal.
 
@@ -250,7 +250,7 @@ The runtime namespace stays `api.healthMetrics` (not
 - **No functional change.** The wire calls, request / response
   shapes, error handling, 401-listener registry, and `buildUrl`
   resolution are byte-identical to today's behavior.
-- **No wire-contract change.** Backend routes and `@waz/contracts`
+- **No wire-contract change.** Backend routes and `@labz/contracts`
   types are not touched.
 - **No FE-component change required for compile.** Everything that
   imports from `@/lib/api` today continues to compile against the
@@ -265,11 +265,11 @@ The runtime namespace stays `api.healthMetrics` (not
   calls, zero new scopes, zero new integrations. It is a refactor of
   the FE's existing call surface only.
 - **No §5 / §12 / §16 weakening.** The risk-classification,
-  approval-gate, audit, retention, and Wasif-first-transparency
+  approval-gate, audit, retention, and Labeeb-first-transparency
   invariants are unaffected — this ADR does not touch any of those
   axes. The §12 "no new outbound mutation without explicit
-  authorization" list is untouched. The §16 "Wasif's own data is
-  not private from Wasif" principle is untouched.
+  authorization" list is untouched. The §16 "Labeeb's own data is
+  not private from Labeeb" principle is untouched.
 - **The Slot 0c contract-mirror proposal is explicitly rejected**
   and should not resurface without new evidence of drift or a new
   axis the type system fails to gate. Future Claude sessions
@@ -294,14 +294,14 @@ state.
 
 ## Alternatives considered
 
-1. **Mirror `@waz/contracts` as a frontend re-export wall
+1. **Mirror `@labz/contracts` as a frontend re-export wall
    (`lib/contracts/<domain>.ts`).** Rejected by the Slot 0c audit:
    zero drift across 47 consumer files and 119 FE-declared types,
    no runtime to gate (the package ships type declarations only),
    no tree-shaking benefit (`import type` is erased), no naming
    collisions. The wall would add a maintenance burden per new
    contract symbol without protecting any invariant. This ADR
-   keeps the `@waz/contracts` direct-import pattern.
+   keeps the `@labz/contracts` direct-import pattern.
 
 2. **Single-pass split that deletes `lib/api.ts` immediately.**
    Rejected for diff-review ergonomics. The two-pass approach in §6
@@ -336,10 +336,10 @@ state.
   to justify three files?). This is **a follow-up audit, not a
   pre-commitment** — the domain boundary is the canonical level of
   organisation; finer splits should be evidence-driven.
-- Slot 0c left `@waz/contracts` itself untouched. If a future
+- Slot 0c left `@labz/contracts` itself untouched. If a future
   diff-drift study finds real divergence between BE-emitted and
   FE-consumed contract shapes, the answer is to ship runtime
-  schemas in `@waz/contracts` (e.g. zod schemas), not to mirror
+  schemas in `@labz/contracts` (e.g. zod schemas), not to mirror
   type-only re-exports in `lib/contracts/`. That is a separate
   ADR if and when the evidence appears.
 - Investigate whether `lib/voice/adapters/serverTts.ts` can move

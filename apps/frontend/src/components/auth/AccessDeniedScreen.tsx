@@ -4,8 +4,8 @@
  * Shown when the OAuth flow completed but the signed-in Google
  * account is not the configured allowed email. The screen is
  * deliberately content-light: it does not name the allowed user, it
- * does not list other Waz pages, and it does not link anywhere
- * inside Waz. The only affordance is "Try again" which routes back
+ * does not list other Labz pages, and it does not link anywhere
+ * inside Labz. The only affordance is "Try again" which routes back
  * to the login surface.
  */
 export interface AccessDeniedProps {
@@ -18,7 +18,7 @@ export function AccessDeniedScreen({ reason, onTryAgain }: AccessDeniedProps): J
   return (
     <main className="auth-screen" aria-labelledby="access-denied-title">
       <div className="auth-card">
-        <div className="auth-brand" aria-hidden="true">Waz</div>
+        <div className="auth-brand" aria-hidden="true">Labz</div>
         <h1 id="access-denied-title" className="auth-title">
           Access denied
         </h1>
@@ -34,7 +34,7 @@ export function AccessDeniedScreen({ reason, onTryAgain }: AccessDeniedProps): J
 function describeReason(reason: string | null | undefined): string {
   switch (reason) {
     case "rejected_allowlist":
-      return "That Google account isn’t authorised to access this Waz deployment.";
+      return "That Google account isn’t authorised to access this Labz deployment.";
     case "rejected_email_unverified":
       return "Google reports that email as unverified, so sign-in cannot continue.";
     case "rejected_state":

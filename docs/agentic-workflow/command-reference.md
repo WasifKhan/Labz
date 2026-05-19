@@ -31,7 +31,7 @@ Each command wraps one step of the development loop.
 **New integration**
 
 ```
-/start → product-architect drafts spec + ADR (Wasif approves) →
+/start → product-architect drafts spec + ADR (Labeeb approves) →
 /plan → /implement → /validate → /review → /update-memory
 ```
 

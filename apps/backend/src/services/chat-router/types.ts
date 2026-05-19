@@ -1,4 +1,4 @@
-import type { FocusCard, MemoryScope } from "@waz/contracts";
+import type { FocusCard, MemoryScope } from "@labz/contracts";
 
 /** Names of tools the classifier may emit. */
 export type ChatToolIntent =

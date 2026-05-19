@@ -7,7 +7,6 @@ import type { GmailDraftSuggestService } from "../services/gmail-draft.js";
 import type { GoogleService } from "../services/google/index.js";
 import type { HealthService } from "../services/health.js";
 import type { IntegrationsRegistry } from "../services/integrations.js";
-import type { JobsService } from "../services/jobs.js";
 import type { ConversationService } from "../services/memory/conversation.js";
 import type { PersonalContextBootstrapService } from "../services/memory/context-bootstrap.js";
 import type { DriveTruthSyncService } from "../services/memory/drive-sync.js";
@@ -41,7 +40,6 @@ export interface BackendServices {
   gmailDraftSuggest: GmailDraftSuggestService;
   health: HealthService;
   integrations: IntegrationsRegistry;
-  jobs: JobsService;
   memoryRollup: MemoryRollupService;
   memoryStore: MemoryStoreService;
   orchestration: OrchestrationService;

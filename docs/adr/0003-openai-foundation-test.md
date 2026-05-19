@@ -2,25 +2,25 @@
 
 - **Status:** Accepted
 - **Date:** 2026-05-13
-- **Owner:** Wasif
+- **Owner:** Labeeb
 
 ## Context
 
-The foundation slice ([ADR-0002](./0002-foundation-stack.md)) gave Waz a
+The foundation slice ([ADR-0002](./0002-foundation-stack.md)) gave Labz a
 runnable backend and frontend but no LLM call path. The next foundation
-piece is a server-side, end-to-end "talk to Waz" loop:
+piece is a server-side, end-to-end "talk to Labz" loop:
 
 - The browser sends a prompt to `apps/backend/`.
 - The backend runs the request through the permission / risk-classification
   and audit-log scaffolds.
 - The backend (and only the backend) calls an LLM provider with a
-  system prompt that constrains Waz's behavior.
+  system prompt that constrains Labz's behavior.
 - The response and a redacted trace are returned to the frontend.
 
 [ADR-0001](./0001-decisions-deferred.md) item #8 deferred LLM provider
 selection and routing policy. This ADR narrowly authorizes OpenAI for
 the foundation-test path only, so the seams above can be built and
-exercised. It does **not** commit Waz to OpenAI as the production
+exercised. It does **not** commit Labz to OpenAI as the production
 provider, nor authorize OpenAI for any flow other than the test
 endpoint.
 
@@ -41,20 +41,20 @@ endpoint.
    from the browser. The frontend has no concept of which provider is
    in use.
 5. **Risk class:** The chat endpoint executes a **low-risk** action class
-   (`waz.chat.test`). Justification per
+   (`labz.chat.test`). Justification per
    [`../risk-model/action-risk-classification.md`](../risk-model/action-risk-classification.md):
    - No external system state is changed by the model call.
    - The model has no tool-use, no function-calling, no integrations.
    - The data class is "user-supplied prompt + model output"; nothing
-     from Wasif's accounts is read.
+     from Labeeb's accounts is read.
    - The system prompt explicitly tells the model it has no tools and
-     cannot act on Wasif's behalf.
+     cannot act on Labeeb's behalf.
 6. **Audit:** Every chat call produces an audit-log entry capturing the
    prompt, redacted system prompt id, model id, token usage, latency,
    and outcome. (See limitations below: audit storage is in-memory in
    this slice.)
 7. **Safety prompt:** The system prompt for the test chat states
-   that Waz is in foundation-test mode, has no tools, cannot read
+   that Labz is in foundation-test mode, has no tools, cannot read
    accounts, cannot send messages or take actions, and must surface
    anything it would "want to do" as a description rather than an
    attempt to do it. The prompt body is checked in as
@@ -71,7 +71,7 @@ What this unblocks:
 - A real, server-side, audited LLM call path that the rest of the
   backend's scaffolds (permissions, approvals, audit) can be
   validated against.
-- The frontend can render a working "talk to Waz" exchange without
+- The frontend can render a working "talk to Labz" exchange without
   any new client-side capabilities.
 
 What this **does not** unblock (still requires its own ADR):

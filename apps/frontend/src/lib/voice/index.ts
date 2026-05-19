@@ -1,6 +1,6 @@
-// Public surface for Waz's voice pipeline.
+// Public surface for Labz's voice pipeline.
 //
-// All callers in the response pipeline (WazHeader, Focus renderers,
+// All callers in the response pipeline (LabzHeader, Focus renderers,
 // future modules) import from this file only. The thin functional
 // helpers below — `speak`, `cancelSpeech`, `voiceAvailable` — are
 // stable across adapter swaps and exist for callsites that don't need
@@ -15,8 +15,8 @@ import { getVoiceAgent, type SpokenUtterance } from "./agent";
 export { getVoiceAgent, VoiceAgent } from "./agent";
 export type { SpokenUtterance } from "./agent";
 export {
-  WAZ_VOICE_PROFILE,
-  WASIF_ALIGNED_DEFAULT_PROFILE,
+  LABZ_VOICE_PROFILE,
+  LABEEB_ALIGNED_DEFAULT_PROFILE,
   VOICE_PROFILE_PRESETS,
   applyVoiceEnvOverrides,
   resolveVoiceProfileFromEnv,
@@ -37,7 +37,7 @@ export type { VoiceStatusEvent, VoiceStatusReason } from "./status";
 export { validateStartupVoice } from "./startup";
 export type { StartupVoiceGateState } from "./startup";
 
-/** Speak a short response in the active Waz voice. Silent no-op when TTS is unavailable. */
+/** Speak a short response in the active Labz voice. Silent no-op when TTS is unavailable. */
 export function speak(text: string, opts?: SpeakOptions): SpokenUtterance {
   return getVoiceAgent().speak(text, opts);
 }

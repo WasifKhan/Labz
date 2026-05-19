@@ -51,14 +51,6 @@ const DriveBrowseRenderer = lazy(() =>
     default: m.DriveBrowseRenderer,
   })),
 );
-const JobRenderer = lazy(() =>
-  import("./renderers/job").then((m) => ({ default: m.JobRenderer })),
-);
-const JobsHistoryRenderer = lazy(() =>
-  import("./renderers/JobsHistoryRenderer").then((m) => ({
-    default: m.JobsHistoryRenderer,
-  })),
-);
 const BankAccountRenderer = lazy(() =>
   import("./renderers/BankAccountRenderer").then((m) => ({
     default: m.BankAccountRenderer,
@@ -118,16 +110,6 @@ function pickRenderer(selection: FocusSelection) {
       return <DriveFileRenderer fileId={selection.id} />;
     case "drive-browse":
       return <DriveBrowseRenderer />;
-    case "job":
-      return (
-        <JobRenderer
-          canonicalId={selection.id}
-          job={selection.payload ?? null}
-          expectApplicationRun={selection.expectApplicationRun === true}
-        />
-      );
-    case "jobs-history":
-      return <JobsHistoryRenderer />;
     case "bank-account":
       return <BankAccountRenderer accountId={selection.id} account={selection.payload ?? null} />;
     case "approval":

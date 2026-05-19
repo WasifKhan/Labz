@@ -62,7 +62,7 @@ export class SessionSummarizerService {
   }
 
   async refresh(sessionId: string): Promise<RefreshResult> {
-    this.allow("waz.memory.session.summarize");
+    this.allow("labz.memory.session.summarize");
     const session = this.conversation.getSession(sessionId);
     if (!session) {
       return {
@@ -111,7 +111,7 @@ export class SessionSummarizerService {
 
     auditAction(this.audit, {
       actor: ACTOR,
-      actionClass: "waz.memory.session.summarize",
+      actionClass: "labz.memory.session.summarize",
       target: `conversation:${sessionId}`,
       outcome: "success",
       detail: {
@@ -137,7 +137,7 @@ export class SessionSummarizerService {
    * LLM quota.
    */
   async refreshRecent(limit = 5): Promise<RefreshResult[]> {
-    this.allow("waz.memory.session.summarize");
+    this.allow("labz.memory.session.summarize");
     const sessions = this.conversation.recentSessions(limit);
     const out: RefreshResult[] = [];
     for (const s of sessions) {
@@ -147,7 +147,7 @@ export class SessionSummarizerService {
       } catch (err) {
         auditAction(this.audit, {
           actor: ACTOR,
-          actionClass: "waz.memory.session.summarize",
+          actionClass: "labz.memory.session.summarize",
           target: `conversation:${s.id}`,
           outcome: "failure",
           detail: {
@@ -165,14 +165,14 @@ export class SessionSummarizerService {
   ): Promise<string> {
     const transcript = messages
       .map((m) => {
-        const role = m.role === "user" ? "Wasif" : m.role === "assistant" ? "Waz" : m.role;
+        const role = m.role === "user" ? "Labeeb" : m.role === "assistant" ? "Labz" : m.role;
         return `${role}: ${m.content.replace(/\s+/g, " ").trim().slice(0, 360)}`;
       })
       .join("\n");
     const systemPrompt = [
       "You produce a SHORT rolling summary of a single chat session.",
-      "Audience: Waz — AI Wasif. Future turns reuse this summary as prompt context.",
-      "Style: 2-4 plain-prose sentences, third-person about Wasif.",
+      "Audience: Labz — AI Labeeb. Future turns reuse this summary as prompt context.",
+      "Style: 2-4 plain-prose sentences, third-person about Labeeb.",
       "Include: current goal, recent decisions, unresolved questions, emotional tone if salient.",
       "Skip: pleasantries, model boilerplate, the contents of any system message.",
       "Never invent details outside the transcript.",
@@ -189,7 +189,7 @@ export class SessionSummarizerService {
   }
 
   private allow(actionClass: string): void {
-    const outcome = authorize({ kind: "user", id: "wasif" }, actionClass);
+    const outcome = authorize({ kind: "user", id: "labeeb" }, actionClass);
     if (outcome.decision !== "allow") {
       throw new Error(`summarizer action no longer authorized: ${actionClass}`);
     }
@@ -209,7 +209,7 @@ export function summarizerMemoryTask(
   const limit = options.limit ?? 5;
   return {
     name: "summarizer",
-    intervalEnvKey: "WAZ_MEMORY_SUMMARY_INTERVAL_MINUTES",
+    intervalEnvKey: "LABZ_MEMORY_SUMMARY_INTERVAL_MINUTES",
     async run(): Promise<MemoryTaskOutcome> {
       const results = await service.refreshRecent(limit);
       return {

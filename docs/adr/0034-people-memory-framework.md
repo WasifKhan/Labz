@@ -2,24 +2,24 @@
 
 - **Status:** Accepted
 - **Date:** 2026-05-16
-- **Owner:** product-architect (authorized in-session by Wasif)
+- **Owner:** product-architect (authorized in-session by Labeeb)
 
 ## Context
 
-Wasif asked Waz to answer questions like "who is Rohit?", "tell me
+Labeeb asked Labz to answer questions like "who is Rohit?", "tell me
 about Tariq", "who's the virgin in the group?", "tell me something
 private about Rohit", and "ok seriously, who is Tariq to us?" without
 re-explaining the same friend-group and family context each session.
-He also asked that Waz speak in shared identity language for these
+He also asked that Labz speak in shared identity language for these
 people — "our friend", "our cousin", "we met him" — never "your
-friend", "my friend", or "Wasif's friend".
+friend", "my friend", or "Labeeb's friend".
 
 The existing memory subsystem (ADR-0021) is keyword-and-semantic
 retrieval over free-form `MemoryRecord` rows in SQLite. It is the
 right substrate for organic facts pulled from Drive, Gmail, and
 extracted from conversation. It is the **wrong** substrate for a
 small, hand-curated registry of close-relationship profiles that
-Wasif wants stable, editable, and explicitly tone-shaped (joking
+Labeeb wants stable, editable, and explicitly tone-shaped (joking
 roast for friends, warm for family, with a serious-mode override).
 
 The chat router (ADR pending, see services/chat-router/) is also not
@@ -67,7 +67,7 @@ and feeds the chat system prompt on every turn.
    Multi-word aliases ("nerj the virj") win over single-word
    aliases ("nerj"). When two profiles share an alias ("Tariq"
    maps to both `tariq-friend` and `tariq-family`), the match
-   carries an `ambiguousWith` list so Waz can ask Wasif which one
+   carries an `ambiguousWith` list so Labz can ask Labeeb which one
    was meant instead of guessing.
 
 4. **Tone-mode detection.** Phrases like "on a serious note",
@@ -82,7 +82,7 @@ and feeds the chat system prompt on every turn.
 5. **Best-friend privacy.** Rohit, friend-Tariq, and group-level
    "best friend(s)" lookups resolve normally, but casual/default
    replies must not volunteer the "one of our best friends" label.
-   Waz should answer with the person and friend-group smack talk first.
+   Labz should answer with the person and friend-group smack talk first.
    The smack talk should be blunt rather than sanitized; for Rohit,
    the casual/default opener should be close to "Well first and
    foremost, Rohit is a very short man." Only serious-mode phrasing
@@ -102,7 +102,7 @@ and feeds the chat system prompt on every turn.
    roster block tells the LLM verbatim:
    *"use shared 'our' identity language: 'our friend', 'our cousin',
    'we met him'. Never 'your friend', 'my friend', or
-   'Wasif's friend'."*
+   'Labeeb's friend'."*
    The framework is not an excuse to bypass this rule — it is the
    primary place the rule lives.
 
@@ -110,7 +110,7 @@ and feeds the chat system prompt on every turn.
    roster (canonical name, group, relationship category, summary,
    traits, safety). It does **not** expose internal joke material
    for any person, nor any per-turn lookup state. The endpoint
-   audits a single `waz.people.read` entry per call (low-risk,
+   audits a single `labz.people.read` entry per call (low-risk,
    no fresh approval).
 
 9. **No durable store, no write path, no external surface.**
@@ -122,13 +122,13 @@ and feeds the chat system prompt on every turn.
 
 ## Consequences
 
-- Waz answers known-person questions instantly without waiting on
+- Labz answers known-person questions instantly without waiting on
   Drive / Gmail readiness. The chat short-circuit that says
-  "I'm still loading Wasif's personal context" is bypassed when
+  "I'm still loading Labeeb's personal context" is bypassed when
   `lookup()` matches a person (their answer is in the registry,
   not in the indexed sources).
 
-- The framework gives Wasif a single file to edit. Adding a profile
+- The framework gives Labeeb a single file to edit. Adding a profile
   is a one-file change. Adding a trait or superlative is also
   one-file — the resolver builds its index from the registry, so
   no second place needs updating.
@@ -151,8 +151,8 @@ and feeds the chat system prompt on every turn.
   client only reads `/api/people` as a roster view.
 
 - Risk model: no new risk class. The chat-time prompt injection is
-  inside the existing `waz.chat.test` envelope. The roster read
-  uses a new low-risk `waz.people.read` action class with no
+  inside the existing `labz.chat.test` envelope. The roster read
+  uses a new low-risk `labz.people.read` action class with no
   approval requirement.
 
 ## Alternatives considered
@@ -167,7 +167,7 @@ and feeds the chat system prompt on every turn.
 
 - **LLM-extracted profiles from conversation.** Rejected for now.
   Extracted profiles drift in tone, mix up which Tariq is which, and
-  cannot be inspected as a single file. Wasif explicitly wants a
+  cannot be inspected as a single file. Labeeb explicitly wants a
   hand-curated, edit-with-a-PR shape. The opportunistic
   `MemoryExtractionService` (ADR-0021) still runs for general facts;
   it just does not own this surface.
@@ -194,7 +194,7 @@ and feeds the chat system prompt on every turn.
   supersede.
 
 - Disambiguation UI for shared aliases ("Tariq"). For now the chat
-  prompt instructs Waz to ask Wasif which Tariq he means; if that
+  prompt instructs Labz to ask Labeeb which Tariq he means; if that
   becomes a frequent friction surface, the Focus Panel could offer
   a quick-pick.
 

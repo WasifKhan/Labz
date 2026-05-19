@@ -2,7 +2,7 @@ import type {
   MemoryRecord,
   MemoryRecordSource,
   MemorySourceSummary,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import type { DatabaseHandle } from "../../db/index.js";
 import type { AuditLog } from "../audit.js";
@@ -43,7 +43,7 @@ import {
  * Durable memory store (ADR-0021).
  *
  * Stores the long-lived facts, preferences, corrections, themes,
- * and ongoing projects Waz uses to behave like a continuing
+ * and ongoing projects Labz uses to behave like a continuing
  * relationship. Distinct from `user_preferences` (ADR-0015), which
  * is the flat structured key/value store for the small set of
  * reserved preference keys. Memory records are free-form and
@@ -59,7 +59,7 @@ import {
  *     relationship and diary questions often hinge on two- or
  *     three-letter names that a generic keyword filter would drop.
  *   - Personal data is the reason this store exists. There is no
- *     UX privacy barrier between Wasif and his own data (root
+ *     UX privacy barrier between Labeeb and his own data (root
  *     CLAUDE.md §16); the audit log still tracks reads so an
  *     accidental over-retrieve can be debugged.
  *

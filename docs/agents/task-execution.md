@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-Carry out concrete actions on Wasif's behalf, with every action
+Carry out concrete actions on Labeeb's behalf, with every action
 risk-classified, permission-checked, audit-logged, and — where
 appropriate — gated behind explicit approval.
 
@@ -24,7 +24,7 @@ appropriate — gated behind explicit approval.
 - Choosing whether to act at all on a given signal (Agent 5 decides).
 - Building or rewriting the personal model (Agent 2 owns memory
   writes).
-- Routing notifications to Wasif (Agent 4).
+- Routing notifications to Labeeb (Agent 4).
 
 ## 3. Responsibilities
 
@@ -46,12 +46,12 @@ appropriate — gated behind explicit approval.
 
 These are the kinds of work Task Execution will eventually be asked
 to do. None of them are implemented yet, and none are authorized to
-run automatically until Wasif explicitly enables them.
+run automatically until Labeeb explicitly enables them.
 
 - Email drafting, replying, filtering, summarization.
 - Calendar scheduling and invite management.
 - Job search tracking, opportunity surfacing.
-- GitHub repository management for the Waz codebase itself.
+- GitHub repository management for the Labz codebase itself.
 - Social media posting / replying / deleting / monitoring.
 - Personal reminders and follow-ups.
 - Wellness signal analysis (gym duration, water intake, heart-rate,
@@ -97,7 +97,7 @@ columns is at
   the approval card additionally shows each attachment's
   `filename`, `contentType`, `size`, and `sha256Prefix` verbatim
   (ADR-0030 §3.3). The agent MUST refuse to invoke either action
-  with attachments when `WAZ_GMAIL_ATTACHMENTS_LIVE=false` —
+  with attachments when `LABZ_GMAIL_ATTACHMENTS_LIVE=false` —
   both the upload endpoint and the `attachments` field return
   `403 attachments_not_authorized` in that posture, and the
   agent surfaces the refusal rather than retrying without the
@@ -108,12 +108,12 @@ columns is at
   (ADR-0030 §3.1 / §7a). **Server-synthesized attachments — the
   agent reaching for memory / calendar / drive / banking state
   and attaching the result directly — remain forbidden
-  (ADR-0030 §7a).** Only bytes uploaded by Wasif through the
+  (ADR-0030 §7a).** Only bytes uploaded by Labeeb through the
   upload endpoint may be attached; future widening requires its
   own ADR.
 - Calendar mutations (ADR-0009): `google.calendar.event.create`,
   `google.calendar.event.modify` (attendees `= {self}`),
-  `google.calendar.event.modify.shared` (any non-Wasif attendee),
+  `google.calendar.event.modify.shared` (any non-Labeeb attendee),
   `google.calendar.event.delete`.
 - Drive mutations (ADR-0009): `google.drive.file.create`,
   `google.drive.file.update-content`, `google.drive.file.rename`,
@@ -170,7 +170,7 @@ Expansion requires a new ADR.
   channel to "work around" the rejection.
 - **Partial success.** Record the partial state; if the action's
   reversibility allows, offer compensation; if not, surface to
-  Wasif.
+  Labeeb.
 - **Third-party rate-limit or transient failure.** Apply the declared
   retry policy; never silently degrade an action's specification to
   "fit" what succeeded.

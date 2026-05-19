@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { StartupContextResponse } from "@waz/contracts";
+import type { StartupContextResponse } from "@labz/contracts";
 
 import { api, type Loadable } from "../api";
 

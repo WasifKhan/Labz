@@ -4,7 +4,7 @@ import type {
   BankingHealthResponse,
   BankingSummaryResponse,
   BankingTransactionsResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 /**
  * Banking read-only routes (ADR-0008). No POST / PUT / DELETE: the

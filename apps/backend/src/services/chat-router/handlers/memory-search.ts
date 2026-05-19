@@ -1,4 +1,4 @@
-import type { FocusCard, MemoryHit, MemoryRecord, MemoryScope } from "@waz/contracts";
+import type { FocusCard, MemoryHit, MemoryRecord, MemoryScope } from "@labz/contracts";
 
 import type { MemoryStoreService } from "../../memory/store.js";
 

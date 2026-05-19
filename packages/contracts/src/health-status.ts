@@ -4,14 +4,14 @@ import type { LayerStatus } from "./common.js";
 
 export interface HealthResponse {
   status: "ok";
-  service: "waz-backend";
+  service: "labz-backend";
   version: string;
   uptimeSeconds: number;
   timestamp: string;
 }
 
 export interface StatusResponse {
-  service: "waz-backend";
+  service: "labz-backend";
   environment: "development" | "production" | "test";
   layers: {
     auth: LayerStatus;
@@ -21,7 +21,7 @@ export interface StatusResponse {
     llm: LayerStatus;
     audit: LayerStatus;
     approvals: LayerStatus;
-    /** Identity + per-source readiness for Wasif-first personal context (ADR-0007). */
+    /** Identity + per-source readiness for Labeeb-first personal context (ADR-0007). */
     personal: PersonalContextStatus;
   };
   authorizedIntegrations: string[];
@@ -38,7 +38,7 @@ export interface StatusResponse {
 }
 
 /**
- * Status of Wasif-first personal context. Reports identity load state
+ * Status of Labeeb-first personal context. Reports identity load state
  * and per-source readiness so the frontend can show a single, clear
  * error when something required is broken.
  */

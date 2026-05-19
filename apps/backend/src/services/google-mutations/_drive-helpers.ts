@@ -1,4 +1,4 @@
-import type { DrivePermissionDiff } from "@waz/contracts";
+import type { DrivePermissionDiff } from "@labz/contracts";
 
 import { ValidationError } from "../../errors.js";
 import type {

@@ -16,16 +16,16 @@ describe("_helpers/config testConfig", () => {
     assert.equal(c.nodeEnv, "test");
     assert.equal(c.database.sqlitePath, ":memory:");
     assert.equal(c.llm.openaiConfigured, false);
+    assert.equal(c.llm.promptProvider, "openai");
+    assert.equal(c.llm.voiceProvider, "server");
     assert.equal(c.google.configured, false);
     assert.equal(c.google.attachmentsLive, false);
-    assert.equal(c.jobs.liveFetch, false);
-    assert.equal(c.jobs.submissionsAuthorized, false);
     assert.equal(c.weather.provider, "none");
     assert.equal(c.banking.provider, "none");
     assert.equal(c.phone.provider, "none");
     assert.equal(c.health.provider, "none");
-    assert.equal(c.captcha.live, false);
     assert.equal(c.auth.configured, false);
+    assert.equal(c.auth.provider, "google");
     assert.equal(c.auth.devBypass, false);
     assert.equal(c.memory.extractionEnabled, false);
     assert.equal(c.memory.embeddings.enabled, false);
@@ -40,11 +40,10 @@ describe("_helpers/config testConfig", () => {
 
   it("safe-default integrations are all OFF — no live external surface", () => {
     const c = testConfig();
-    // Hard-rule guard: a stale helper that defaults to `liveFetch: true`
-    // would be a regression — fixture-mode is the only safe test default.
-    assert.equal(c.jobs.liveFetch, false);
-    assert.equal(c.jobs.submissionsAuthorized, false);
-    assert.equal(c.captcha.live, false);
+    // Hard-rule guard: safe defaults must not enable external providers.
     assert.equal(c.google.attachmentsLive, false);
+    assert.equal(c.banking.provider, "none");
+    assert.equal(c.phone.provider, "none");
+    assert.equal(c.health.provider, "none");
   });
 });

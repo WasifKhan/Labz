@@ -1,4 +1,4 @@
-# Waz Home Layout — Horizontal Command Center
+# Labz Home Layout — Horizontal Command Center
 
 **Status:** Active. Governs the home-page architecture. Companion to
 the constitutional rule in
@@ -8,12 +8,12 @@ the constitutional rule in
 
 ## 1. Why this exists
 
-The Waz home page is a **personal AI operating system surface**, not a
-SaaS dashboard. Waz is AI Wasif; the surface is where real Wasif works
+The Labz home page is a **personal AI operating system surface**, not a
+SaaS dashboard. Labz is AI Labeeb; the surface is where real Labeeb works
 with his AI replica / delegate. It is used in a maximized browser on a
 wide screen, the same way a user would treat a primary monitor. The
-product's spatial metaphor — Waz at the center, modules within reach —
-is the thing that makes Waz feel different from a webpage.
+product's spatial metaphor — Labz at the center, modules within reach —
+is the thing that makes Labz feel different from a webpage.
 
 The rule below exists because the natural drift of a React app with
 many data sources is a long vertical feed (`<header>` + N panels in a
@@ -44,50 +44,50 @@ resist it.
 Grid (CSS): three columns sized
 `minmax(280, 0.9fr) minmax(560, 1.6fr) minmax(300, 1fr)`. The page
 itself does not scroll (`html, body { overflow: hidden }` via
-`.waz-home`'s `overflow: hidden`); each rail manages its own vertical
+`.labz-home`'s `overflow: hidden`); each rail manages its own vertical
 overflow.
 
 The central column is a flex column whose first child is the
-**Waz header** (`waz-header`) and whose second child is the
-**Focus Panel** (`focus-panel`). The Waz header is always visible:
-there is no "Back to Waz" navigation pattern. Opened content (an
+**Labz header** (`labz-header`) and whose second child is the
+**Focus Panel** (`focus-panel`). The Labz header is always visible:
+there is no "Back to Labz" navigation pattern. Opened content (an
 email, a calendar event, a job posting, a draft, a sub-flow) renders
-inside the Focus Panel below Waz, never displacing him.
+inside the Focus Panel below Labz, never displacing him.
 
-## 3. The Waz header
+## 3. The Labz header
 
-`apps/frontend/src/components/command/WazHeader.tsx` is the always-on
+`apps/frontend/src/components/command/LabzHeader.tsx` is the always-on
 command surface. It contains:
 
-- **WazPresence orb** (size 56) — visualises the agent state
+- **LabzPresence orb** (size 56) — visualises the agent state
   (`idle`, `thinking`, `listening`, `speaking`, `attention`, `error`).
 - **Command input** (textarea, single-line on render) — typed input
-  is parsed by `command/parser.ts` and routed by `WazHeader.dispatch()`.
+  is parsed by `command/parser.ts` and routed by `LabzHeader.dispatch()`.
 - **Voice mic button** — opt-in Web Speech API. Rendered only when the
   platform exposes `SpeechRecognition` / `webkitSpeechRecognition`.
   On click, ADR-0032 runs a short local voice-similarity check in
   parallel with recognition before the transcript can enter command
   parsing or chat. ADR-0033 also starts passive recognition while the
   command center is visible; only transcripts directly addressed to
-  Waz and shaped like prompts become candidates.
+  Labz and shaped like prompts become candidates.
 - **Send button** — submits the current input.
 - **Reply line** (compact, optional) — surfaces chat responses,
   errors, and transient state hints (`thinking…`, `listening…`).
 
-The header does not carry helper microcopy ("Speak to Waz",
-"Ask Waz anything", "Press Enter to send", "Audio"). Waz is AI Wasif
-and personal software for real Wasif — the interface assumes he knows
+The header does not carry helper microcopy ("Speak to Labz",
+"Ask Labz anything", "Press Enter to send", "Audio"). Labz is AI Labeeb
+and personal software for real Labeeb — the interface assumes he knows
 what the inputs do.
 
 ### Appearance system
 
 The command center has an app-wide appearance provider:
 
-- **Dark mode is the default** and remains the primary Waz command-
+- **Dark mode is the default** and remains the primary Labz command-
   center experience.
 - **Light mode is first-class** and uses explicit surface/text/border
   tokens rather than a quick inversion.
-- **WazBall visual themes** are selectable color families. Each
+- **LabzBall visual themes** are selectable color families. Each
   selected family owns a dark and light token pair so the selected
   identity color survives mode changes while adapting to the active
   app mode.
@@ -97,13 +97,13 @@ The command center has an app-wide appearance provider:
 
 These are local appearance preferences, not personal-memory facts.
 They are persisted in browser storage via the frontend appearance
-provider, and new WazBall color families should be added through the
-central WazBall token list rather than scattered CSS overrides.
+provider, and new LabzBall color families should be added through the
+central LabzBall token list rather than scattered CSS overrides.
 
 ### Wakeup greeting
 
-On first load Waz greets Wasif with a short, warm, slightly
-spontaneous line ("Morning, Wasif. I've got the dashboard warmed
+On first load Labz greets Labeeb with a short, warm, slightly
+spontaneous line ("Morning, Labeeb. I've got the dashboard warmed
 up.") rendered in the reply slot — the same compact area chat
 responses use, so the greeting never adds a new vertical row to the
 home page (root [`CLAUDE.md`](../../CLAUDE.md) §13).
@@ -133,7 +133,7 @@ pending approvals) against an **800ms cap**:
 - Fetch errors are deliberately swallowed; a failed approvals
   call must not block or change the greeting.
 - The greeting is generated **exactly once per mount**.
-  Late-arriving data is discarded, and `WazHeader` ignores prop
+  Late-arriving data is discarded, and `LabzHeader` ignores prop
   changes after the first non-null greeting — the wakeup line
   must not flicker as data streams in.
 - The hook accepts `skipFetches: true` (e.g., when the backend is
@@ -181,7 +181,7 @@ elections, headlines, attacks, or markets.
 
 If the platform exposes Web Speech TTS, the greeting is spoken **at
 most once per browser session**. A module-level latch in
-`WazHeader.tsx` (`wakeupSpoken`) survives React StrictMode double-
+`LabzHeader.tsx` (`wakeupSpoken`) survives React StrictMode double-
 mounts and Vite hot-reloads so dev iteration doesn't produce
 repeated utterances. Voice is gated on
 `document.visibilityState !== "hidden"` so a backgrounded tab on
@@ -207,7 +207,7 @@ Three input modes share one dispatch path:
 | Mode               | Trigger                                  |
 |--------------------|------------------------------------------|
 | Typed text         | Type into the textarea, press Enter.     |
-| Voice (passive)    | Address Waz by name, speak a prompt, voice gate passes. |
+| Voice (passive)    | Address Labz by name, speak a prompt, voice gate passes. |
 | Voice (mic)        | Click the mic, speak, voice gate passes, recognition fires. |
 | Programmatic       | `dispatch()` called internally.          |
 
@@ -236,7 +236,7 @@ The header's `dispatch()` reads the registry at command time, so
 "send the email" while a Gmail message is focused triggers that
 renderer's `onSend()`. The renderer is the **source of truth** for
 each action — the header never duplicates state. When no handler is
-registered for the intent, the input falls through to chat so Waz
+registered for the intent, the input falls through to chat so Labz
 can explain ("there's no draft to send right now").
 
 ### Active-context provider (ADR-0015)
@@ -255,7 +255,7 @@ type ActiveContextDescriptor =
   | { kind: "generic"; label; onModify? };
 ```
 
-The Waz parser uses this in two ways:
+The Labz parser uses this in two ways:
 
 - When an `onModify` is present, natural-language instructions that
   aren't recognised verbs (`make it more concise`, `say I only want
@@ -289,17 +289,17 @@ match.
 
 Voice is owned by the **Voice Agent** in
 `apps/frontend/src/lib/voice/`. It is the single source of truth for
-how Waz sounds — provider-agnostic profile + adapter pattern.
+how Labz sounds — provider-agnostic profile + adapter pattern.
 **ADR-0020** (superseded by **ADR-0029**) pins neural TTS
 (`POST /api/voice/speak`) as the active adapter via
 `ServerTtsAdapter`. The backend resolver picks the provider from
 credentials: **ElevenLabs** when `ELEVENLABS_API_KEY` is set (the
-default), **OpenAI** otherwise; `WAZ_TTS_PROVIDER=openai|elevenlabs`
+default), **OpenAI** otherwise; `LABZ_TTS_PROVIDER=openai|elevenlabs`
 forces a specific provider. Web Speech remains shipped as the silent
 fallback when the backend is unreachable, the selected provider's
 key is unset, or the operator forces `VITE_VOICE_ADAPTER=web-speech`.
 
-Voice output is a required startup capability. Waz must not complete
+Voice output is a required startup capability. Labz must not complete
 startup into the command center unless the practical playback path has
 been validated as working, or the user is placed into a clear voice
 permission / recovery flow. Localhost may optimistically start with
@@ -310,13 +310,13 @@ silent enhancement failure.
 
 The agent's responsibilities:
 
-- Hold the active `VoiceProfile` (the Waz vocal character — chill,
+- Hold the active `VoiceProfile` (the Labz vocal character — chill,
   laid-back, **young-adult Canadian (Toronto-area) masculine**
   voice, unhurried and conversational like a friend talking rather
   than a polished assistant or news-anchor, lightly playful with a
   small dry smile in the voice, no British / Australian accent, no
   theatrical energy, no celebrity imitation — defined in
-  `voice/profile.ts`, persona id `waz.chill-toronto.v1`). On the
+  `voice/profile.ts`, persona id `labz.chill-toronto.v1`). On the
   ElevenLabs path (default) the profile's `stylePrompt` is *not*
   consumed — ElevenLabs has no `instructions` surface; tone is
   shaped through voice id (`nPczCjzI2devNBz1zQrb` "Brian", a smooth
@@ -331,7 +331,7 @@ The agent's responsibilities:
   ignores the prompt and reads news-anchor by design; that's a
   documented degradation, not a regression. The matching *written* tone lives on the backend in
   `apps/backend/src/services/persona.ts` and is injected into the
-  chat system prompt so the lines Waz writes (then speaks) carry
+  chat system prompt so the lines Labz writes (then speaks) carry
   the same casual / banter posture and the same hard guardrails
   against slurs, mean put-downs, and protected-attribute teasing.
 - Prepare text for speech without semantic change (`voice/prepare.ts`):
@@ -342,9 +342,9 @@ The agent's responsibilities:
   sample, derive acoustic features locally, call `/api/voice/verify`,
   and block the transcript unless the backend passes the similarity
   check.
-- Run passive listening (`voice/passive.ts` + `WazHeader`) while the
+- Run passive listening (`voice/passive.ts` + `LabzHeader`) while the
   command center is visible. Background speech is dropped locally
-  unless it starts with a Waz / AI Wasif wake phrase and the remaining
+  unless it starts with a Labz / AI Labeeb wake phrase and the remaining
   text looks like a command or question.
 - Validate startup voice by synthesizing and playing a short utterance
   through the active adapter before the main experience mounts.
@@ -365,7 +365,7 @@ state changes — never narration:
 | `GmailMessageRenderer` send failed           | "That failed."         |
 | `JobRenderer` apply succeeded                | "Application started." |
 | `JobRenderer` apply failed                   | "That failed."         |
-| `WazHeader` chat reply (when TTS supported)  | the response, prepared |
+| `LabzHeader` chat reply (when TTS supported)  | the response, prepared |
 
 `ServerTtsAdapter` (ADR-0020 → ADR-0029, the default) `POST`s the
 prepared utterance and `styleDirectionFor(profile)` to
@@ -376,12 +376,12 @@ public-catalog voices; no cloned voices, no celebrity imitation. The
 backend returns binary audio (`audio/mpeg` by default); the adapter
 plays it via a single managed `HTMLAudioElement`. Each provider's API
 key is read only in the backend; the browser never sees either. Every
-call is risk-classed `waz.voice.speak` (low / reversible) and audited
+call is risk-classed `labz.voice.speak` (low / reversible) and audited
 with `target` reflecting the provider actually called; the audit
 detail stores metadata only — never the input text and never the
 audio.
 
-Spoken input has two local gates (ADR-0032 + ADR-0033). `WazHeader`
+Spoken input has two local gates (ADR-0032 + ADR-0033). `LabzHeader`
 starts passive continuous recognition while the command center is
 mounted and visible, and it starts a one-shot recognition pass when
 the mic is clicked. Passive transcripts are filtered locally by
@@ -390,10 +390,10 @@ conversation, incidental speech, and wake-word fragments are dropped.
 Candidate transcripts then run `verifyVoiceBeforeCommand()`. The
 browser derives a minimized feature vector locally; raw microphone
 audio never leaves the browser. The backend route `/api/voice/verify`
-scores the features against Waz's active voice profile, audits score /
+scores the features against Labz's active voice profile, audits score /
 threshold / reason / rounded feature metadata, and returns a pass/fail
 verdict. If it fails, the transcript is not sent to command parsing or
-`/api/chat`; Waz responds only with `Sorry, I only talk to Wasif`.
+`/api/chat`; Labz responds only with `Sorry, I only talk to Labeeb`.
 
 If the server adapter is unreachable (no backend / 503 / network
 down), the Voice Agent falls back to `WebSpeechAdapter`, which
@@ -405,20 +405,20 @@ conversational young-adult-sounding Microsoft Natural / Online voices
 Davis, Jason), then macOS classics. UK / AU voices (`Daniel`,
 `Oliver`, `Arthur`, `Tony`, `Ryan`, `James`) are excluded by both the
 hint list and the locale filter, which fixed the regression where
-Waz read as a British man. The profile's abstract delivery params
+Labz read as a British man. The profile's abstract delivery params
 (`pitch`, `rate`, `volume`) map to the Web Speech utterance.
 
 The public API (`speak`, `voiceAvailable`, `cancelSpeech`,
 `getVoiceAgent`, `validateStartupVoice`) is intentionally narrow —
 adapter swaps are internal. Runtime acknowledgements after startup
 still never throw into chat or renderer action paths, but startup is
-different: Waz blocks at `StartupVoiceGate` until voice is validated
+different: Labz blocks at `StartupVoiceGate` until voice is validated
 or a recovery action is shown.
 
 Local development permission policy lives in
 [`apps/frontend/src/lib/localPermissions.ts`](../../apps/frontend/src/lib/localPermissions.ts).
 When the browser origin is `localhost`, `*.localhost`, or loopback
-(`127.0.0.0/8`, `::1`), Waz initializes app-level voice permissions
+(`127.0.0.0/8`, `::1`), Labz initializes app-level voice permissions
 as granted so refreshing the Vite app does not re-enter a muted or
 permission-pending state. This is an app-level development policy
 only: browser / OS restrictions still win, and production / deployed
@@ -426,7 +426,7 @@ origins keep the normal permission-aware posture. Voice startup logs
 separate app permission state, provider failures, audio-engine
 initialization, browser blocking, and autoplay/user-gesture failures.
 If autoplay blocks startup playback, `ServerTtsAdapter` keeps the
-already-fetched audio and `StartupVoiceGate` shows "Enable Waz voice"
+already-fetched audio and `StartupVoiceGate` shows "Enable Labz voice"
 so the click can retry playback immediately from a user gesture. The
 command center mounts only after that retry succeeds. The header's
 compact sound action remains as a post-startup recovery affordance for
@@ -434,28 +434,28 @@ route transitions or later browser playback interruptions.
 
 Manual localhost validation for voice startup:
 
-1. Fresh page load at `http://localhost:5173`: Waz must either speak
+1. Fresh page load at `http://localhost:5173`: Labz must either speak
    the startup validation utterance and enter the command center, or
    stop on the voice recovery UI.
 2. Hard refresh: the same gate must run again; no silent command-center
    entry is allowed.
-3. Refresh after prior browser permission / user activation: Waz may
+3. Refresh after prior browser permission / user activation: Labz may
    pass the gate automatically only after playback succeeds.
-4. Refresh after browser denial or permissions-policy block: Waz must
+4. Refresh after browser denial or permissions-policy block: Labz must
    show the permission / recovery state and keep the command center
    blocked.
-5. Autoplay-blocked state: Waz must show "Enable Waz voice"; clicking
+5. Autoplay-blocked state: Labz must show "Enable Labz voice"; clicking
    it must retry the already-fetched startup audio and then continue
    only after playback succeeds.
 6. Route transition or focus-panel change after startup: voice remains
    on the validated adapter and short acknowledgements still speak.
-7. Provider or playback failure: Waz either falls back to another
+7. Provider or playback failure: Labz either falls back to another
    validated adapter or keeps startup in the recovery UI with a retry.
 
 ## 4. The Focus Panel
 
 The Focus Panel (`apps/frontend/src/components/focus/FocusPanel.tsx`)
-is the content surface beneath the Waz header. It is **generic** — it
+is the content surface beneath the Labz header. It is **generic** — it
 knows nothing about Gmail, Calendar, Drive, Jobs, Banking, or any
 other module.
 
@@ -484,25 +484,25 @@ are **chat-router-dispatched** (`apps/backend/src/services/chat-router/`).
 A two-pass chat router classifies the user's free-text prompt, runs
 the matching deterministic handler server-side (identity is resolved
 in `gmail-compose`; calendar / memory data is gathered), and returns
-a `FocusCard` on the chat response. `WazHeader.focusCardToSelection`
+a `FocusCard` on the chat response. `LabzHeader.focusCardToSelection`
 maps that card onto a `FocusSelection`. Send (Gmail) still routes
 through the ADR-0006 fresh-per-call approval card; the chat router
 only previews.
 
 The `profile` kind is the one well-known singleton — the id is fixed
-(`wasif`) and the renderer reads identity / linked accounts / source
+(`labeeb`) and the renderer reads identity / linked accounts / source
 readiness from `/api/status` + `/api/google/status`. Sensitive
 attributes (age, gender, DOB, …) are intentionally **not** part of
 the local profile and are not displayed — root `CLAUDE.md` §6 forbids
 inventing them.
 
 `FocusState = FocusSelection | null`. `null` is the idle state and
-renders a calm, decorative WazPresence orb (no helper copy) inside
+renders a calm, decorative LabzPresence orb (no helper copy) inside
 the panel body. Fresh page/app instances always start at `null`,
 regardless of any stale URL hash from a previous run; the hash is
 only an in-session navigation aid after the command center mounts.
 Clearing focus (Escape, or a `clear` command) brings the panel back
-to idle — but Waz never leaves the screen because the header above is
+to idle — but Labz never leaves the screen because the header above is
 the permanent home for the agent.
 
 The visible chat log in the idle panel is also current-live-session
@@ -510,7 +510,7 @@ state. It is intentionally not restored from `conversation_messages`
 on refresh. The backend persists conversation rows for memory,
 summaries, auditability, and explicit history surfaces, but the main
 widget sends the first chat after a refresh without a previously
-latched `sessionId`, so Wasif sees a clean Waz instance.
+latched `sessionId`, so Labeeb sees a clean Labz instance.
 
 ### Renderers
 
@@ -543,7 +543,7 @@ Each renderer:
    `useCommand().registerHandlers(...)` and speak short utterances on
    success / failure.
 
-No edits to `FocusPanel.tsx`, `WazHeader.tsx`, or `App.tsx` are
+No edits to `FocusPanel.tsx`, `LabzHeader.tsx`, or `App.tsx` are
 required.
 
 ## 5. Rail modules
@@ -553,7 +553,7 @@ left or right rail. Today's modules:
 
 | Module     | File                                                          | Rail   | Click dispatches                |
 |------------|---------------------------------------------------------------|--------|---------------------------------|
-| Identity   | `components/home/WazHome.tsx` (`IdentityEntry`)               | Top bar | `profile`                      |
+| Identity   | `components/home/LabzHome.tsx` (`IdentityEntry`)               | Top bar | `profile`                      |
 | Google     | `components/GoogleWorkspace.tsx` (`GoogleRails`)              | Left   | `gmail-message` / `calendar-event` / `drive-file` |
 | Jobs       | `components/modules/JobsModule.tsx`                           | Right  | `job` (rail click opens detail; inline Apply button **also** focuses the job and runs the apply workflow inside the Focus Panel) |
 | Finance    | `components/modules/FinanceModule.tsx`                        | Left   | `bank-account`                  |
@@ -563,7 +563,7 @@ left or right rail. Today's modules:
 ### Identity entry
 
 The left-rail identity surface is **not** a multi-row card. It is a
-single compact pill (`IdentityEntry`) showing Wasif's display name
+single compact pill (`IdentityEntry`) showing Labeeb's display name
 that opens the full profile in the Focus Panel via `kind: "profile"`.
 The earlier `IdentityStrip` (email + Google address as rail rows) was
 constitutional clutter — detail belongs in the Focus Panel.
@@ -593,7 +593,7 @@ inline with the title. The active tab drives the `unread` query on
 `GET /api/google/gmail/recent` (`unread=1` swaps the upstream Gmail
 `q` from `in:inbox` to `in:inbox is:unread`) — never client-side
 filtering. Switching tabs refetches the rail but leaves the Focus
-Panel's selection untouched. When Waz successfully sends a reply,
+Panel's selection untouched. When Labz successfully sends a reply,
 the backend strips the UNREAD label from the original message and
 the rail re-fetches via the shared `InboxRefreshProvider` so the
 just-replied-to message disappears from the Unread view without an
@@ -602,7 +602,7 @@ there is audited as `google.gmail.message.mark-read` outcome
 `failure` and surfaced in `GmailSendResponse.reason`, but it never
 reverses the send.
 
-The rail **defaults to the Unread tab** so Wasif lands on what
+The rail **defaults to the Unread tab** so Labeeb lands on what
 actually needs attention. The first Unread fetch decides whether
 that default sticks: if it returns zero items we silently flip to
 All, exactly once per mount, so a quiet inbox never opens onto an
@@ -740,13 +740,13 @@ These are constitutional violations
 - A layout that requires a new vertical row each time a module is
   added.
 - Brittle hard-coded N-panel grids that can't accept N+1.
-- **Reintroducing "Back to Waz" navigation.** Waz is persistent at
+- **Reintroducing "Back to Labz" navigation.** Labz is persistent at
   the top of the workspace; opened content renders beneath the
-  header. A "go back to the Waz page" affordance is a category
+  header. A "go back to the Labz page" affordance is a category
   error.
-- **Onboarding microcopy on the home page.** Waz is personal
-  software for Wasif; the interface assumes he knows what each
-  surface is. "Speak to Waz", "Ask Waz anything", and similar
+- **Onboarding microcopy on the home page.** Labz is personal
+  software for Labeeb; the interface assumes he knows what each
+  surface is. "Speak to Labz", "Ask Labz anything", and similar
   helper text do not belong here.
 - **Verbose voice narration.** Voice utterances are short
   acknowledgements after meaningful state changes — never
@@ -754,7 +754,7 @@ These are constitutional violations
 
 A change that turns the home screen into a vertical feed, introduces
 a parallel "details panel" outside the Focus Panel, restores a
-"Back to Waz" pattern, or adds onboarding microcopy must be rejected
+"Back to Labz" pattern, or adds onboarding microcopy must be rejected
 at code review.
 
 ## 7. Responsive degradation

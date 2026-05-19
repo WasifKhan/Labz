@@ -6,7 +6,7 @@ import type {
   SocialPlatform,
   SocialPost,
   SocialProviderStatus,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 /**
  * Common interface implemented by every social provider (Instagram,

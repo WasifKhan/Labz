@@ -28,7 +28,7 @@ import { GoogleService } from "../src/services/google/index.js";
  */
 
 function freshTokenDir(): string {
-  return mkdtempSync(join(tmpdir(), "waz-google-"));
+  return mkdtempSync(join(tmpdir(), "labz-google-"));
 }
 
 function baseConfig(overrides: Partial<AppConfig> = {}): AppConfig {
@@ -96,13 +96,12 @@ function baseConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       linkedinUrl: null,
       portfolioUrl: null,
       githubUrl: null,
-      resumeNameHint: "resume",
     },
     ...overrides,
   };
 }
 
-const WASIF_EMAIL = "wasif.k1112@gmail.com";
+const LABEEB_EMAIL = "labeeb.k1112@gmail.com";
 
 function googleConfiguredConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   return baseConfig({
@@ -118,9 +117,9 @@ function googleConfiguredConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     },
     applicant: {
       ...baseConfig().applicant,
-      firstName: "Wasif",
+      firstName: "Labeeb",
       lastName: "K",
-      email: WASIF_EMAIL,
+      email: LABEEB_EMAIL,
     },
     auth: {
       configured: true,
@@ -130,9 +129,9 @@ function googleConfiguredConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       postLoginRedirect: "http://localhost:5173/",
       postLoginFailureRedirect: "http://localhost:5173/access-denied",
       loginPageUrl: "http://localhost:5173/login",
-      allowedEmail: WASIF_EMAIL,
+      allowedEmail: LABEEB_EMAIL,
       sessionSecret: "a".repeat(48),
-      cookieName: "waz_session",
+      cookieName: "labz_session",
       cookieDomain: null,
       cookieSecure: false,
       cookieSameSite: "lax",
@@ -363,7 +362,7 @@ describe("Google integration — configured, disconnected", () => {
 });
 
 describe("Google API OAuth account restriction", () => {
-  it("clears stored API tokens when the connected Google identity is not Wasif", async () => {
+  it("clears stored API tokens when the connected Google identity is not Labeeb", async () => {
     const store = new InMemoryTokenStore();
     await store.save({
       accessToken: "access-token",
@@ -391,7 +390,7 @@ describe("Google API OAuth account restriction", () => {
     const status = await svc.status();
 
     assert.equal(status.state, "error");
-    assert.match(status.reason, /only accepts wasif\.k1112@gmail\.com/i);
+    assert.match(status.reason, /only accepts labeeb\.k1112@gmail\.com/i);
     assert.equal(await store.load(), null, "wrong-account API tokens must be cleared");
     const entries = audit.list({ limit: 20 }).entries;
     assert.ok(
@@ -404,7 +403,7 @@ describe("Google API OAuth account restriction", () => {
     );
   });
 
-  it("rejects OAuth callbacks for any Google API account other than Wasif", async () => {
+  it("rejects OAuth callbacks for any Google API account other than Labeeb", async () => {
     const store = new InMemoryTokenStore();
     const oauth = new GoogleOAuthClient(
       {
@@ -450,7 +449,7 @@ describe("Google API OAuth account restriction", () => {
 
     assert.equal(result.ok, false);
     if (!result.ok) {
-      assert.match(result.reason, /only accepts wasif\.k1112@gmail\.com/i);
+      assert.match(result.reason, /only accepts labeeb\.k1112@gmail\.com/i);
     }
     assert.equal(await store.load(), null, "callback must not leave wrong-account tokens stored");
   });

@@ -3,7 +3,7 @@ import type {
   ApprovalDecisionRequest,
   ApprovalDecisionResponse,
   ApprovalsListResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { NotFoundError, ValidationError } from "../errors.js";
 import { jsonObject } from "./_body.js";

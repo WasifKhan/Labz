@@ -24,7 +24,7 @@ wiring, and the background-worker runtime.
    explicitly lifted for those actions.
 5. **Rotation and revocation are exercised in CI**, not assumed.
 6. **Deploy must be reversible.** Or its irreversibility is
-   documented and Wasif-acknowledged before shipping.
+   documented and Labeeb-acknowledged before shipping.
 
 ## Allowed responsibilities
 

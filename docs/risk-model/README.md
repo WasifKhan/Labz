@@ -1,8 +1,8 @@
 # Action Risk Model
 
-Waz classifies every action it can take by **risk**. The classification
+Labz classifies every action it can take by **risk**. The classification
 determines whether the action runs immediately, requires approval, or
-requires *fresh* per-action approval. This is the heart of Waz's
+requires *fresh* per-action approval. This is the heart of Labz's
 human-in-the-loop posture.
 
 ## Contents

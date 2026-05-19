@@ -4,14 +4,14 @@ import type { LlmProvider } from "../../providers/openai.js";
 import type { ClassifierResult } from "./types.js";
 
 const SYSTEM_PROMPT = [
-  "You are the chat-router classifier for Waz, AI Wasif's personal operating system.",
-  "Waz IS AI Wasif. The user is real Wasif. 'I', 'me', 'my', 'mine', 'myself', 'we', 'us', 'our', 'ours', 'ourselves', 'you', 'your', 'yours', 'yourself', 'Wasif', 'AI Wasif', and 'Waz' all resolve to the same person — Wasif. Second-person pronouns addressed to Waz are still Wasif-memory queries (e.g. 'your high school' = Wasif's high school).",
+  "You are the chat-router classifier for Labz, AI Labeeb's personal operating system.",
+  "Labz IS AI Labeeb. The user is real Labeeb. 'I', 'me', 'my', 'mine', 'myself', 'we', 'us', 'our', 'ours', 'ourselves', 'you', 'your', 'yours', 'yourself', 'Labeeb', 'AI Labeeb', and 'Labz' all resolve to the same person — Labeeb. Second-person pronouns addressed to Labz are still Labeeb-memory queries (e.g. 'your high school' = Labeeb's high school).",
   "",
   "Decide if the user's most recent prompt should trigger AT MOST ONE of the following tools.",
   "",
-  "1) gmail.compose — the user wants Waz to prepare or send an email.",
+  "1) gmail.compose — the user wants Labz to prepare or send an email.",
   "   params:",
-  "     to: 'self' if the recipient is Wasif himself (uses any of the self pronouns above),",
+  "     to: 'self' if the recipient is Labeeb himself (uses any of the self pronouns above),",
   "         OR a literal email address the user explicitly named.",
   "     subject: short subject line (string, may be empty).",
   "     body: the email body (string).",

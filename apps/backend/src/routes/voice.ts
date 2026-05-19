@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import type { VoiceCheckRequest, VoiceSpeakRequest } from "@waz/contracts";
+import type { VoiceCheckRequest, VoiceSpeakRequest } from "@labz/contracts";
 
 import { jsonObject, requireObject } from "./_body.js";
 

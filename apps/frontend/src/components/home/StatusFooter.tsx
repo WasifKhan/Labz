@@ -2,7 +2,7 @@ import type {
   HealthResponse,
   PersonalContextSource,
   StatusResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { type Loadable } from "../../lib/api";
 import { ErrorBoundary } from "../system";
@@ -29,13 +29,13 @@ export function StatusFooter({
   const backendOk = health.state === "ok";
 
   return (
-    <footer className="waz-status-footer" aria-label="System status">
-      <div className="waz-status-footer-health">
+    <footer className="labz-status-footer" aria-label="System status">
+      <div className="labz-status-footer-health">
         <ErrorBoundary label="Health module">
           <HealthModule />
         </ErrorBoundary>
       </div>
-      <div className="waz-status-footer-pills">
+      <div className="labz-status-footer-pills">
         <span
           className={`sys-pill sys-pill-${backendOk ? "ok" : "err"}`}
           title="Backend reachability"
@@ -51,7 +51,7 @@ export function StatusFooter({
         />
         <span className="sys-pill sys-pill-muted" title="Mode">
           <span className="sys-pill-key">Mode</span>
-          <span className="sys-pill-val">single-user · Wasif</span>
+          <span className="sys-pill-val">single-user · Labeeb</span>
         </span>
       </div>
     </footer>

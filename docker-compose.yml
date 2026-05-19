@@ -1,4 +1,4 @@
-# Waz — local-first single-host runtime.
+# Labz — local-first single-host runtime.
 #
 # This Compose file brings up the foundation slice: frontend, backend,
 # and a Postgres placeholder. No background workers, no schedulers,
@@ -9,8 +9,8 @@ services:
     build:
       context: .
       dockerfile: apps/backend/Dockerfile
-    image: waz-backend:dev
-    container_name: waz-backend
+    image: labz-backend:dev
+    container_name: labz-backend
     env_file:
       - .env
     environment:
@@ -18,16 +18,16 @@ services:
       BACKEND_HOST: 0.0.0.0
       BACKEND_PORT: 4000
       BACKEND_CORS_ORIGINS: ${BACKEND_CORS_ORIGINS:-http://localhost:5173}
-      DATABASE_URL: postgres://waz:waz@postgres:5432/waz
+      DATABASE_URL: postgres://labz:labz@postgres:5432/labz
     ports:
-      - "4000:4000"
+      - "${LABZ_HOST_BACKEND_PORT:-4000}:4000"
     # Persist the Google OAuth token file across container rebuilds.
     # The file is mode 0600 inside the container; the named volume
     # keeps it durable so a successful consent flow only has to
     # happen once. GOOGLE_REFRESH_TOKEN in .env remains the cold-
     # start fallback if the volume is ever wiped.
     volumes:
-      - waz-backend-data:/app/apps/backend/data
+      - labz-backend-data:/app/apps/backend/data
     depends_on:
       postgres:
         condition: service_healthy
@@ -43,12 +43,12 @@ services:
     build:
       context: .
       dockerfile: apps/frontend/Dockerfile
-    image: waz-frontend:dev
-    container_name: waz-frontend
+    image: labz-frontend:dev
+    container_name: labz-frontend
     environment:
       VITE_BACKEND_URL: http://backend:4000
     ports:
-      - "5173:5173"
+      - "${LABZ_HOST_FRONTEND_PORT:-5173}:5173"
     depends_on:
       backend:
         condition: service_healthy
@@ -62,27 +62,27 @@ services:
 
   postgres:
     image: postgres:16-alpine
-    container_name: waz-postgres
+    container_name: labz-postgres
     environment:
-      POSTGRES_USER: waz
-      POSTGRES_PASSWORD: waz
-      POSTGRES_DB: waz
+      POSTGRES_USER: labz
+      POSTGRES_PASSWORD: labz
+      POSTGRES_DB: labz
     # No host port published. The placeholder DB is reachable only
     # from the Compose network (the backend talks to it by service
     # name). To inspect it from the host, `docker compose exec
-    # postgres psql -U waz`. No schema is committed yet (see
+    # postgres psql -U labz`. No schema is committed yet (see
     # ADR-0002 §5).
     volumes:
-      - waz-pg-data:/var/lib/postgresql/data
+      - labz-pg-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U waz -d waz"]
+      test: ["CMD-SHELL", "pg_isready -U labz -d labz"]
       interval: 5s
       timeout: 3s
       retries: 10
     restart: unless-stopped
 
 volumes:
-  waz-pg-data:
+  labz-pg-data:
     driver: local
-  waz-backend-data:
+  labz-backend-data:
     driver: local

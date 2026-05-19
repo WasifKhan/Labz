@@ -2,7 +2,7 @@ import type {
   IntegrationDescriptor,
   IntegrationsResponse,
   LayerStatus,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import type { AppConfig } from "../config.js";
 import type { GoogleService } from "./google/index.js";
@@ -26,10 +26,6 @@ export class IntegrationsRegistry {
   constructor(
     private readonly config: AppConfig,
     private readonly google: { isConfigured(): boolean } | null = null,
-    private readonly jobs: {
-      providerCount(): number;
-      liveModeEnabled(): boolean;
-    } | null = null,
     private readonly banking: {
       isConfigured(): boolean;
       providerId(): "plaid" | "flinks" | "mock" | "none";
@@ -39,7 +35,6 @@ export class IntegrationsRegistry {
   list(): IntegrationDescriptor[] {
     const googleConfigured =
       this.google?.isConfigured() ?? this.config.google.configured;
-    const jobsLive = this.jobs?.liveModeEnabled() ?? this.config.jobs.liveFetch;
     const bankingProvider =
       this.banking?.providerId() ?? this.config.banking.provider;
     const bankingConfigured = this.banking?.isConfigured() ?? false;
@@ -54,24 +49,6 @@ export class IntegrationsRegistry {
             "authorized by ADR-0004. Connection status (and token presence) lives at " +
             "GET /api/google/status. Write actions remain forbidden by root CLAUDE.md §12."
           : "Not configured. Set GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET to enable.",
-      },
-      {
-        id: "job-boards",
-        displayName: "Job boards (Greenhouse, Lever, Ashby)",
-        // Read-only listings + local-only application preparation are
-        // authorized by ADR-0005. Real wire submission is authorized
-        // by ADR-0017 (gated by JOB_BOARDS_LIVE) and the browser-driver
-        // path by ADR-0018. The `notes` string below intentionally
-        // still describes the conservative default posture for the
-        // operator-facing integrations panel.
-        status: "authorized",
-        authorizingAdr: "ADR-0005",
-        notes:
-          "Read-only public listings via provider seam (fixture-first; live mode " +
-          `is ${jobsLive ? "ENABLED" : "disabled"} via JOB_BOARDS_LIVE). ` +
-          "Application preparation is local-only. Submission stays high-risk and " +
-          "stubs at 'submission-deferred' even after approval — root CLAUDE.md §12 " +
-          "still blocks real submissions.",
       },
       {
         id: "banking",
@@ -112,7 +89,7 @@ export class IntegrationsRegistry {
             : "ADR-0025",
         notes:
           (this.config.weather?.provider ?? "open-meteo") === "none"
-            ? "Disabled. Set WAZ_WEATHER_PROVIDER=open-meteo to enable."
+            ? "Disabled. Set LABZ_WEATHER_PROVIDER=open-meteo to enable."
             : "Read-only public current conditions and hourly forecast via Open-Meteo. " +
               "No API key, account, or personal location stream is used.",
       },
@@ -126,7 +103,7 @@ export class IntegrationsRegistry {
         authorizingAdr: null,
         notes:
           (this.config.phone?.provider ?? "none") === "none"
-            ? "Not configured. Set WAZ_SMS_PROVIDER (mock | twilio | mobile-bridge). " +
+            ? "Not configured. Set LABZ_SMS_PROVIDER (mock | twilio | mobile-bridge). " +
               "See docs/integrations/phone.md."
             : `Provider seam available (provider=${this.config.phone?.provider}). ` +
               "Real wire send awaits its ADR; mock provider echoes locally only.",
@@ -141,7 +118,7 @@ export class IntegrationsRegistry {
         authorizingAdr: null,
         notes:
           (this.config.health?.provider ?? "none") === "none"
-            ? "Not configured. Set WAZ_HEALTH_PROVIDER " +
+            ? "Not configured. Set LABZ_HEALTH_PROVIDER " +
               "(mock | apple-health | google-fit | fitbit | oura). " +
               "See docs/integrations/health.md."
             : `Provider seam available (provider=${this.config.health?.provider}). ` +

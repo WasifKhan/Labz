@@ -10,7 +10,7 @@ import type {
   ContactModifyPrepareResponse,
   ContactModifyRequest,
   GoogleMutationExecuteRequest,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import {
   jsonObject,

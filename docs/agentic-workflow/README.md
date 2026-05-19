@@ -1,13 +1,13 @@
 # Agentic Development Workflow
 
-How Claude Code develops Waz. This directory documents the
+How Claude Code develops Labz. This directory documents the
 **developer-side** orchestration: the specialist agents in
 [`../../.claude/agents/`](../../.claude/agents/), the slash
 commands in [`../../.claude/commands/`](../../.claude/commands/),
 and the loop they implement together.
 
 Distinct from [`../agents/`](../agents/), which specifies the
-**runtime** agents that compose Waz itself.
+**runtime** agents that compose Labz itself.
 
 ## Contents
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { ApprovalRequest } from "@waz/contracts";
+import type { ApprovalRequest } from "@labz/contracts";
 
 import { api, errorMessage, type Loadable } from "../../../lib/api";
 import { useFocus } from "../context";

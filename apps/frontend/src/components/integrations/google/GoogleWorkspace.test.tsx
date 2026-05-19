@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import type { GoogleStatusResponse } from "@waz/contracts";
+import type { GoogleStatusResponse } from "@labz/contracts";
 
 import { CommandProvider } from "../../command/context";
 import { FocusProvider, useFocus } from "../../focus/context";
@@ -144,7 +144,7 @@ function connectedStatus(): { state: "ok"; value: GoogleStatusResponse } {
       scopes: ["https://www.googleapis.com/auth/gmail.modify"],
       requestedScopes: [],
       surfaces: [],
-      identity: { email: "wasif@tilt.app", displayName: "Wasif" },
+      identity: { email: "labeeb@tilt.app", displayName: "Labeeb" },
       connectedAt: new Date().toISOString(),
       timestamp: new Date().toISOString(),
     },

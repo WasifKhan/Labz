@@ -24,8 +24,8 @@ describe("_helpers/db openTestDatabase", () => {
       // least of our problems.
       assert.ok(tables.includes("kv_meta"), `kv_meta missing; saw ${tables.join(",")}`);
       assert.ok(
-        tables.includes("application_attempts"),
-        `application_attempts missing; saw ${tables.join(",")}`,
+        tables.includes("memory_records"),
+        `memory_records missing; saw ${tables.join(",")}`,
       );
     } finally {
       close();

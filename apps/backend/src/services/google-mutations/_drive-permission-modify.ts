@@ -3,7 +3,7 @@ import type {
   DrivePermissionModifyExecuteResponse,
   DrivePermissionModifyPrepareResponse,
   DrivePermissionModifyRequest,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { NotFoundError, ValidationError } from "../../errors.js";
 import {

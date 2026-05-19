@@ -4,12 +4,12 @@
 
 The audit log is an **append-only, queryable, durable** record of:
 
-- Every external action Waz takes on Wasif's behalf.
+- Every external action Labz takes on Labeeb's behalf.
 - Every approval decision (granted, denied, expired).
 - Every credential access and rotation event.
 - Every revocation and its propagation.
 - Every write to the **Sensitive** memory class.
-- Every notification sent to Wasif.
+- Every notification sent to Labeeb.
 - Every workflow start, step transition, and termination.
 - Every authorization decision (allow / deny / require-approval).
 - Every anomaly the security agent flags.
@@ -51,7 +51,7 @@ At minimum:
 - **Tamper-evident.** Implementation should make undetected mutation
   impractical (specifics decided in an ADR once the storage tier is
   chosen).
-- **Queryable.** Wasif can answer "what has Waz done on my behalf?"
+- **Queryable.** Labeeb can answer "what has Labz done on my behalf?"
   exhaustively at any time.
 
 ## 5. Failure mode
@@ -75,7 +75,7 @@ When the audit-log write path is unavailable:
 
 ## 7. Mutation-chain discipline
 
-Every external mutation Waz executes — at minimum every action
+Every external mutation Labz executes — at minimum every action
 class authorized by
 [`../adr/0006-gmail-send-authorized.md`](../adr/0006-gmail-send-authorized.md)
 and
@@ -85,8 +85,8 @@ and
 
 ```
 <action_class>.prepare            (attempt, validation outcome)
-waz.approvals.issued              (approval id, action class, target)
-waz.approvals.granted | denied    (approver identity, timestamp)
+labz.approvals.issued              (approval id, action class, target)
+labz.approvals.granted | denied    (approver identity, timestamp)
 <action_class>.execute            (attempt)
 <action_class>.execute            (outcome: success / failure, provider id)
 ```
@@ -177,7 +177,7 @@ every entry per §2 above.
 | `google.contacts.contact.create`                      | Contact id, after-hash                                                                               | Names, phone numbers, postal addresses, notes, any other contact PII                                     |
 | `google.contacts.contact.modify`                      | Contact id, before-hash, after-hash, structural summary (`{fields_changed: [...]}` — field names only) | Field values before / after; contact PII                                                                 |
 | `google.contacts.contact.delete`                      | Contact id, final content hash                                                                       | Contact PII                                                                                              |
-| `waz.captcha.solve` *(ADR-0019 Band A)*               | `parentActionClass`, `parentActionId`, `provider`, `challengeType`, `surfaceHost`, `responseTokenLength` (integer), `latencyMs`, `outcome`, `errorClass` (on non-`solved` outcomes) | Response token, sitekey, page DOM, page URL parameters, challenge image / audio, observed cookies, observed form values, any credential seen on the page |
+| `labz.captcha.solve` *(ADR-0019 Band A)*               | `parentActionClass`, `parentActionId`, `provider`, `challengeType`, `surfaceHost`, `responseTokenLength` (integer), `latencyMs`, `outcome`, `errorClass` (on non-`solved` outcomes) | Response token, sitekey, page DOM, page URL parameters, challenge image / audio, observed cookies, observed form values, any credential seen on the page |
 
 Deletes are the only place the audit log preserves a "what existed
 before deletion" fingerprint — the final content hash — because
@@ -211,7 +211,7 @@ is the floor.
 
 ### 8.3 Voice verification audit records
 
-`waz.voice.verify` (ADR-0032) records only minimized acoustic feature
+`labz.voice.verify` (ADR-0032) records only minimized acoustic feature
 metadata derived in the browser. Required fields: `score`,
 `threshold`, `reason`, `profileId`, `durationMs`, `sampleRate`,
 `voicedRatio`, `meanPitchHz`, `pitchStdHz`,
@@ -229,7 +229,7 @@ still audit records.
 - Retention window for audit (typically long; specifics by ADR).
 - Tamper-evidence mechanism (hash chain, signed entries, external
   notarization).
-- Inspection surface for Wasif (CLI, app, web).
+- Inspection surface for Labeeb (CLI, app, web).
 - Per-payload-type canonicalization extensions on top of the §8.2
   JSON-key-sorted floor (Calendar event JSON normalization beyond
   key order; Doc content rendering to a stable textual form; Drive

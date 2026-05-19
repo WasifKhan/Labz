@@ -1,4 +1,4 @@
-import type { MemoryRecord, MemoryRecordKind } from "@waz/contracts";
+import type { MemoryRecord, MemoryRecordKind } from "@labz/contracts";
 
 import {
   ACTOR,
@@ -86,7 +86,7 @@ export function retrieveInternal(
   query: MemoryRetrievalQuery,
   queryVector: number[] | null,
 ): MemoryRecord[] {
-  ctx.allow("waz.memory.read");
+  ctx.allow("labz.memory.read");
   const limit = clampInt(query.limit ?? 12, 1, 64);
   const keywords = (query.keywords ?? [])
     .map((k) => (typeof k === "string" ? k.trim().toLowerCase() : ""))
@@ -194,7 +194,7 @@ export function retrieveInternal(
   }
   auditAction(ctx.audit, {
     actor: ACTOR,
-    actionClass: "waz.memory.read",
+    actionClass: "labz.memory.read",
     target: "memory:*",
     outcome: "success",
     detail: {

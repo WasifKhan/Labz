@@ -9,8 +9,8 @@ The in-memory Fastify app builder, the OAuth-token mock, the SQLite
 bootstrap, and the audit-log read helpers were reinvented across ~20+
 test files. The duplication wasn't just churn — the copies had
 drifted, with some test files casting `as AppConfig` to skirt fields
-that newer config sections (memory, captcha, auth, weather, phone,
-health, social) had introduced. This directory consolidates the
+that newer config sections (memory, auth, weather, phone, health,
+social) had introduced. This directory consolidates the
 patterns into small, focused modules.
 
 ## When to use
@@ -95,7 +95,7 @@ import {
 await app.inject({ method: "POST", url: "/api/foo/bar", payload: {} });
 const audits = await readAudit(app);
 const row = assertAuditContains(audits, {
-  actionClass: "waz.foo.bar",
+  actionClass: "labz.foo.bar",
   outcome: "success",
 });
 assert.equal(row.detail.something, "expected");
@@ -117,10 +117,6 @@ const conversation = new ConversationService(db, audit, 365);
 ## Fixtures
 
 Test-only fixture data lives under `apps/backend/test/fixtures/<domain>/`.
-The provider fixtures under `apps/backend/src/providers/jobs/fixtures/`
-are intentionally NOT moved — they are **production-consumed** (imported
-by `providers/jobs/{ashby,lever,greenhouse}.ts` as the fallback dataset
-when `JOB_BOARDS_LIVE` is off). Moving them would break the build.
 
 If you have a >50-line inline fixture in a test file, extract it to
 `test/fixtures/<domain>/<name>.ts` (TypeScript so the shape is

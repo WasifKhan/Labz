@@ -4,7 +4,7 @@ import type {
   GmailPrepareSendResponse,
   GmailSendDraft,
   GmailSendResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { api, errorMessage, type Loadable } from "../../../../lib/api";
 import { speak } from "../../../../lib/voice";
@@ -197,7 +197,7 @@ export function useGmailMessage(messageId: string): UseGmailMessageResult {
             body: buildReplyTemplate(message),
           });
           // Surface the error briefly via the header reply line by
-          // re-throwing — WazHeader catches and renders it.
+          // re-throwing — LabzHeader catches and renders it.
           throw e;
         }
         return;
@@ -225,7 +225,7 @@ export function useGmailMessage(messageId: string): UseGmailMessageResult {
         if (!next) {
           // Empty response — keep the previous body, surface the error.
           setReplyState({ kind: "editing", body: previousBody });
-          throw new Error("Waz couldn't produce a revised draft.");
+          throw new Error("Labz couldn't produce a revised draft.");
         }
         setReplyState({ kind: "editing", body: next });
         speak("Draft updated.");
@@ -326,7 +326,7 @@ export function useGmailMessage(messageId: string): UseGmailMessageResult {
   }, [message, replyState, requestRefresh]);
 
   // Expose draft/send/cancel as commands while this renderer is mounted.
-  // The Waz header routes natural-language commands to these handlers
+  // The Labz header routes natural-language commands to these handlers
   // when this message is the active focus.
   useEffect(() => {
     const unregister = registerHandlers({
@@ -342,7 +342,7 @@ export function useGmailMessage(messageId: string): UseGmailMessageResult {
   }, [registerHandlers, replyState.kind, onDraft, onSend, onCancelReply, requestRefresh]);
 
   // ADR-0015: publish a structured active-context descriptor so the
-  // Waz orchestrator can route natural-language commands here. The
+  // Labz orchestrator can route natural-language commands here. The
   // getter is called at command time and reads via refs so it always
   // reflects the latest draft state.
   useEffect(() => {

@@ -1,4 +1,4 @@
-import type { LayerStatus } from "@waz/contracts";
+import type { LayerStatus } from "@labz/contracts";
 
 /**
  * Agent / orchestration layer scaffolding.

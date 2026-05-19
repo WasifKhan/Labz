@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { HealthSummaryResponse } from "@waz/contracts";
+import type { HealthSummaryResponse } from "@labz/contracts";
 
 import { api, errorMessage, type Loadable } from "../../../lib/api";
 import { isFocused, useFocus } from "../../focus/context";
@@ -20,7 +20,7 @@ export function HealthModule() {
     state: "loading",
   });
   const { focus, toggleFocus } = useFocus();
-  const selection = { kind: "health" as const, id: "wasif" };
+  const selection = { kind: "health" as const, id: "labeeb" };
   const active = isFocused(focus, selection);
 
   useEffect(() => {
@@ -99,7 +99,7 @@ function Summary({ state }: { state: Loadable<HealthSummaryResponse> }) {
   if (status.provider === "none") {
     return (
       <p className="muted">
-        No health provider configured. Set <code>WAZ_HEALTH_PROVIDER</code>{" "}
+        No health provider configured. Set <code>LABZ_HEALTH_PROVIDER</code>{" "}
         in <code>.env</code> to enable.
       </p>
     );

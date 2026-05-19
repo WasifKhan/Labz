@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { WAZ_VOICE_PROFILE } from "../profile";
+import { LABZ_VOICE_PROFILE } from "../profile";
 
 import { WebSpeechAdapter } from "./webSpeech";
 
@@ -57,11 +57,11 @@ afterEach(() => {
 });
 
 describe("WebSpeechAdapter", () => {
-  it("applies the natural Wa-sif pronunciation before browser speech", () => {
+  it("applies the natural La-beeb pronunciation before browser speech", () => {
     const adapter = new WebSpeechAdapter();
 
-    adapter.speak("Hey Wasif. Wasif's voice is ready.", WAZ_VOICE_PROFILE);
+    adapter.speak("Hey Labeeb. Labeeb's voice is ready.", LABZ_VOICE_PROFILE);
 
-    expect(spoken[0]?.text).toBe("Hey Wa-sif. Wa-sif's voice is ready.");
+    expect(spoken[0]?.text).toBe("Hey La-beeb. La-beeb's voice is ready.");
   });
 });

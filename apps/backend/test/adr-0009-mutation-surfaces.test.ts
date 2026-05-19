@@ -126,7 +126,7 @@ describe("GmailClient mutation surfaces (ADR-0009 §2)", () => {
     }));
     const fn = requireMethod("GmailClient", "createDraft", fetchImpl);
     const result = (await fn("at", {
-      from: "wasif@example.test",
+      from: "labeeb@example.test",
       to: "recipient@example.test",
       subject: "draft subject",
       text: "draft body",
@@ -380,7 +380,7 @@ describe("ContactsClient mutation surfaces (ADR-0009 §2)", () => {
 
 /**
  * ADR-0009 §2: `google.calendar.event.modify` (attendees = {self}) is
- * MEDIUM; if the resulting event has ANY attendee that is not Wasif,
+ * MEDIUM; if the resulting event has ANY attendee that is not Labeeb,
  * the action class escalates to `google.calendar.event.modify.shared`
  * which is HIGH + fresh approval.
  *
@@ -397,8 +397,8 @@ describe("ADR-0009 §2 — calendar attendee-tier classifier", () => {
     const classify = await loadClassifier();
     if (!classify) return;
     const ac = classify({
-      attendees: [{ email: "wasif@tilt.app", self: true }],
-      selfEmail: "wasif@tilt.app",
+      attendees: [{ email: "labeeb@tilt.app", self: true }],
+      selfEmail: "labeeb@tilt.app",
     });
     assert.equal(
       ac,
@@ -410,58 +410,58 @@ describe("ADR-0009 §2 — calendar attendee-tier classifier", () => {
   it("classifies empty attendees set as MEDIUM (event.modify)", async () => {
     const classify = await loadClassifier();
     if (!classify) return;
-    const ac = classify({ attendees: [], selfEmail: "wasif@tilt.app" });
+    const ac = classify({ attendees: [], selfEmail: "labeeb@tilt.app" });
     assert.equal(ac, "google.calendar.event.modify");
   });
 
-  it("escalates to HIGH (event.modify.shared) when non-Wasif attendee is present", async () => {
+  it("escalates to HIGH (event.modify.shared) when non-Labeeb attendee is present", async () => {
     const classify = await loadClassifier();
     if (!classify) return;
     const ac = classify({
       attendees: [
-        { email: "wasif@tilt.app", self: true },
+        { email: "labeeb@tilt.app", self: true },
         { email: "external@example.test" },
       ],
-      selfEmail: "wasif@tilt.app",
+      selfEmail: "labeeb@tilt.app",
     });
     assert.equal(
       ac,
       "google.calendar.event.modify.shared",
-      "Any non-Wasif attendee must escalate to the shared (high) tier — " +
+      "Any non-Labeeb attendee must escalate to the shared (high) tier — " +
         "ADR-0009 §2 attendee-tier split, the safety reason for the table.",
     );
   });
 
-  it("ADD attendee that is non-Wasif triggers the SHARED (high) path", async () => {
+  it("ADD attendee that is non-Labeeb triggers the SHARED (high) path", async () => {
     const classify = await loadClassifier();
     if (!classify) return;
     const ac = classify({
       attendees: [
-        { email: "wasif@tilt.app", self: true },
+        { email: "labeeb@tilt.app", self: true },
         { email: "newbie@example.test" }, // freshly added
       ],
-      selfEmail: "wasif@tilt.app",
+      selfEmail: "labeeb@tilt.app",
       change: { added: ["newbie@example.test"], removed: [] },
     });
     assert.equal(ac, "google.calendar.event.modify.shared");
   });
 
-  it("REMOVE attendee that leaves a non-Wasif attendee STILL triggers SHARED", async () => {
+  it("REMOVE attendee that leaves a non-Labeeb attendee STILL triggers SHARED", async () => {
     const classify = await loadClassifier();
     if (!classify) return;
     const ac = classify({
       attendees: [
-        { email: "wasif@tilt.app", self: true },
+        { email: "labeeb@tilt.app", self: true },
         { email: "remaining@example.test" },
       ],
-      selfEmail: "wasif@tilt.app",
+      selfEmail: "labeeb@tilt.app",
       change: { added: [], removed: ["dropped@example.test"] },
     });
     assert.equal(
       ac,
       "google.calendar.event.modify.shared",
       "Removing one external attendee does not de-escalate the modify if " +
-        "another non-Wasif attendee remains.",
+        "another non-Labeeb attendee remains.",
     );
   });
 });

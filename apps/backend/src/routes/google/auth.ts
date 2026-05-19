@@ -3,7 +3,7 @@ import type {
   GoogleAuthUrlResponse,
   GoogleDisconnectResponse,
   GoogleStatusResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Reply: GoogleStatusResponse }>(

@@ -1,14 +1,14 @@
-# ADR-0029 — ElevenLabs as Waz's default neural-TTS provider
+# ADR-0029 — ElevenLabs as Labz's default neural-TTS provider
 
 - **Status:** Accepted
 - **Date:** 2026-05-16
-- **Owner:** product-architect (authorized in-session by Wasif)
+- **Owner:** product-architect (authorized in-session by Labeeb)
 - **Supersedes:** [ADR-0020](./0020-openai-tts-voice-agent.md)
 
 ## Context
 
 [ADR-0020](./0020-openai-tts-voice-agent.md) (Accepted 2026-05-15)
-pinned OpenAI's `gpt-4o-mini-tts` with voice `ballad` as Waz's
+pinned OpenAI's `gpt-4o-mini-tts` with voice `ballad` as Labz's
 neural-TTS provider, and listed "ElevenLabs / Cartesia / Azure
 Neural" under *Alternatives considered* with the closing line:
 "Re-evaluate if `ballad`'s delivery is still insufficient."
@@ -18,7 +18,7 @@ In the day since ADR-0020 landed:
 1. `ElevenLabsSpeechProvider` was added in
    `apps/backend/src/providers/elevenlabs-speech.ts` behind the
    `SpeechProvider` seam ADR-0020's *Open follow-ups* called out, with
-   `WAZ_TTS_PROVIDER=elevenlabs` as the opt-in switch. Tone is shaped
+   `LABZ_TTS_PROVIDER=elevenlabs` as the opt-in switch. Tone is shaped
    via voice id + `voice_settings` (stability / similarity / style /
    speaker_boost) rather than free-form `instructions`.
 2. The ElevenLabs path delivers the casual / young-adult NA register
@@ -30,13 +30,13 @@ In the day since ADR-0020 landed:
    auto-detects the provider from credentials, preferring ElevenLabs
    when its key is set. Two-runtime divergence on the same call —
    "which TTS plays?" — is a recurring source of confusion.
-4. `ELEVENLABS_API_KEY` is already present in Waz's `.env`. The
+4. `ELEVENLABS_API_KEY` is already present in Labz's `.env`. The
    opt-in flag was never set in practice, so the production path
    today is still OpenAI even though the operator has both credentials
    configured.
 
 The decision facing us: leave ADR-0020's opt-in posture in place
-(operator must set `WAZ_TTS_PROVIDER=elevenlabs`), or flip the default
+(operator must set `LABZ_TTS_PROVIDER=elevenlabs`), or flip the default
 so the more expressive read is what `POST /api/voice/speak` produces
 out of the box.
 
@@ -47,9 +47,9 @@ Flip the default. Concretely:
 1. **Resolver becomes auto-detect, mirroring Aiza.**
    `loadLlm()` in `apps/backend/src/config/loaders.ts` resolves the
    provider in this order:
-   - `WAZ_TTS_PROVIDER=elevenlabs` → ElevenLabs (explicit).
-   - `WAZ_TTS_PROVIDER=openai` → OpenAI (explicit).
-   - `WAZ_TTS_PROVIDER` unset + `ELEVENLABS_API_KEY` present →
+   - `LABZ_TTS_PROVIDER=elevenlabs` → ElevenLabs (explicit).
+   - `LABZ_TTS_PROVIDER=openai` → OpenAI (explicit).
+   - `LABZ_TTS_PROVIDER` unset + `ELEVENLABS_API_KEY` present →
      ElevenLabs (auto-detect).
    - Otherwise → OpenAI.
 
@@ -69,7 +69,7 @@ Flip the default. Concretely:
    authorised consumers of the `POST /api/voice/speak` route. The
    provider classes share the `SpeechProvider` interface; no new
    action id, no new audit shape, no new permissions descriptor.
-   `waz.voice.speak` from ADR-0020 covers both paths.
+   `labz.voice.speak` from ADR-0020 covers both paths.
 
 4. **Audit fields keep their shape, with `target` reflecting the
    provider actually called.** `target = elevenlabs-tts:<model>:<voice>`
@@ -84,7 +84,7 @@ Flip the default. Concretely:
 6. **No standing background TTS.** Root §12 still applies. Neither
    provider runs without a frontend `speak()` call.
 
-7. **Voice profile unchanged.** `waz.chill-toronto.v1` is still the
+7. **Voice profile unchanged.** `labz.chill-toronto.v1` is still the
    persona. On the ElevenLabs path the OpenAI-only `instructions`
    string is silently ignored — tone is shaped through voice id +
    `voice_settings` (defaults: `nPczCjzI2devNBz1zQrb` "Brian",
@@ -130,7 +130,7 @@ Flip the default. Concretely:
   default, and aligning with Aiza's resolver eliminates a
   cross-runtime trip hazard.
 - **Hardcode `ttsProvider = "elevenlabs"` unconditionally.**
-  Simplest possible change. Rejected because Waz is also run by
+  Simplest possible change. Rejected because Labz is also run by
   contributors / CI environments that may have only an OpenAI key;
   503-on-startup for that case is a regression for no gain.
 - **Add per-request provider selection** (e.g., a `provider` field

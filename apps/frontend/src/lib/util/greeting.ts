@@ -1,8 +1,8 @@
-// Wakeup greeting generator for Waz.
+// Wakeup greeting generator for Labz.
 //
-// The home screen greets Wasif on first load with a short, warm,
-// slightly-spontaneous line in Waz's voice. The greeting is generated
-// once per session (see `WazHeader`); rerenders and hot reloads must
+// The home screen greets Labeeb on first load with a short, warm,
+// slightly-spontaneous line in Labz's voice. The greeting is generated
+// once per session (see `LabzHeader`); rerenders and hot reloads must
 // not retrigger it.
 //
 // Safety rules:
@@ -23,14 +23,13 @@
 //   pickTemplate(...)              → exported for tests / debug
 
 export interface GreetingContext {
-  /** Display name. Falls back to "Wasif" if absent. */
+  /** Display name. Falls back to "Labeeb" if absent. */
   userName?: string | null;
   /** A Date the generator should treat as "now". Defaults to new Date(). */
   now?: Date;
   /** App-state hints. All optional. Omit when unknown — do not pass 0. */
   unreadEmailCount?: number;
   nextCalendarEvent?: { title: string; startsAt: Date } | null;
-  pendingJobsCount?: number;
   pendingActionsCount?: number;
   /**
    * Externally-verified world context (e.g., a curated daily summary).
@@ -168,7 +167,7 @@ function timeOfDayLines(name: string, tod: TimeOfDay): string[] {
       return [
         `It's late, ${name}. I'll keep this quiet.`,
         `Late one, ${name}. I'm still here.`,
-        `${name} — middle-of-the-night version of Waz signing on.`,
+        `${name} — middle-of-the-night version of Labz signing on.`,
       ];
   }
 }
@@ -215,7 +214,6 @@ function calmStateLines(name: string): string[] {
 function appStateLines(name: string, ctx: GreetingContext): string[] {
   const lines: string[] = [];
   const unread = ctx.unreadEmailCount ?? 0;
-  const jobs = ctx.pendingJobsCount ?? 0;
   const actions = ctx.pendingActionsCount ?? 0;
   const next = ctx.nextCalendarEvent ?? null;
 
@@ -227,11 +225,6 @@ function appStateLines(name: string, ctx: GreetingContext): string[] {
   if (unread > 0 && !next) {
     lines.push(
       `${name}, ${unread} unread email${unread === 1 ? "" : "s"} waiting. Nothing urgent on the calendar.`,
-    );
-  }
-  if (jobs > 0) {
-    lines.push(
-      `${name}, I found ${jobs} job${jobs === 1 ? "" : "s"} worth checking.`,
     );
   }
   if (actions > 0) {
@@ -249,7 +242,7 @@ export function generateWakeupGreeting(
 ): WakeupGreeting {
   const now = context.now ?? new Date();
   const rng = context.rng ?? Math.random;
-  const name = (context.userName ?? "Wasif").trim() || "Wasif";
+  const name = (context.userName ?? "Labeeb").trim() || "Labeeb";
   const tod = timeOfDay(now);
   // DOW has length 7; getDay() ∈ [0,6]. The fallback satisfies
   // noUncheckedIndexedAccess without changing runtime behavior.
@@ -259,7 +252,6 @@ export function generateWakeupGreeting(
 
   const hadAppState =
     context.unreadEmailCount !== undefined ||
-    context.pendingJobsCount !== undefined ||
     context.pendingActionsCount !== undefined ||
     context.nextCalendarEvent !== undefined;
   const hadCurrentContext = Boolean(context.currentContext?.text);

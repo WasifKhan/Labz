@@ -44,7 +44,7 @@ function baseConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       clientSecret: null,
       redirectUri: "http://localhost:4000/api/google/auth/callback",
       bootstrapRefreshToken: null,
-      tokenPath: "/tmp/waz-test-google-tokens.json",
+      tokenPath: "/tmp/labz-test-google-tokens.json",
       successRedirectUrl: "http://localhost:5173/?google=connected",
       failureRedirectUrl: "http://localhost:5173/?google=error",
     },
@@ -111,7 +111,6 @@ function baseConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       linkedinUrl: null,
       portfolioUrl: null,
       githubUrl: null,
-      resumeNameHint: "resume",
     },
   };
   return { ...cfg, ...overrides };
@@ -345,7 +344,7 @@ describe("social — all platforms mocked", () => {
     const drafted = await app.inject({
       method: "POST",
       url: "/api/social/drafts",
-      payload: { platform: "x", body: "shipping waz today" },
+      payload: { platform: "x", body: "shipping labz today" },
     });
     assert.equal(drafted.statusCode, 200);
     const draftBody = drafted.json() as {

@@ -5,13 +5,13 @@ Inherits from the root [`CLAUDE.md`](../../CLAUDE.md). Read it first.
 ## Scope of this directory
 
 Specifications for every external account, service, or data source
-that Waz is authorized to read from or act upon.
+that Labz is authorized to read from or act upon.
 
 ## Hard rules for integrations
 
 1. **No integration is connected by default.** A spec in this
    directory describes *what an integration would look like* if
-   Wasif connects it. It does not authorize anything.
+   Labeeb connects it. It does not authorize anything.
 2. **Every integration declares minimum scopes** and rejects scope
    expansion without a new explicit authorization.
 3. **Every integration goes through Agent 1** for credential access
@@ -24,7 +24,7 @@ that Waz is authorized to read from or act upon.
    No "convenience" actions outside the risk model.
 6. **Every integration is revocable.** Revocation propagates to
    memory and active workflows.
-7. **No fixtures derived from real Wasif data in this repository.**
+7. **No fixtures derived from real Labeeb data in this repository.**
    When examples are useful, build them from invented, clearly
    non-real data — and label it as such.
 

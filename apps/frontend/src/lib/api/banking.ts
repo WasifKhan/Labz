@@ -3,7 +3,7 @@ import type {
   BankingHealthResponse,
   BankingSummaryResponse,
   BankingTransactionsResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { request } from "./_client";
 

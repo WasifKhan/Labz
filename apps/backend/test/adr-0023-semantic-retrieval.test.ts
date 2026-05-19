@@ -52,11 +52,11 @@ class FakeEmbedder implements EmbeddingProvider {
 }
 
 describe("ADR-0023 — permissions catalog", () => {
-  it("waz.memory.embed.{write,read,backfill} are all low-risk", () => {
+  it("labz.memory.embed.{write,read,backfill} are all low-risk", () => {
     for (const cls of [
-      "waz.memory.embed.write",
-      "waz.memory.embed.read",
-      "waz.memory.embed.backfill",
+      "labz.memory.embed.write",
+      "labz.memory.embed.read",
+      "labz.memory.embed.backfill",
     ]) {
       const a = describeAction(cls);
       assert.equal(a.riskClass, "low");
@@ -98,7 +98,7 @@ describe("MemoryStoreService — embedding storage", () => {
   it("stores an embedding row after upsert", async () => {
     const rec = store.upsert({
       kind: "note",
-      content: "Wasif is in jobs search mode this quarter.",
+      content: "Labeeb is in project planning mode this quarter.",
       source: "user",
     });
     // Embedding runs fire-and-forget; await one microtask cycle.
@@ -110,31 +110,31 @@ describe("MemoryStoreService — embedding storage", () => {
     assert.equal(embedding!.vector.length, 3);
   });
 
-  it("retrieveWithSemantics ranks the jobs-themed record above an unrelated one", async () => {
+  it("retrieveWithSemantics ranks the project-themed record above an unrelated one", async () => {
     const jobsRec = store.upsert({
       kind: "preference",
-      key: "jobs.target.role",
-      content: "Notes about jobs: Wasif targets staff-level ML engineer roles in Toronto.",
+      key: "project.current.focus",
+      content: "Notes about projects: Labeeb is focused on the Labz local setup.",
       source: "user",
     });
     const healthRec = store.upsert({
       kind: "note",
-      content: "health log: Wasif tracks sleep via his smartwatch every night.",
+      content: "health log: Labeeb tracks sleep via his smartwatch every night.",
       source: "user",
     });
     await new Promise((r) => setImmediate(r));
 
     const results = await store.retrieveWithSemantics({
-      queryText: "How is the jobs search going?",
+      queryText: "How is the project planning going?",
       limit: 4,
       includeRecent: false,
     });
     const ids = results.map((r) => r.id);
-    assert.ok(ids.includes(jobsRec.id), "jobs record should match the jobs query");
+    assert.ok(ids.includes(jobsRec.id), "project record should match the jobs query");
     if (ids.includes(healthRec.id)) {
       const jobsIdx = ids.indexOf(jobsRec.id);
       const healthIdx = ids.indexOf(healthRec.id);
-      assert.ok(jobsIdx < healthIdx, "jobs record should rank ahead of health record");
+      assert.ok(jobsIdx < healthIdx, "project record should rank ahead of health record");
     }
   });
 
@@ -169,7 +169,7 @@ describe("MemoryStoreService — embeddings disabled", () => {
   it("upsert + retrieveWithSemantics still work; no embedding row written", async () => {
     const rec = store.upsert({
       kind: "fact",
-      content: "Wasif's primary email is wasif@tilt.app.",
+      content: "Labeeb's primary email is labeeb@tilt.app.",
       source: "user",
     });
     await new Promise((r) => setImmediate(r));

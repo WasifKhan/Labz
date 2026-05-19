@@ -1,4 +1,4 @@
-import type { BankTransaction } from "@waz/contracts";
+import type { BankTransaction } from "@labz/contracts";
 
 import type {
   BankingProvider,

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import type { WeatherCurrentResponse } from "@waz/contracts";
+import type { WeatherCurrentResponse } from "@labz/contracts";
 
 import { WeatherStatus } from "./WeatherStatus";
 

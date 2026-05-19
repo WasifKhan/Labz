@@ -1,6 +1,6 @@
 # Agent Specifications
 
-The five conceptual agents that compose Waz. See
+The five conceptual agents that compose Labz. See
 [`../architecture/agent-roster.md`](../architecture/agent-roster.md) for the
 at-a-glance roster; see scoped rules in [`./CLAUDE.md`](./CLAUDE.md).
 

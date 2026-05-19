@@ -1,4 +1,4 @@
-import type { CalendarEventSnippet } from "@waz/contracts";
+import type { CalendarEventSnippet } from "@labz/contracts";
 
 import { OAuthUpstreamError } from "./oauth-client.js";
 import {
@@ -31,7 +31,7 @@ export interface CalendarAttendeeInput {
   email: string;
   /** Optional display name. */
   displayName?: string;
-  /** True if Wasif is this attendee. */
+  /** True if Labeeb is this attendee. */
   self?: boolean;
 }
 

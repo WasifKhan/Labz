@@ -32,7 +32,7 @@ export function loadGoogle(): GoogleConfig {
       "http://localhost:5173/?google=error",
     ),
     attachmentsLive:
-      (readOptional("WAZ_GMAIL_ATTACHMENTS_LIVE") ?? "").toLowerCase() === "true",
+      (readOptional("LABZ_GMAIL_ATTACHMENTS_LIVE") ?? "").toLowerCase() === "true",
   };
 }
 

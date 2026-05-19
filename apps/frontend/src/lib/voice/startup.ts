@@ -15,7 +15,7 @@ export interface StartupVoiceValidatorOptions {
   readonly userInitiated?: boolean;
   /**
    * Override the utterance used to validate playback. Callers
-   * (e.g. WazHeader) pass the wakeup greeting so the audio the user
+   * (e.g. LabzHeader) pass the wakeup greeting so the audio the user
    * hears on unlock is the personalized line, not a placeholder.
    */
   readonly text?: string;
@@ -85,37 +85,37 @@ function toGateState(result: VoiceValidationResult): StartupVoiceGateState {
       return {
         status: "permission-needed",
         adapterId: result.adapterId,
-        message: "Waz needs browser permission before voice can start.",
+        message: "Labz needs browser permission before voice can start.",
       };
     case "audio-blocked":
       return {
         status: "audio-blocked",
         adapterId: result.adapterId,
-        message: "The browser blocked startup audio until you enable Waz voice.",
+        message: "The browser blocked startup audio until you enable Labz voice.",
       };
     case "provider-failure":
       return {
         status: "provider-failure",
         adapterId: result.adapterId,
-        message: "Waz could not synthesize startup speech.",
+        message: "Labz could not synthesize startup speech.",
       };
     case "playback-failure":
       return {
         status: "playback-failure",
         adapterId: result.adapterId,
-        message: "Waz received audio but could not play it.",
+        message: "Labz received audio but could not play it.",
       };
     case "no-adapter":
       return {
         status: "no-adapter",
         adapterId: result.adapterId,
-        message: "This browser does not expose a usable Waz voice adapter.",
+        message: "This browser does not expose a usable Labz voice adapter.",
       };
     case "unknown-failure":
       return {
         status: "unknown-failure",
         adapterId: result.adapterId,
-        message: "Waz voice startup failed for an unknown reason.",
+        message: "Labz voice startup failed for an unknown reason.",
       };
   }
 }

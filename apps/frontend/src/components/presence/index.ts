@@ -1,2 +1,2 @@
-export { WazPresence, type WazState, type WazPresenceProps } from "./WazPresence";
+export { LabzPresence, type LabzState, type LabzPresenceProps } from "./LabzPresence";
 export { WeatherStatus } from "./WeatherStatus";

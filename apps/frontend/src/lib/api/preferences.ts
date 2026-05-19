@@ -3,7 +3,7 @@ import type {
   SetUserPreferenceRequest,
   SetUserPreferenceResponse,
   UserPreferencesResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { request } from "./_client";
 

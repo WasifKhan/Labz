@@ -47,10 +47,10 @@ function logVoiceStatus(event: VoiceStatusEvent): void {
     event.reason === "voice-provider-failure" ||
     event.reason === "voice-playback-failure"
   ) {
-    console.warn(`[waz:voice] ${event.reason}`, payload);
+    console.warn(`[labz:voice] ${event.reason}`, payload);
     return;
   }
-  console.info(`[waz:voice] ${event.reason}`, payload);
+  console.info(`[labz:voice] ${event.reason}`, payload);
 }
 
 export function classifyPlayError(error: unknown): VoiceStatusReason {

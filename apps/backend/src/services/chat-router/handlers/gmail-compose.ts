@@ -1,4 +1,4 @@
-import type { FocusCard } from "@waz/contracts";
+import type { FocusCard } from "@labz/contracts";
 
 import type { AppConfig } from "../../../config.js";
 
@@ -25,9 +25,9 @@ const SELF_TOKENS = new Set([
   "yours",
   "yourself",
   "yourselves",
-  "wasif",
-  "ai wasif",
-  "waz",
+  "labeeb",
+  "ai labeeb",
+  "labz",
 ]);
 
 const EMAIL_RE = /^[^\s@]+@[^\s@.]+\.[^\s@]+$/;
@@ -46,7 +46,7 @@ export interface ResolveComposeOutput {
 
 /**
  * Deterministic Gmail-compose handler. Resolves "self" (and identity
- * aliases) to Wasif's configured primary email; otherwise validates
+ * aliases) to Labeeb's configured primary email; otherwise validates
  * the literal address. Never sends — only emits a focus card that
  * pre-fills the composer. The Send button still goes through the
  * existing ADR-0006 fresh-per-call approval card.
@@ -69,7 +69,7 @@ export function resolveGmailCompose(
   } else {
     // The classifier emitted something we don't recognise. Fall back
     // to self — chat-router-emitted compose is, by contract, on
-    // Wasif's behalf to himself or to a literal address.
+    // Labeeb's behalf to himself or to a literal address.
     return { ok: false, reason: "to-not-recognised", focus: null };
   }
   const focus: FocusCard = {

@@ -1,4 +1,4 @@
-import type { VoiceCheckRequest, VoiceCheckResponse } from "@waz/contracts";
+import type { VoiceCheckRequest, VoiceCheckResponse } from "@labz/contracts";
 
 import { request } from "./_client";
 

@@ -5,7 +5,7 @@ import type {
   GoogleMutationPrepareEnvelope,
   Reversibility,
   RiskClass,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import {
   ApprovalRequiredError,
@@ -110,11 +110,11 @@ export interface GoogleMutationsDependencies {
   contacts: ContactsClient;
   approvals: ApprovalsService;
   audit: AuditLog;
-  /** Resolves the connected account's primary email (Wasif identity pin). */
+  /** Resolves the connected account's primary email (Labeeb identity pin). */
   resolveSenderEmail: () => Promise<string | null>;
   /** ADR-0030 — attachment staging service. Null when not wired. */
   attachmentStage: AttachmentStageService | null;
-  /** ADR-0030 — true iff `WAZ_GMAIL_ATTACHMENTS_LIVE=true`. */
+  /** ADR-0030 — true iff `LABZ_GMAIL_ATTACHMENTS_LIVE=true`. */
   attachmentsLive: boolean;
 }
 
@@ -134,7 +134,7 @@ export class GoogleMutationsBase {
   // =========================================================================
 
   allow(actionClass: string): void {
-    const outcome = authorize({ kind: "user", id: "wasif" }, actionClass);
+    const outcome = authorize({ kind: "user", id: "labeeb" }, actionClass);
     if (outcome.decision === "deny") {
       throw new ForbiddenError(`Action "${actionClass}" denied: ${outcome.reason}`);
     }

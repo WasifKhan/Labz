@@ -5,7 +5,7 @@ description: Update the docs/ tree and nested CLAUDE.md files to reflect a contr
 # /update-memory
 
 Use after `/review` when the change altered something the docs tree
-needs to remember. This is the only sanctioned way to update Waz's
+needs to remember. This is the only sanctioned way to update Labz's
 durable operating memory.
 
 ## When it applies

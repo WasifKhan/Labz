@@ -11,17 +11,17 @@ describe("live chat session id", () => {
   });
 
   it("starts empty even when legacy localStorage contains a previous session", () => {
-    window.localStorage.setItem("waz.chat.sessionId", "legacy-session-id");
+    window.localStorage.setItem("labz.chat.sessionId", "legacy-session-id");
     resetSessionId();
 
     expect(readSessionId()).toBeNull();
-    expect(window.localStorage.getItem("waz.chat.sessionId")).toBeNull();
+    expect(window.localStorage.getItem("labz.chat.sessionId")).toBeNull();
   });
 
   it("latches only for the current app instance", () => {
     writeSessionId("current-session-id");
     expect(readSessionId()).toBe("current-session-id");
-    expect(window.localStorage.getItem("waz.chat.sessionId")).toBeNull();
+    expect(window.localStorage.getItem("labz.chat.sessionId")).toBeNull();
 
     resetSessionId();
     expect(readSessionId()).toBeNull();
@@ -29,7 +29,7 @@ describe("live chat session id", () => {
 
   it("initializes a clean live session without stripping unrelated hashes", () => {
     writeSessionId("current-session-id");
-    window.history.replaceState(null, "", "/#focus=job:old");
+    window.history.replaceState(null, "", "/#focus=gmail-message:old");
     initializeLiveSession();
     expect(readSessionId()).toBeNull();
     expect(window.location.hash).toBe("");

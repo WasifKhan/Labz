@@ -9,7 +9,7 @@ import type {
   BankingSummary,
   BankingSummaryResponse,
   BankingTransactionsResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import type { AppConfig } from "../config.js";
 import {

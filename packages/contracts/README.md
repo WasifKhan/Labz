@@ -1,4 +1,4 @@
-# @waz/contracts
+# @labz/contracts
 
 Typed request / response shapes shared between `apps/backend` and
 `apps/frontend`. Future runtime / integration code will import the
@@ -7,7 +7,7 @@ same package.
 ## Import path
 
 ```ts
-import type { ChatRequest, ChatResponse } from "@waz/contracts";
+import type { ChatRequest, ChatResponse } from "@labz/contracts";
 ```
 
 The package is wired via a `file:../../packages/contracts` dependency
@@ -31,8 +31,6 @@ one cross-subsystem boundary and (where applicable) one ADR:
 // ---------- Approvals (scaffolding) -----------------------------------
 // ---------- Google integration (ADR-0004) -----------------------------
 // ... (subsections for Gmail send, mutation surfaces, drafts, …)
-// ---------- Job boards (ADR-0005, Greenhouse / Lever / Ashby) ---------
-// ... (subsections for canonical, dismissed, standing rules, …)
 // ---------- Banking (ADR-0008) ----------------------------------------
 // ---------- User preferences (ADR-0015) -------------------------------
 // ---------- Phone, Health, Social -------------------------------------

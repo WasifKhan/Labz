@@ -1,12 +1,12 @@
 ---
 name: "source-command-implement"
-description: "Execute an approved Waz plan: write code/docs/config/tests, keep scope tight, then prepare for validation."
+description: "Execute an approved Labz plan: write code/docs/config/tests, keep scope tight, then prepare for validation."
 ---
 
 # source-command-implement
 
 Use this skill when the user asks to run the migrated source command
-`implement`, or when Wasif explicitly asks Codex to implement an approved
+`implement`, or when Labeeb explicitly asks Codex to implement an approved
 plan.
 
 ## Command Template

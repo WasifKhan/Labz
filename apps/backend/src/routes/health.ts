@@ -1,12 +1,12 @@
 import type { FastifyInstance } from "fastify";
-import type { HealthResponse } from "@waz/contracts";
+import type { HealthResponse } from "@labz/contracts";
 
 export async function registerHealthRoutes(app: FastifyInstance): Promise<void> {
   app.get("/health", async (): Promise<HealthResponse> => {
     return {
       status: "ok",
-      service: "waz-backend",
-      version: process.env.WAZ_VERSION ?? "0.0.0-dev",
+      service: "labz-backend",
+      version: process.env.LABZ_VERSION ?? "0.0.0-dev",
       uptimeSeconds: Math.round(process.uptime()),
       timestamp: new Date().toISOString(),
     };

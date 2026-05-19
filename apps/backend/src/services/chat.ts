@@ -1,4 +1,4 @@
-import type { ChatResponse, FocusCard } from "@waz/contracts";
+import type { ChatResponse, FocusCard } from "@labz/contracts";
 
 import type { AppConfig } from "../config.js";
 import { ServiceUnavailableError, ValidationError } from "../errors.js";
@@ -22,7 +22,7 @@ import type { PersonalContextBootstrapService } from "./memory/context-bootstrap
 import { auditAction, authorize } from "./permissions.js";
 
 const MAX_PROMPT_CHARS = 4_000;
-const ACTION_CLASS = "waz.chat.test";
+const ACTION_CLASS = "labz.chat.test";
 const GENERAL_CONTEXT_BOOT_WAIT_MS = 2_000;
 const PERSONAL_CONTEXT_BOOT_WAIT_MS = 8_000;
 
@@ -48,7 +48,7 @@ const PERSONAL_CONTEXT_BOOT_WAIT_MS = 8_000;
  * Hard rules:
  *   - The persistent log is the system of record for chat content;
  *     the audit log records metadata only (root CLAUDE.md §4).
- *   - Personal context is Wasif's own — retrieved memory is
+ *   - Personal context is Labeeb's own — retrieved memory is
  *     surfaced openly in the prompt without filter-warnings
  *     (root CLAUDE.md §16).
  */
@@ -129,7 +129,7 @@ export class FoundationChatService implements ChatService {
       );
     }
     // Risk-classify — root CLAUDE.md §5.2 / docs/risk-model.
-    const outcome = authorize({ kind: "user", id: "wasif" }, ACTION_CLASS);
+    const outcome = authorize({ kind: "user", id: "labeeb" }, ACTION_CLASS);
     if (outcome.decision !== "allow") {
       throw new ServiceUnavailableError(
         "Chat action no longer authorized at this risk class.",
@@ -462,7 +462,7 @@ export class FoundationChatService implements ChatService {
 
 function formatMemoryBlock(records: { kind: string; content: string; source: string; sourceLabel: string }[]): string {
   if (records.length === 0) return "";
-  const lines = ["What you remember about Wasif (durable memory; quote freely when useful):"];
+  const lines = ["What you remember about Labeeb (durable memory; quote freely when useful):"];
   for (const r of records) {
     const origin = r.sourceLabel ? ` · ${r.sourceLabel}` : "";
     lines.push(`- [${r.kind}] ${r.content} (source: ${r.source}${origin})`);
@@ -474,7 +474,7 @@ function formatHistoryBlock(messages: Array<{ role: string; content: string }>):
   if (messages.length === 0) return "";
   const lines = ["Recent turns in this conversation (most recent last):"];
   for (const m of messages) {
-    const role = m.role === "user" ? "Wasif" : m.role === "assistant" ? "Waz" : m.role;
+    const role = m.role === "user" ? "Labeeb" : m.role === "assistant" ? "Labz" : m.role;
     lines.push(`- ${role}: ${oneLine(m.content)}`);
   }
   return lines.join("\n");
@@ -500,7 +500,7 @@ function formatContextStatusBlock(
   }
   if (retrievedCount === 0) {
     lines.push(
-      "If Wasif asks a personal question and no memory records were retrieved, do not claim the fact is absent. Distinguish empty memory from unavailable, still-loading, or failed sources.",
+      "If Labeeb asks a personal question and no memory records were retrieved, do not claim the fact is absent. Distinguish empty memory from unavailable, still-loading, or failed sources.",
     );
   }
   return lines.join("\n");
@@ -525,10 +525,10 @@ function extractKeywords(prompt: string): string[] {
     out.push(raw);
     if (out.length >= 12) break;
   }
-  // Pronoun-collapse: under the AI-Wasif identity frame, "your high
-  // school" and "our high school" are the same retrieval as "Wasif's
+  // Pronoun-collapse: under the AI-Labeeb identity frame, "your high
+  // school" and "our high school" are the same retrieval as "Labeeb's
   // high school". Adding the canonical anchor lets the keyword
-  // ranker surface records that name Wasif explicitly when the
+  // ranker surface records that name Labeeb explicitly when the
   // prompt only uses a pronoun. Kept tiny on purpose — see
   // `expandIdentityKeywords` for why.
   for (const anchor of expandIdentityKeywords(prompt)) {
@@ -545,11 +545,11 @@ export function looksLikePersonalContextQuestion(prompt: string): boolean {
   if (!text) return false;
   // First-person ("my", "me", "I"), shared ("we", "us", "our", "ours"),
   // AND second-person ("you", "your", "yours", "yourself") — because
-  // Waz is AI Wasif, "your high school" addressed to Waz is a Wasif-
+  // Labz is AI Labeeb, "your high school" addressed to Labz is a Labeeb-
   // memory question. The identity-resolution rule lives in
   // `services/identity.ts` and the chat system prompt; this regex is
   // the upstream gate that lets retrieval treat these as personal.
-  if (/\b(my|me|i|we|us|our|ours|your|yours|yourself|wasif|diary|memory|remember|relationship|friend|family|mom|dad|sister|brother|partner|wife|girlfriend|boyfriend|school|college|university|priority|priorities|care|working|worked)\b/.test(text)) {
+  if (/\b(my|me|i|we|us|our|ours|your|yours|yourself|labeeb|diary|memory|remember|relationship|friend|family|mom|dad|sister|brother|partner|wife|girlfriend|boyfriend|school|college|university|priority|priorities|care|working|worked)\b/.test(text)) {
     return true;
   }
   if (/\b(who|what)\s+(do|did)\s+(i|you|we)\s+(know|meet|mention|talk)\b/.test(text)) {
@@ -585,13 +585,13 @@ function contextDiagnosticForPersonalQuestion(
   if (blocked.length === 0) return null;
   const loading = blocked.filter((s) => s.state === "loading");
   if (loading.length > 0) {
-    return `I'm still loading Wasif's personal context (${loading.map((s) => s.label).join(", ")}). I won't answer that from generic knowledge; ask again once the memory layer is ready.`;
+    return `I'm still loading Labeeb's personal context (${loading.map((s) => s.label).join(", ")}). I won't answer that from generic knowledge; ask again once the memory layer is ready.`;
   }
   const details = blocked
     .map((s) => `${s.label}: ${s.reason || s.state}`)
     .slice(0, 3)
     .join("; ");
-  return `I don't have that memory loaded yet because Wasif's memory sources are not fully available: ${details}. I'm not treating this as an unknown fact.`;
+  return `I don't have that memory loaded yet because Labeeb's memory sources are not fully available: ${details}. I'm not treating this as an unknown fact.`;
 }
 
 const STOPWORDS = new Set([

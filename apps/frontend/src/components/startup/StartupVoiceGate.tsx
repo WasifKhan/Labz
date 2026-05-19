@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 
-// Voice startup is owned by `WazHeader` now: it tries to speak the
+// Voice startup is owned by `LabzHeader` now: it tries to speak the
 // personalized wakeup greeting eagerly when the greeting becomes
 // available, primes `pendingUnlock` with that audio when autoplay
-// blocks, and surfaces a visible "Tap to enable Waz voice" button so
+// blocks, and surfaces a visible "Tap to enable Labz voice" button so
 // the user has an explicit recovery path. This wrapper used to fire
 // a generic "Hey, I'm here now." validation phrase on mount; that
 // utterance was never useful to the user and burned an extra TTS

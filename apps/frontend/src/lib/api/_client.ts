@@ -3,7 +3,7 @@
 // issues fetch() against the backend (the documented exception is
 // lib/voice/adapters/serverTts.ts which streams audio).
 
-import type { ErrorEnvelope } from "@waz/contracts";
+import type { ErrorEnvelope } from "@labz/contracts";
 
 export type Loadable<T> =
   | { state: "loading" }
@@ -29,7 +29,7 @@ export class ApiError extends Error {
  * different origin (Vercel) and `VITE_BACKEND_URL` is the backend
  * host — request paths are prefixed with it. Trailing slashes on
  * the env value are normalised so config errors don't produce
- * `https://api.waz.ai//api/foo`.
+ * `https://api.labz.ai//api/foo`.
  */
 export const BACKEND_BASE = ((): string => {
   const raw = (import.meta as ImportMeta & { env: Record<string, string | undefined> }).env

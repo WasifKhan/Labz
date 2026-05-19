@@ -20,7 +20,7 @@ import type {
   GmailSendRequest,
   GmailSendResponse,
   GoogleMutationExecuteRequest,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { parseHandleIds } from "../../services/google-mutations/handle-ids.js";
 import {

@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import type { ChatRequest, ChatResponse } from "@waz/contracts";
+import type { ChatRequest, ChatResponse } from "@labz/contracts";
 
 import { jsonObject } from "./_body.js";
 

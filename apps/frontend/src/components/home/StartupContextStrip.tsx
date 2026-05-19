@@ -1,15 +1,15 @@
 import { useState } from "react";
-import type { StartupContextResponse } from "@waz/contracts";
+import type { StartupContextResponse } from "@labz/contracts";
 
 import { type Loadable } from "../../lib/api";
 
 /**
  * Compact strip under the config banners that shows what memory
- * Waz loaded on boot. While the bundle is loading it reads
+ * Labz loaded on boot. While the bundle is loading it reads
  * "Loading your context…"; once ready it shows a tight one-liner
  * (e.g. "Loaded 12 memories · 3 recent conversations · 2 truth/diary
  * summaries"). Click to expand into the focus panel later — for now
- * the strip is informational only and self-dismisses when Wasif
+ * the strip is informational only and self-dismisses when Labeeb
  * types or opens any rail item.
  */
 export function StartupContextStrip({

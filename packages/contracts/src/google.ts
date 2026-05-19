@@ -460,7 +460,7 @@ export interface CalendarEventTimeInput {
 export interface CalendarAttendeeContract {
   email: string;
   displayName?: string;
-  /** True iff this attendee is Wasif. */
+  /** True iff this attendee is Labeeb. */
   self?: boolean;
 }
 
@@ -480,7 +480,7 @@ export interface CalendarEventPreparePayload {
   after: CalendarEventView;
   /** Coarse summary, e.g. "title changed; attendees added". */
   structuralChangeSummary: string;
-  /** True iff the event has attendees other than Wasif. */
+  /** True iff the event has attendees other than Labeeb. */
   hasExternalAttendees: boolean;
   /** Risk tier the service classified this prepare at. */
   riskTier: "self-only" | "shared";
@@ -895,7 +895,7 @@ export interface CalendarEventSnippet {
   allDay: boolean;
   /** Short location preview, truncated to ~80 chars. Empty when absent. */
   locationPreview: string;
-  /** True iff the event has attendees other than Wasif. Attendees themselves never returned. */
+  /** True iff the event has attendees other than Labeeb. Attendees themselves never returned. */
   hasAttendees: boolean;
 }
 
@@ -915,7 +915,7 @@ export type DriveSnippetsResponse = GoogleSnippetEnvelope<DriveFileSnippet>;
 
 // ---------- Google detail (single-item) reads -------------------------
 //
-// The list endpoints return minimised snippets. When Wasif selects an
+// The list endpoints return minimised snippets. When Labeeb selects an
 // item in the workspace UI, the frontend asks for a single-item
 // detail via the `/api/google/<surface>/<verb>/:id` endpoint. Detail
 // shapes still respect the read-only minimisation rules:
@@ -1006,7 +1006,7 @@ export interface CalendarEventDetail {
   attendees: CalendarAttendeeDetail[];
   /** Detected conferencing link (Meet / Zoom / generic URL) when present. */
   meetingLink: string | null;
-  /** Detected as organizer for Wasif; null when not inferable. */
+  /** Detected as organizer for Labeeb; null when not inferable. */
   organizerEmail: string | null;
 }
 
@@ -1077,7 +1077,7 @@ export interface GmailDraftSuggestRequest {
   /** Gmail message id to reply to. Backend re-reads via gmail.modify. */
   messageId: string;
   /**
-   * Optional steering hint from Wasif. Free-form text. Capped server-
+   * Optional steering hint from Labeeb. Free-form text. Capped server-
    * side. Never logged into the audit entry.
    */
   userHint?: string;

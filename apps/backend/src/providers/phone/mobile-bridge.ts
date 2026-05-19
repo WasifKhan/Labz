@@ -6,7 +6,7 @@ import type {
   PhoneSummary,
   SendMessageRequest,
   TextMessage,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import {
   type PhoneProvider,
@@ -15,9 +15,9 @@ import {
 } from "./types.js";
 
 /**
- * Waz Mobile Bridge — placeholder for a user-installed companion
+ * Labz Mobile Bridge — placeholder for a user-installed companion
  * agent (iOS Shortcuts / Android app) that brokers SMS, location,
- * apps-list, and device-status from Wasif's phone to Waz. The
+ * apps-list, and device-status from Labeeb's phone to Labz. The
  * concrete wire protocol is intentionally deferred.
  *
  * Current state: every read returns an empty result and the
@@ -25,14 +25,14 @@ import {
  * surface a clear call to action.
  *
  * When the bridge protocol lands, this provider will speak a small
- * JSON-over-HTTPS API rooted at `WAZ_MOBILE_BRIDGE_URL`, with a
+ * JSON-over-HTTPS API rooted at `LABZ_MOBILE_BRIDGE_URL`, with a
  * bearer token negotiated during pairing. The interface above is
  * deliberately narrow so this drop-in works without touching the
  * service layer.
  */
 export class MobileBridgePhoneProvider implements PhoneProvider {
   readonly id = "mobile-bridge" as const;
-  readonly displayName = "Waz Mobile Bridge";
+  readonly displayName = "Labz Mobile Bridge";
 
   constructor(
     private readonly cfg: MobileBridgeProviderConfig & PhoneProviderBaseConfig,
@@ -43,8 +43,8 @@ export class MobileBridgePhoneProvider implements PhoneProvider {
       return {
         ok: false,
         note:
-          "Mobile bridge URL not set. Install the Waz companion app and " +
-          "set WAZ_MOBILE_BRIDGE_URL to enable.",
+          "Mobile bridge URL not set. Install the Labz companion app and " +
+          "set LABZ_MOBILE_BRIDGE_URL to enable.",
       };
     }
     return {
@@ -57,11 +57,11 @@ export class MobileBridgePhoneProvider implements PhoneProvider {
 
   async listPermissions(): Promise<PhonePermissionState[]> {
     return [
-      perm("messages.read", "Read SMS / MMS", false, "Pair the Waz companion app to enable."),
-      perm("messages.send", "Send SMS / MMS", false, "Pair the Waz companion app to enable."),
-      perm("location.read", "Read coarse location", false, "Pair the Waz companion app to enable."),
-      perm("apps.read", "Read installed apps", false, "Pair the Waz companion app to enable."),
-      perm("device.status", "Read device status", false, "Pair the Waz companion app to enable."),
+      perm("messages.read", "Read SMS / MMS", false, "Pair the Labz companion app to enable."),
+      perm("messages.send", "Send SMS / MMS", false, "Pair the Labz companion app to enable."),
+      perm("location.read", "Read coarse location", false, "Pair the Labz companion app to enable."),
+      perm("apps.read", "Read installed apps", false, "Pair the Labz companion app to enable."),
+      perm("device.status", "Read device status", false, "Pair the Labz companion app to enable."),
     ];
   }
 

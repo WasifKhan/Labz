@@ -1,6 +1,6 @@
 ---
 name: "source-command-ship-check"
-description: "Run Waz pre-deploy checks: CLAUDE §12 blockers, secrets hygiene, audit coverage, approval gates, rollback, validation."
+description: "Run Labz pre-deploy checks: CLAUDE §12 blockers, secrets hygiene, audit coverage, approval gates, rollback, validation."
 ---
 
 # source-command-ship-check

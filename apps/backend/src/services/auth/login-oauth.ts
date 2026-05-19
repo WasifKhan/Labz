@@ -3,9 +3,9 @@ import { randomBytes } from "node:crypto";
 /**
  * Application-login Google OAuth client (ADR-0022).
  *
- * Distinct from `providers/google/oauth-client.ts`, which grants Waz
- * access to Wasif's Gmail / Drive / Calendar. THIS client decides
- * whether the browser is allowed to see Waz at all.
+ * Distinct from `providers/google/oauth-client.ts`, which grants Labz
+ * access to Labeeb's Gmail / Drive / Calendar. THIS client decides
+ * whether the browser is allowed to see Labz at all.
  *
  * Scope is `openid email profile` only — never the API scopes. The
  * code-exchange returns an id_token; we parse the JWT payload but

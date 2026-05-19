@@ -1,7 +1,7 @@
-// Voice Agent — owns voice-related response decisions for Waz.
+// Voice Agent — owns voice-related response decisions for Labz.
 //
 // Responsibilities:
-//   - Hold the active VoiceProfile (the Waz vocal character).
+//   - Hold the active VoiceProfile (the Labz vocal character).
 //   - Prepare text for speech without changing semantic meaning.
 //   - Route to the active VoiceAdapter.
 //   - Validate startup playback before the app treats voice as ready.
@@ -11,7 +11,7 @@
 // adapter + one line in `selectAdapter`.
 //
 // Pipeline contract:
-//   Waz's *text* response is the canonical answer. The Voice Agent
+//   Labz's *text* response is the canonical answer. The Voice Agent
 //   only decides *how* (and whether) that answer is spoken. It must
 //   never invent, edit, or substitute information from the response —
 //   only strip non-spoken formatting and truncate within the profile's

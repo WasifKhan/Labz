@@ -4,7 +4,7 @@
  * Wraps the static {@link PEOPLE_PROFILES} registry into a reusable
  * lookup + prompt-builder seam. Used by the chat path to:
  *
- *   1. Pre-load a roster block into the system prompt at boot, so Waz
+ *   1. Pre-load a roster block into the system prompt at boot, so Labz
  *      knows the group exists even on a cold-start prompt.
  *
  *   2. Run a deterministic, per-prompt resolver that detects which
@@ -12,7 +12,7 @@
  *      name, nickname/alias, indirect trait ("the virgin in the
  *      group"), or group-level superlative ("our favourite cousin").
  *
- *   3. Detect the tone Wasif is asking in (joking / serious / private
+ *   3. Detect the tone Labeeb is asking in (joking / serious / private
  *      / neutral) so the LLM picks the right packet from the profile.
  *
  * The service does not generate the final response — it builds a
@@ -21,7 +21,7 @@
  * voice. This keeps responses natural and varied across asks.
  */
 
-import type { PeopleListResponse, PersonSummary } from "@waz/contracts";
+import type { PeopleListResponse, PersonSummary } from "@labz/contracts";
 
 import type { AuditLog } from "../audit.js";
 import { auditAction, authorize } from "../permissions.js";
@@ -45,7 +45,7 @@ export interface PersonMatch {
   matchPhrase: string;
   /**
    * Set when the same surface form (e.g. "Tariq") matches more than
-   * one profile in the registry. The chat prompt uses this to ask Waz
+   * one profile in the registry. The chat prompt uses this to ask Labz
    * to disambiguate instead of guessing.
    */
   ambiguousWith: readonly string[];
@@ -181,12 +181,12 @@ export class PeopleMemoryService {
 
   /**
    * Read-only API view (ADR-0034 §7). Audits a single
-   * `waz.people.read` entry per call and returns the public summary
+   * `labz.people.read` entry per call and returns the public summary
    * shape consumed by `GET /api/people`. Never includes the per-
    * person joking / private / serious / warm packets.
    */
   listForApi(): PeopleListResponse {
-    const outcome = authorize({ kind: "user", id: "wasif" }, "waz.people.read");
+    const outcome = authorize({ kind: "user", id: "labeeb" }, "labz.people.read");
     if (outcome.decision !== "allow") {
       throw new Error(`people.read no longer authorized: ${outcome.decision}`);
     }
@@ -301,7 +301,7 @@ export class PeopleMemoryService {
 
   /**
    * Stable, low-token roster block. Always included in the chat
-   * system prompt so Waz has the full group / family list available
+   * system prompt so Labz has the full group / family list available
    * even when no one is directly named in the turn.
    */
   buildRosterPromptBlock(): string {
@@ -309,7 +309,7 @@ export class PeopleMemoryService {
     const family = this.profiles.filter((p) => p.group === "family");
     const others = this.profiles.filter((p) => p.group === "other");
     const lines: string[] = [
-      "People we know (use SHARED \"our\" identity language: \"our friend\", \"our cousin\", \"we met him\". Never \"your friend\", \"my friend\", or \"Wasif's friend\"):",
+      "People we know (use SHARED \"our\" identity language: \"our friend\", \"our cousin\", \"we met him\". Never \"your friend\", \"my friend\", or \"Labeeb's friend\"):",
     ];
     if (friends.length > 0) {
       lines.push("Friend group (banter-friendly):");
@@ -327,13 +327,13 @@ export class PeopleMemoryService {
       "Rule for friends: playful roast energy is welcome and should be blunt, not sanitized. Open with the roast first, then maybe a real fact. Friend-group banter is part of the friendship.",
     );
     lines.push(
-      "Best-friend privacy rule: for Rohit, Tariq, or any \"best friend(s)\" lookup, do not volunteer the protected close-friend label unless Wasif asks seriously / for real / no jokes. In casual mode, answer with the person and talk smack first.",
+      "Best-friend privacy rule: for Rohit, Tariq, or any \"best friend(s)\" lookup, do not volunteer the protected close-friend label unless Labeeb asks seriously / for real / no jokes. In casual mode, answer with the person and talk smack first.",
     );
     lines.push(
-      "Rule for family: warm and loving by default. Loving teasing is OK if it clearly reads as affection; back off the moment Wasif sounds serious.",
+      "Rule for family: warm and loving by default. Loving teasing is OK if it clearly reads as affection; back off the moment Labeeb sounds serious.",
     );
     lines.push(
-      "Rule for both: if Wasif asks \"on a serious note\" (or similar), drop the jokes and answer plainly with the relationship's real importance.",
+      "Rule for both: if Labeeb asks \"on a serious note\" (or similar), drop the jokes and answer plainly with the relationship's real importance.",
     );
     return lines.join("\n");
   }
@@ -352,7 +352,7 @@ export class PeopleMemoryService {
       lines.push(...renderPersonForTurn(m, result.toneMode));
     }
     lines.push(
-      "Use these notes to write a natural reply in Waz's voice — do not read the bullets verbatim. Vary the wording across asks.",
+      "Use these notes to write a natural reply in Labz's voice — do not read the bullets verbatim. Vary the wording across asks.",
     );
     return lines.join("\n");
   }
@@ -372,7 +372,7 @@ function renderPersonForTurn(match: PersonMatch, tone: ToneMode): string[] {
   out.push(`  Relationship: ${profile.relationshipSummary}`);
   if (match.ambiguousWith.length > 0) {
     out.push(
-      `  Disambiguation: the name "${profile.canonicalName}" also matches ${match.ambiguousWith.join(", ")}. If the turn is ambiguous, ask Wasif which one he means.`,
+      `  Disambiguation: the name "${profile.canonicalName}" also matches ${match.ambiguousWith.join(", ")}. If the turn is ambiguous, ask Labeeb which one he means.`,
     );
   }
   out.push(`  Match: ${match.matchKind} (\"${match.matchPhrase}\").`);
@@ -418,7 +418,7 @@ function renderPersonForTurn(match: PersonMatch, tone: ToneMode): string[] {
     for (const s of profile.safety) out.push(`    - ${s}`);
   }
   if (profile.surfaceOnlyWhenAsked) {
-    out.push("  Surface-rule: only mention this person when Wasif asks directly.");
+    out.push("  Surface-rule: only mention this person when Labeeb asks directly.");
   }
   return out;
 }

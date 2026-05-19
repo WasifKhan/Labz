@@ -3,7 +3,7 @@
 ## 1. Purpose
 
 Provide ambient current weather and a short next-few-hours forecast for
-the Waz home header. The first consumer is the frontend command-center
+the Labz home header. The first consumer is the frontend command-center
 top bar; the backend owns provider fetch, timeout, caching, and failure
 handling.
 
@@ -12,14 +12,14 @@ handling.
 `Authorized` by [ADR-0025](../adr/0025-public-weather-status.md).
 
 This is a public, no-account, no-key data source. There is no OAuth
-connection for Wasif to grant or revoke in the initial slice.
+connection for Labeeb to grant or revoke in the initial slice.
 
 ## 3. Declared scopes
 
 No third-party scopes are requested.
 
 Open-Meteo access is unauthenticated HTTPS GET against public forecast
-data. Waz does not request user account access, live device location,
+data. Labz does not request user account access, live device location,
 push notifications, or write permissions.
 
 ## 4. Data classes produced
@@ -27,7 +27,7 @@ push notifications, or write permissions.
 - **Public:** current weather and hourly forecast values for Toronto,
   Ontario. Shape: temperature in Celsius, weather code, condition label,
   observed time, and forecast timestamps.
-- **Derived:** Waz maps provider weather codes to compact condition labels
+- **Derived:** Labz maps provider weather codes to compact condition labels
   and internal visual icon tokens for UI display.
 
 Records are not persisted to durable memory in this slice. The backend
@@ -54,7 +54,7 @@ There are no write actions.
 
 ## 7. Revocation behavior
 
-Set `WAZ_WEATHER_PROVIDER=none` and restart the backend to disable the
+Set `LABZ_WEATHER_PROVIDER=none` and restart the backend to disable the
 source. Since there is no account connection, third-party revocation is
 not applicable.
 
@@ -74,7 +74,7 @@ expires with the process and is not durable.
 ## 9. Prompt-injection considerations
 
 Weather values are structured public data, not instructions. Condition
-labels are produced by Waz from numeric weather codes, not copied from
+labels are produced by Labz from numeric weather codes, not copied from
 provider free text.
 
 ## 10. Open questions

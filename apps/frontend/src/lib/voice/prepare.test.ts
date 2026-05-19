@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { prepareForSpeech, stripForSpeech, truncateToProfile } from "./prepare";
-import { WAZ_VOICE_PROFILE, type VoiceProfile } from "./profile";
+import { LABZ_VOICE_PROFILE, type VoiceProfile } from "./profile";
 
-const profile: VoiceProfile = WAZ_VOICE_PROFILE;
+const profile: VoiceProfile = LABZ_VOICE_PROFILE;
 
 /**
  * Speech preparation must be semantic-preserving: the prepared form
@@ -94,14 +94,14 @@ describe("prepareForSpeech", () => {
     expect(prepareForSpeech(reply, profile)).toBe(reply);
   });
 
-  it("uses a natural Wa-sif spoken form without changing unrelated text", () => {
+  it("uses a natural La-beeb spoken form without changing unrelated text", () => {
     expect(
       prepareForSpeech(
-        "Sorry, I only talk to Wasif. Wasif's voice is ready. wasif@example.com stays literal.",
+        "Sorry, I only talk to Labeeb. Labeeb's voice is ready. labeeb@example.com stays literal.",
         profile,
       ),
     ).toBe(
-      "Sorry, I only talk to Wa-sif. Wa-sif's voice is ready. wasif@example.com stays literal.",
+      "Sorry, I only talk to La-beeb. La-beeb's voice is ready. labeeb@example.com stays literal.",
     );
   });
 });

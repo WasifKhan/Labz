@@ -7,11 +7,11 @@ import type {
   PhoneSummary,
   SendMessageRequest,
   TextMessage,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 /**
  * Common interface implemented by every phone provider (Twilio, the
- * future Waz Mobile Bridge companion agent, the mock provider). The
+ * future Labz Mobile Bridge companion agent, the mock provider). The
  * backend never reaches into provider HTTP details — it goes through
  * `services/phone.ts`, which owns audit, permissioning, and shape
  * minimisation.
@@ -83,7 +83,7 @@ export interface ProviderSendResult {
  * provider may extend this with provider-specific fields.
  */
 export interface PhoneProviderBaseConfig {
-  /** Wasif's own phone number in E.164 form (or null when unset). */
+  /** Labeeb's own phone number in E.164 form (or null when unset). */
   ownerPhoneNumber: string | null;
   /** Per-request timeout in ms. */
   timeoutMs: number;

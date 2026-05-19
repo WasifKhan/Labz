@@ -24,7 +24,7 @@ import type { MemoryTask, MemoryTaskContext } from "./_task.js";
  *   - Non-overlapping. A second tick is never spawned while the
  *     first for the same task is in-flight; skips are audit-logged.
  *   - Audit on every tick. Every pass — success, failure, or skip —
- *     appends a `waz.memory.scheduler.tick` entry. Content is never
+ *     appends a `labz.memory.scheduler.tick` entry. Content is never
  *     logged.
  *   - Lifecycle bound. `start()` runs once after Fastify is up;
  *     `stop()` is registered on `onClose`. No timer outlives the
@@ -79,7 +79,7 @@ export class MemoryScheduler {
   start(): void {
     if (this.started || this.stopped) return;
     this.started = true;
-    this.allow("waz.memory.scheduler.tick");
+    this.allow("labz.memory.scheduler.tick");
 
     const delay = Math.max(0, this.config.startupDelayMs);
     this.startupTimer = setTimeout(() => {
@@ -98,7 +98,7 @@ export class MemoryScheduler {
 
       auditAction(this.audit, {
         actor: ACTOR,
-        actionClass: "waz.memory.scheduler.tick",
+        actionClass: "labz.memory.scheduler.tick",
         target: "memory:scheduler",
         outcome: "success",
         detail: {
@@ -152,7 +152,7 @@ export class MemoryScheduler {
     if (this.inFlight.has(task.name)) {
       auditAction(this.audit, {
         actor: ACTOR,
-        actionClass: "waz.memory.scheduler.tick",
+        actionClass: "labz.memory.scheduler.tick",
         target: `memory:scheduler:${task.name}`,
         outcome: "denied",
         detail: { op: "skip", reason: "in-flight" },
@@ -170,7 +170,7 @@ export class MemoryScheduler {
       const outcome = await task.run(ctx);
       auditAction(this.audit, {
         actor: ACTOR,
-        actionClass: "waz.memory.scheduler.tick",
+        actionClass: "labz.memory.scheduler.tick",
         target: `memory:scheduler:${task.name}`,
         outcome: "success",
         detail: {
@@ -182,7 +182,7 @@ export class MemoryScheduler {
     } catch (err) {
       auditAction(this.audit, {
         actor: ACTOR,
-        actionClass: "waz.memory.scheduler.tick",
+        actionClass: "labz.memory.scheduler.tick",
         target: `memory:scheduler:${task.name}`,
         outcome: "failure",
         detail: {
@@ -198,7 +198,7 @@ export class MemoryScheduler {
   }
 
   private allow(actionClass: string): void {
-    const outcome = authorize({ kind: "user", id: "wasif" }, actionClass);
+    const outcome = authorize({ kind: "user", id: "labeeb" }, actionClass);
     if (outcome.decision !== "allow") {
       throw new Error(`scheduler action no longer authorized: ${actionClass}`);
     }

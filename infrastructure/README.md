@@ -11,7 +11,7 @@ For the **foundation slice** ([`../docs/adr/0002-foundation-stack.md`](../docs/a
   - [`../docker-compose.yml`](../docker-compose.yml)
   - [`../apps/backend/Dockerfile`](../apps/backend/Dockerfile)
   - [`../apps/frontend/Dockerfile`](../apps/frontend/Dockerfile)
-  - [`../scripts/Waz`](../scripts/Waz) (one-command startup)
+  - [`../scripts/Labz`](../scripts/Labz) (one-command startup)
 - One container per app, plus a Postgres placeholder reachable only
   on the Compose network (no host port published).
 - Healthchecks on every service.

@@ -5,8 +5,8 @@ to the [Google integration spec](./google.md) and
 [ADR-0004](../adr/0004-google-oauth-foundation.md). Follow it once
 per dev machine.
 
-> **Scope of this guide.** Local development on Wasif's own laptop,
-> using Wasif's own Google account. **Read-only.** The integration
+> **Scope of this guide.** Local development on Labeeb's own laptop,
+> using Labeeb's own Google account. **Read-only.** The integration
 > does not send mail, edit events, or modify Drive files.
 > Authorization for anything more is a separate ADR.
 
@@ -16,7 +16,7 @@ per dev machine.
 
 1. Open [console.cloud.google.com](https://console.cloud.google.com/).
 2. Either pick an existing project or create one (any name; this
-   guide assumes `waz-local`).
+   guide assumes `labz-local`).
 3. Note the project id.
 
 ## 2. Enable the APIs the integration uses
@@ -41,7 +41,7 @@ Under **APIs & Services → OAuth consent screen**:
 
 1. User type: **External** (or Internal if you have a Google
    Workspace org and want this not to surface as "verifying").
-2. App name: `Waz Local`. Support email: your own.
+2. App name: `Labz Local`. Support email: your own.
 3. **Scopes**: add only the scopes the integration is authorized
    to use. Anything outside this list violates ADR-0004:
 
@@ -62,7 +62,7 @@ Under **APIs & Services → OAuth consent screen**:
 Under **APIs & Services → Credentials → Create credentials → OAuth client ID**:
 
 1. Application type: **Web application**.
-2. Name: `Waz Local Backend`.
+2. Name: `Labz Local Backend`.
 3. **Authorized redirect URIs** — add exactly:
 
    ```
@@ -112,7 +112,7 @@ Two options:
 
 ### A. Through the home page (recommended)
 
-1. Start the stack (`./scripts/Waz` or `docker compose up`).
+1. Start the stack (`./scripts/Labz` or `docker compose up`).
 2. Open the home page; the Google panel reports "Not connected".
 3. Click **Connect Google**. You'll bounce to the Google consent
    screen, confirm scopes, and come back to the success redirect.
@@ -152,7 +152,7 @@ curl -s http://localhost:4000/api/google/gmail/recent | jq .
   is also fine — the next refresh attempt returns `invalid_grant`,
   the backend clears the file, and the UI returns to "Not connected".
 
-This file-based storage is acceptable on Wasif's laptop only. The
+This file-based storage is acceptable on Labeeb's laptop only. The
 secrets-backend ADR (ADR-0001 deferred item #6) is required before
 this code runs in any environment that isn't a single trusted
 laptop.

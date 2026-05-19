@@ -1,7 +1,7 @@
 import type {
   ContextSourceReadiness,
   PersonalContextSyncResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import type { AuditLog } from "../audit.js";
 import { auditAction, authorize } from "../permissions.js";
@@ -39,7 +39,7 @@ export class PersonalContextBootstrapService {
     reason = "boot",
     opts: { force?: boolean } = {},
   ): Promise<PersonalContextSyncResponse> {
-    this.allow("waz.context.startup");
+    this.allow("labz.context.startup");
     if (this.inFlight) return this.inFlight;
     if (!opts.force && this.lastResult) return Promise.resolve(this.lastResult);
     this.lastStartedAt = new Date().toISOString();
@@ -220,7 +220,7 @@ export class PersonalContextBootstrapService {
       };
       auditAction(this.audit, {
         actor: ACTOR,
-        actionClass: "waz.context.startup",
+        actionClass: "labz.context.startup",
         target: "context:personal",
         outcome: errors.length > 0 ? "partial" : "success",
         detail: {
@@ -245,7 +245,7 @@ export class PersonalContextBootstrapService {
     } catch (err) {
       auditAction(this.audit, {
         actor: ACTOR,
-        actionClass: "waz.context.startup",
+        actionClass: "labz.context.startup",
         target: "context:personal",
         outcome: "failure",
         detail: {
@@ -260,7 +260,7 @@ export class PersonalContextBootstrapService {
   }
 
   private allow(actionClass: string): void {
-    const outcome = authorize({ kind: "user", id: "wasif" }, actionClass);
+    const outcome = authorize({ kind: "user", id: "labeeb" }, actionClass);
     if (outcome.decision !== "allow") {
       throw new Error(`context-bootstrap action no longer authorized: ${actionClass}`);
     }

@@ -123,7 +123,7 @@ export interface ContextSourceReadiness {
 }
 
 /**
- * GET /api/context/startup — the bootstrap context bundle Waz uses
+ * GET /api/context/startup — the bootstrap context bundle Labz uses
  * to feel like a continuing relationship instead of a fresh chatbot.
  * Every field is best-effort: an integration that is not configured
  * surfaces as an empty list / null, never an error. The frontend
@@ -149,7 +149,7 @@ export interface StartupContextResponse {
   openThreads: Array<{ key: string | null; content: string; updatedAt: string }>;
   /** Prioritized Google Drive source summaries from the last sync. */
   driveTruth: MemorySourceSummary[];
-  /** Last-known widget summaries (jobs, banking, calendar, etc.). */
+  /** Last-known widget summaries (banking, calendar, etc.). */
   widgetSnapshots: Array<{ key: string; payload: unknown; capturedAt: string }>;
   /** Per-source boot/readiness state for personal context ingestion. */
   sourceReadiness: ContextSourceReadiness[];

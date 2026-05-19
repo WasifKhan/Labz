@@ -2,7 +2,7 @@
 
 Step-by-step Render (backend) + Vercel (frontend) setup. Domain
 finalisation lives in [`domain-checklist.md`](./domain-checklist.md);
-this guide gets you to "Waz on the internet" using the providers'
+this guide gets you to "Labz on the internet" using the providers'
 generated subdomains first.
 
 ## Prereqs
@@ -11,7 +11,7 @@ generated subdomains first.
   Git).
 - An OpenAI API key (for chat + voice + Gmail draft suggest).
 - An existing Google OAuth client for Gmail/Drive/Calendar
-  (ADR-0004 / ADR-0009) — pre-existing if you've been running Waz
+  (ADR-0004 / ADR-0009) — pre-existing if you've been running Labz
   locally.
 - A second Google OAuth client for sign-in
   ([`google-oauth-setup.md`](./google-oauth-setup.md)).
@@ -22,7 +22,7 @@ generated subdomains first.
 2. **New → Blueprint** and point it at `render.yaml` at the repo
    root. Render detects:
    - Docker build from `apps/backend/Dockerfile`.
-   - Persistent disk `waz-backend-data` (1 GB) at
+   - Persistent disk `labz-backend-data` (1 GB) at
      `/app/apps/backend/data`.
    - Health check at `/health`.
 3. After the first deploy, set the `sync: false` env vars in the
@@ -33,12 +33,12 @@ generated subdomains first.
    - `GOOGLE_REDIRECT_URI` =
      `https://<render-host>/api/google/auth/callback`
    - `OPENAI_API_KEY`
-   - `WAZ_APP_ORIGIN` = the Vercel URL you'll get in step 2
+   - `LABZ_APP_ORIGIN` = the Vercel URL you'll get in step 2
    - `AUTH_LOGIN_CALLBACK_URL` =
      `https://<render-host>/api/auth/google/callback`
-   - `AUTH_POST_LOGIN_REDIRECT` = `${WAZ_APP_ORIGIN}/`
+   - `AUTH_POST_LOGIN_REDIRECT` = `${LABZ_APP_ORIGIN}/`
    - `AUTH_POST_LOGIN_FAILURE_REDIRECT` =
-     `${WAZ_APP_ORIGIN}/access-denied`
+     `${LABZ_APP_ORIGIN}/access-denied`
    - Optional: `AUTH_COOKIE_DOMAIN` once you have a final domain.
 4. Render generates `AUTH_SESSION_SECRET` automatically
    (`generateValue: true` in `render.yaml`) and stores it in the
@@ -79,7 +79,7 @@ From a clean browser:
 
 1. Visit `https://<vercel-host>/`.
 2. Click **Continue with Google**, sign in as
-   `wasif.k1112@gmail.com`.
+   `labeeb.k1112@gmail.com`.
 3. You should land at `https://<vercel-host>/` with the home
    screen.
 4. From an incognito window, try a *different* Google account. You

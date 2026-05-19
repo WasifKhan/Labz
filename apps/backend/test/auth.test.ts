@@ -20,7 +20,7 @@ import {
 } from "../src/services/auth/session.js";
 
 const SESSION_SECRET = "a".repeat(48);
-const ALLOWED = "wasif.k1112@gmail.com";
+const ALLOWED = "labeeb.k1112@gmail.com";
 
 function authConfig(
   overrides: Partial<AppConfig["auth"]> = {},
@@ -35,7 +35,7 @@ function authConfig(
     loginPageUrl: "http://localhost:5173/login",
     allowedEmail: ALLOWED,
     sessionSecret: SESSION_SECRET,
-    cookieName: "waz_session",
+    cookieName: "labz_session",
     cookieDomain: null,
     cookieSecure: false,
     cookieSameSite: "lax",
@@ -72,7 +72,7 @@ function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       clientSecret: null,
       redirectUri: "http://localhost:4000/api/google/auth/callback",
       bootstrapRefreshToken: null,
-      tokenPath: "/tmp/waz-test-google-tokens.json",
+      tokenPath: "/tmp/labz-test-google-tokens.json",
       successRedirectUrl: "http://localhost:5173/?google=connected",
       failureRedirectUrl: "http://localhost:5173/?google=error",
     },
@@ -112,7 +112,6 @@ function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       linkedinUrl: null,
       portfolioUrl: null,
       githubUrl: null,
-      resumeNameHint: "resume",
     },
     auth: authConfig(),
     ...overrides,
@@ -128,10 +127,10 @@ async function freshServer(
 }
 
 function sessionCookieHeader(email = ALLOWED, ttl = 3600): string {
-  const session = newSession(email, "Wasif", ttl);
+  const session = newSession(email, "Labeeb", ttl);
   const token = signSession(SESSION_SECRET, session);
   return buildCookie({
-    name: "waz_session",
+    name: "labz_session",
     value: token,
     maxAgeSeconds: ttl,
     path: "/",
@@ -177,12 +176,12 @@ describe("session cookie helpers", () => {
 
 describe("email allowlist", () => {
   it("matches case-insensitively after trim", () => {
-    assert.equal(emailMatchesAllowlist("WASIF.K1112@gmail.com", ALLOWED), true);
-    assert.equal(emailMatchesAllowlist("  wasif.k1112@gmail.com  ", ALLOWED), true);
+    assert.equal(emailMatchesAllowlist("LABEEB.K1112@gmail.com", ALLOWED), true);
+    assert.equal(emailMatchesAllowlist("  labeeb.k1112@gmail.com  ", ALLOWED), true);
   });
 
   it("rejects other addresses", () => {
-    assert.equal(emailMatchesAllowlist("wasif@example.com", ALLOWED), false);
+    assert.equal(emailMatchesAllowlist("labeeb@example.com", ALLOWED), false);
     assert.equal(emailMatchesAllowlist(null, ALLOWED), false);
     assert.equal(emailMatchesAllowlist(ALLOWED, null), false);
   });
@@ -329,8 +328,8 @@ describe("auth gate (local development bypass)", () => {
         method: "GET",
         url: "/api/status",
         headers: {
-          host: "api.waz.ai",
-          referer: "https://waz.ai/",
+          host: "api.labz.ai",
+          referer: "https://labz.ai/",
         },
       });
       assert.equal(res.statusCode, 401);
@@ -343,7 +342,7 @@ describe("auth gate (local development bypass)", () => {
     const app = await freshServer({
       nodeEnv: "production",
       auth: authConfig({
-        appOrigin: "https://waz.ai",
+        appOrigin: "https://labz.ai",
         cookieSecure: true,
       }),
     });
@@ -394,7 +393,7 @@ describe("auth gate (valid session)", () => {
     const session = newSession(ALLOWED, undefined, 600);
     const wrongToken = signSession("z".repeat(48), session);
     const cookie = buildCookie({
-      name: "waz_session",
+      name: "labz_session",
       value: wrongToken,
       path: "/",
       maxAgeSeconds: 600,
@@ -427,7 +426,7 @@ describe("login routes", () => {
     assert.ok(body.state);
     const setCookie = res.headers["set-cookie"];
     const cookieStr = Array.isArray(setCookie) ? setCookie.join(",") : String(setCookie ?? "");
-    assert.match(cookieStr, /waz_session_state=/);
+    assert.match(cookieStr, /labz_session_state=/);
   });
 
   it("GET /api/auth/google/callback with no params redirects to the failure URL", async () => {
@@ -448,7 +447,7 @@ describe("login routes", () => {
     assert.equal(res.statusCode, 200);
     const setCookie = res.headers["set-cookie"];
     const cookieStr = Array.isArray(setCookie) ? setCookie.join(",") : String(setCookie ?? "");
-    assert.match(cookieStr, /waz_session=;/);
+    assert.match(cookieStr, /labz_session=;/);
     assert.match(cookieStr, /Max-Age=0/);
   });
 
@@ -557,7 +556,7 @@ describe("production invariants", () => {
     );
   });
 
-  it("refuses to start with WAZ_ENABLE_DEV_AUTH_BYPASS=true in production", async () => {
+  it("refuses to start with LABZ_ENABLE_DEV_AUTH_BYPASS=true in production", async () => {
     await assert.rejects(
       () =>
         buildServer({
@@ -566,7 +565,7 @@ describe("production invariants", () => {
             auth: authConfig({ devBypass: true }),
           }),
         }),
-      /WAZ_ENABLE_DEV_AUTH_BYPASS/,
+      /LABZ_ENABLE_DEV_AUTH_BYPASS/,
     );
   });
 
@@ -592,7 +591,7 @@ describe("production invariants", () => {
             auth: authConfig({ allowedEmail: null }),
           }),
         }),
-      /WAZ_ALLOWED_EMAIL/,
+      /LABZ_ALLOWED_EMAIL/,
     );
   });
 
@@ -670,7 +669,7 @@ describe("AuthService allowlist (live login completion)", () => {
         iss: "https://accounts.google.com",
         email: ALLOWED,
         email_verified: true,
-        name: "Wasif",
+        name: "Labeeb",
       });
       const oauth = (
         auth as unknown as { oauth: { exchangeCode: (code: string) => unknown } }
@@ -690,7 +689,7 @@ describe("AuthService allowlist (live login completion)", () => {
         assert.equal(result.ok, true);
         if (result.ok) {
           assert.equal(result.session.email, ALLOWED);
-          assert.match(result.cookie, /waz_session=/);
+          assert.match(result.cookie, /labz_session=/);
           assert.match(result.cookie, /HttpOnly/);
           assert.match(result.cookie, /SameSite=Lax/);
         }

@@ -48,7 +48,7 @@ import { openDatabase, type DatabaseHandle } from "../src/db/index.js";
  */
 
 function baseConfig(overrides: Partial<AppConfig> = {}): AppConfig {
-  const dir = mkdtempSync(join(tmpdir(), "waz-adr0015-"));
+  const dir = mkdtempSync(join(tmpdir(), "labz-adr0015-"));
   return {
     nodeEnv: "test",
     host: "127.0.0.1",
@@ -79,17 +79,6 @@ function baseConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     },
     audit: { bufferSize: 100 },
     approvals: { defaultTtlSeconds: 60 },
-    jobs: {
-      liveFetch: false,
-      submissionsAuthorized: false,
-      greenhouseBoard: null,
-      leverCompany: null,
-      ashbyOrg: null,
-      greenhouseBoards: [],
-      leverCompanies: [],
-      ashbyOrgs: [],
-      timeoutMs: 5_000,
-    },
     banking: {
       provider: "none",
       institutionName: "CIBC",
@@ -105,15 +94,14 @@ function baseConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       },
     },
     applicant: {
-      firstName: "Wasif",
+      firstName: "Labeeb",
       lastName: "Tester",
-      email: "wasif@tilt.app",
+      email: "labeeb@tilt.app",
       phone: null,
       location: null,
       linkedinUrl: null,
       portfolioUrl: null,
       githubUrl: null,
-      resumeNameHint: "resume",
     },
     ...overrides,
   };
@@ -157,12 +145,12 @@ describe("SqlitePreferencesService — round-trip + audit redaction", () => {
 
   it("set + list round-trips a structured preference", () => {
     const { preference, auditId } = svc.set({
-      key: "jobs.compensation.floor",
+      key: "email.response.tone",
       value: { amount: 250_000, currency: "CAD", basis: "annual" },
       source: "user",
-      note: "Only roles paying >= 250K CAD annually.",
+      note: "Use a concise warm reply tone.",
     });
-    assert.equal(preference.key, "jobs.compensation.floor");
+    assert.equal(preference.key, "email.response.tone");
     assert.equal(preference.source, "user");
     assert.deepEqual(preference.value, {
       amount: 250_000,
@@ -173,17 +161,17 @@ describe("SqlitePreferencesService — round-trip + audit redaction", () => {
 
     const all = svc.list();
     assert.equal(all.length, 1);
-    assert.equal(all[0]!.key, "jobs.compensation.floor");
+    assert.equal(all[0]!.key, "email.response.tone");
   });
 
   it("upserts on the same key (last write wins)", () => {
     svc.set({
-      key: "jobs.compensation.floor",
+      key: "email.response.tone",
       value: { amount: 300_000, currency: "USD", basis: "annual" },
       source: "user",
       note: "Bumped to 300K USD.",
     });
-    const got = svc.get("jobs.compensation.floor");
+    const got = svc.get("email.response.tone");
     assert.ok(got);
     assert.deepEqual(got!.value, {
       amount: 300_000,
@@ -193,9 +181,9 @@ describe("SqlitePreferencesService — round-trip + audit redaction", () => {
   });
 
   it("delete is idempotent and reports actual removal", () => {
-    const first = svc.delete("jobs.compensation.floor");
+    const first = svc.delete("email.response.tone");
     assert.equal(first.deleted, true);
-    const second = svc.delete("jobs.compensation.floor");
+    const second = svc.delete("email.response.tone");
     assert.equal(second.deleted, false);
   });
 
@@ -204,7 +192,7 @@ describe("SqlitePreferencesService — round-trip + audit redaction", () => {
     svc = new SqlitePreferencesService(db, audit);
     svc.set({
       key: "email.signoff",
-      value: "Cheers, Wasif",
+      value: "Cheers, Labeeb",
       source: "user",
       note: "Personal email signoff.",
     });
@@ -227,7 +215,7 @@ describe("SqlitePreferencesService — round-trip + audit redaction", () => {
     // And the actual string content must not be embedded anywhere in
     // the detail blob.
     const serialised = JSON.stringify(e!.detail ?? {});
-    assert.equal(serialised.includes("Cheers, Wasif"), false);
+    assert.equal(serialised.includes("Cheers, Labeeb"), false);
   });
 
   it("rejects malformed keys", () => {
@@ -262,16 +250,16 @@ describe("/api/preferences — HTTP round-trip", () => {
   it("PUT then GET round-trips the preference", async () => {
     const put = await app.inject({
       method: "PUT",
-      url: "/api/preferences/jobs.compensation.floor",
+      url: "/api/preferences/email.response.tone",
       payload: {
         value: { amount: 250_000, currency: "CAD", basis: "annual" },
         source: "user",
-        note: "≥ 250K CAD annually.",
+        note: "Use a concise warm reply tone.",
       },
     });
     assert.equal(put.statusCode, 200);
     const putBody = put.json() as { preference: { key: string } };
-    assert.equal(putBody.preference.key, "jobs.compensation.floor");
+    assert.equal(putBody.preference.key, "email.response.tone");
 
     const get = await app.inject({
       method: "GET",
@@ -279,13 +267,13 @@ describe("/api/preferences — HTTP round-trip", () => {
     });
     assert.equal(get.statusCode, 200);
     const list = get.json() as { preferences: Array<{ key: string }> };
-    assert.ok(list.preferences.some((p) => p.key === "jobs.compensation.floor"));
+    assert.ok(list.preferences.some((p) => p.key === "email.response.tone"));
   });
 
   it("PUT rejects an empty body", async () => {
     const r = await app.inject({
       method: "PUT",
-      url: "/api/preferences/jobs.compensation.floor",
+      url: "/api/preferences/email.response.tone",
       payload: null,
     });
     assert.equal(r.statusCode, 400);
@@ -320,7 +308,7 @@ describe("/api/preferences — HTTP round-trip", () => {
 describe("buildDraftSystemPrompt — modify-mode + preferences (ADR-0015)", () => {
   it("emits a draft-from-scratch prompt when currentDraft is empty", () => {
     const prompt = buildDraftSystemPrompt({
-      displayName: "Wasif",
+      displayName: "Labeeb",
       primaryEmail: null,
       senderName: "Alice",
       senderAddress: "alice@example.test",
@@ -335,41 +323,41 @@ describe("buildDraftSystemPrompt — modify-mode + preferences (ADR-0015)", () =
 
   it("switches into modify-mode when currentDraft is non-empty", () => {
     const prompt = buildDraftSystemPrompt({
-      displayName: "Wasif",
+      displayName: "Labeeb",
       primaryEmail: null,
       senderName: "Alice",
       senderAddress: "alice@example.test",
       subject: "Hello",
       originalBody: "Hi there!",
       userHint: "make it shorter",
-      currentDraft: "Hi Alice, thanks for reaching out about the role…",
+      currentDraft: "Hi Alice, thanks for reaching out about the project…",
     });
     assert.match(prompt, /revising a plain-text email reply/);
     assert.match(prompt, /Modify-mode/);
     assert.match(prompt, /current draft \(this is what you are revising\)/);
-    assert.match(prompt, /thanks for reaching out about the role/);
+    assert.match(prompt, /thanks for reaching out about the project/);
     assert.match(prompt, /steering hint for this revision/);
     assert.match(prompt, /make it shorter/);
   });
 
   it("renders standing preferences as compact prompt-side lines", () => {
     const prompt = buildDraftSystemPrompt({
-      displayName: "Wasif",
+      displayName: "Labeeb",
       primaryEmail: null,
       senderName: "Alice",
       senderAddress: "a@x.test",
-      subject: "Role",
-      originalBody: "We have a role at $180K…",
+      subject: "Project update",
+      originalBody: "Can you send the latest project notes?",
       userHint: "",
       preferences: [
         {
-          key: "jobs.compensation.floor",
-          description: "Only interested in roles paying >= 250K CAD annually.",
+          key: "email.response.tone",
+          description: "Use a concise warm reply tone.",
         },
       ],
     });
     assert.match(prompt, /standing preferences \(apply silently/);
-    assert.match(prompt, /jobs\.compensation\.floor: Only interested/);
+    assert.match(prompt, /email\.response\.tone: Use a concise warm reply tone/);
   });
 });
 
@@ -411,8 +399,8 @@ describe("describeChatPromptContext / buildChatSystemPrompt + preferences", () =
       status: "ready" as const,
       notes: "",
       identityLoaded: true,
-      displayName: "Wasif",
-      primaryEmail: "wasif@example.invalid",
+      displayName: "Labeeb",
+      primaryEmail: "labeeb@example.invalid",
       sources: [],
     };
   }
@@ -426,16 +414,16 @@ describe("describeChatPromptContext / buildChatSystemPrompt + preferences", () =
     const prompt = buildChatSystemPrompt(
       describeChatPromptContext(personalStatus(), [
         {
-          key: "jobs.compensation.floor",
+          key: "email.response.tone",
           value: { amount: 250_000, currency: "CAD", basis: "annual" },
           source: "user",
-          note: "Only roles paying >= 250K CAD annually.",
+          note: "Use a concise warm reply tone.",
           updatedAt: "2026-05-14T00:00:00.000Z",
         },
       ]),
     );
-    assert.match(prompt, /Wasif's standing preferences/);
-    assert.match(prompt, /jobs\.compensation\.floor.*250K CAD/i);
+    assert.match(prompt, /Labeeb's standing preferences/);
+    assert.match(prompt, /email\.response\.tone.*concise warm reply tone/i);
   });
 });
 
@@ -508,19 +496,19 @@ function gmailFetch(): typeof fetch {
           id: "m-1",
           threadId: "t-1",
           internalDate: "1700000000000",
-          snippet: "We're hiring an ML engineer at $180K.",
+          snippet: "Quick project update for review.",
           labelIds: ["INBOX", "UNREAD"],
           payload: {
             mimeType: "text/plain",
             headers: [
               { name: "From", value: '"Cheshta" <cheshta@example.test>' },
-              { name: "To", value: "wasif@tilt.app" },
-              { name: "Subject", value: "Job opportunity" },
+              { name: "To", value: "labeeb@tilt.app" },
+              { name: "Subject", value: "Project update" },
               { name: "Date", value: "Tue, 14 May 2024 10:00:00 +0000" },
             ],
             body: {
               data: Buffer.from(
-                "We're hiring an ML engineer at $180K.",
+                "Quick project update for review.",
                 "utf8",
               )
                 .toString("base64")
@@ -538,7 +526,7 @@ function gmailFetch(): typeof fetch {
 
 describe("GmailDraftSuggestService — modify-mode (ADR-0015)", () => {
   async function build() {
-    const dir = mkdtempSync(join(tmpdir(), "waz-adr0015-svc-"));
+    const dir = mkdtempSync(join(tmpdir(), "labz-adr0015-svc-"));
     const config = baseConfig({
       google: {
         configured: true,
@@ -559,10 +547,10 @@ describe("GmailDraftSuggestService — modify-mode (ADR-0015)", () => {
     const db = openDatabase(":memory:");
     const prefs = new SqlitePreferencesService(db, audit);
     prefs.set({
-      key: "jobs.compensation.floor",
+      key: "email.response.tone",
       value: { amount: 250_000, currency: "CAD", basis: "annual" },
       source: "user",
-      note: "Only roles paying >= 250K CAD annually.",
+      note: "Use a concise warm reply tone.",
     });
     const personalContext = new PersonalContextService(config, google, prefs);
     const provider = new MockLlmProvider();
@@ -581,7 +569,7 @@ describe("GmailDraftSuggestService — modify-mode (ADR-0015)", () => {
     const { svc, provider } = await build();
     await svc.suggest({
       messageId: "m-1",
-      userHint: "say I'm only interested in roles above 250K CAD",
+      userHint: "say I'm use a concise warm reply tone",
       currentDraft: "Thanks Cheshta — looking forward to hearing more.",
     });
     assert.ok(provider.lastCall);
@@ -592,8 +580,8 @@ describe("GmailDraftSuggestService — modify-mode (ADR-0015)", () => {
     assert.match(provider.lastCall!.systemPrompt, /Thanks Cheshta/);
     assert.match(provider.lastCall!.systemPrompt, /Modify-mode/);
     // Standing preferences also reach the prompt:
-    assert.match(provider.lastCall!.systemPrompt, /jobs\.compensation\.floor/);
-    assert.match(provider.lastCall!.systemPrompt, /250K CAD/i);
+    assert.match(provider.lastCall!.systemPrompt, /email\.response\.tone/);
+    assert.match(provider.lastCall!.systemPrompt, /concise warm reply tone/i);
     // The user-prompt switches phrasing into "Revise":
     assert.match(provider.lastCall!.userPrompt, /^Revise the existing draft/);
   });

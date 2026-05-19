@@ -1,21 +1,21 @@
-# Waz deployment
+# Labz deployment
 
-Waz is built around a split deployment (see
+Labz is built around a split deployment (see
 [ADR-0022](../adr/0022-public-hosting-private-access.md)).
 
 ## Production routing
 
 As of 2026-05-19, the production frontend is the Vercel project
-`wasif-s-projects1/waz`, connected to GitHub
-`WasifKhan/Waz` with production deployments from `main`.
+`labeeb-s-projects1/labz`, connected to GitHub
+`WasifKhan/Labz` with production deployments from `main`.
 
-- Canonical app domain: `https://wasif-ai.com`
-- Redirect domain: `https://www.wasif-ai.com` -> `https://wasif-ai.com`
+- Canonical app domain: `https://labeeb-ai.com`
+- Redirect domain: `https://www.labeeb-ai.com` -> `https://labeeb-ai.com`
 - Backend origin compiled into the frontend:
-  `https://api.wasif-ai.com`
+  `https://api.labeeb-ai.com`
 - Vercel environment variables live in the Vercel project settings;
   do not commit production values.
-- Current DNS authority for `wasif-ai.com` is the Google Domains /
+- Current DNS authority for `labeeb-ai.com` is the Google Domains /
   Squarespace-managed nameserver set
   `ns-cloud-d{1,2,3,4}.googledomains.com`.
 
@@ -27,7 +27,7 @@ As of 2026-05-19, the production frontend is the Vercel project
   container with a 1 GB persistent disk mounted at
   `/app/apps/backend/data`.
 - **Sign-in** — Google OAuth, one email allowlist
-  (`WAZ_ALLOWED_EMAIL = wasif.k1112@gmail.com`). No password / magic
+  (`LABZ_ALLOWED_EMAIL = labeeb.k1112@gmail.com`). No password / magic
   link / demo / guest flow exists in production.
 
 ## Documents in this directory
@@ -37,7 +37,7 @@ As of 2026-05-19, the production frontend is the Vercel project
 - [`google-oauth-setup.md`](./google-oauth-setup.md) — how to set up
   the **two** Google OAuth clients (sign-in + Gmail/Drive/Calendar).
 - [`domain-checklist.md`](./domain-checklist.md) — what to do once
-  the final domain (e.g. `waz.ai`) is decided.
+  the final domain (e.g. `labz.ai`) is decided.
 - [`deployment-guide.md`](./deployment-guide.md) — step-by-step
   Render + Vercel setup.
 
@@ -47,7 +47,7 @@ As of 2026-05-19, the production frontend is the Vercel project
 ┌─────────────────────┐         HTTPS          ┌────────────────────────┐
 │ apps/frontend       │  ───────────────────▶  │ apps/backend           │
 │   Vercel            │  credentials: include  │   Render Docker        │
-│   wasif-ai.com      │                        │   api.wasif-ai.com     │
+│   labeeb-ai.com      │                        │   api.labeeb-ai.com     │
 │   Vite static       │                        │   Fastify + SQLite     │
 └─────────────────────┘                        │   + Puppeteer          │
                                                └────────────────────────┘
@@ -60,9 +60,9 @@ As of 2026-05-19, the production frontend is the Vercel project
                                                                       scopes: full API set
 ```
 
-## Where Waz still depends on local-only resources
+## Where Labz still depends on local-only resources
 
-These are limitations of a hosted browser, not bugs. The hosted Waz
+These are limitations of a hosted browser, not bugs. The hosted Labz
 preserves them behind explicit "not configured / not connected"
 states:
 
@@ -75,19 +75,19 @@ states:
 - **OpenAI / Plaid / Google API keys** — all server-side env vars,
   not browser-visible.
 
-If a feature genuinely requires Wasif's local machine (e.g. opening
+If a feature genuinely requires Labeeb's local machine (e.g. opening
 a file off his laptop), it stays local; the hosted instance must
 surface the unavailability explicitly per ADR-0007 §5.5.
 
 ## Safety rules that still apply
 
-This whole deployment surface is **only** about getting Wasif's
-browser to Waz from anywhere on the internet. None of the existing
+This whole deployment surface is **only** about getting Labeeb's
+browser to Labz from anywhere on the internet. None of the existing
 permission rules change:
 
 - Root `CLAUDE.md` §5 (permissioning + risk classes).
 - Root `CLAUDE.md` §12 (high-risk-action blocklist; `JOB_BOARDS_LIVE`
   / `CAPTCHA_SOLVER_LIVE` still default off and are still ADR-gated).
-- Root `CLAUDE.md` §16 (Wasif-first transparency).
+- Root `CLAUDE.md` §16 (Labeeb-first transparency).
 - Every Gmail / Drive / Calendar mutation still goes through its
   approval gate.

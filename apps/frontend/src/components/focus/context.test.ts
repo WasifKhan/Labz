@@ -35,24 +35,24 @@ describe("isFocused", () => {
 });
 
 describe("computeNextFocus (toggle reducer)", () => {
-  const job: FocusSelection = { kind: "job", id: "cj-1" };
-  const job2: FocusSelection = { kind: "job", id: "cj-2" };
+  const account: FocusSelection = { kind: "bank-account", id: "acct-1" };
+  const account2: FocusSelection = { kind: "bank-account", id: "acct-2" };
 
   it("from null, picks the new selection", () => {
-    expect(computeNextFocus(null, job)).toEqual(job);
+    expect(computeNextFocus(null, account)).toEqual(account);
   });
 
   it("from a different item, replaces", () => {
-    expect(computeNextFocus(job, job2)).toEqual(job2);
+    expect(computeNextFocus(account, account2)).toEqual(account2);
   });
 
   it("from the same item, clears (toggle close)", () => {
-    expect(computeNextFocus(job, job)).toBeNull();
+    expect(computeNextFocus(account, account)).toBeNull();
   });
 
   it("from same kind different id, replaces (not toggle)", () => {
-    expect(computeNextFocus({ kind: "job", id: "a" }, { kind: "job", id: "b" })).toEqual({
-      kind: "job",
+    expect(computeNextFocus({ kind: "bank-account", id: "a" }, { kind: "bank-account", id: "b" })).toEqual({
+      kind: "bank-account",
       id: "b",
     });
   });
@@ -63,15 +63,15 @@ describe("sameFocus", () => {
     expect(sameFocus(null, null)).toBe(true);
   });
   it("null vs selection is not equal", () => {
-    expect(sameFocus(null, { kind: "job", id: "a" })).toBe(false);
-    expect(sameFocus({ kind: "job", id: "a" }, null)).toBe(false);
+    expect(sameFocus(null, { kind: "bank-account", id: "a" })).toBe(false);
+    expect(sameFocus({ kind: "bank-account", id: "a" }, null)).toBe(false);
   });
   it("matching kind + id is equal regardless of payload", () => {
     expect(
       sameFocus(
-        { kind: "job", id: "a" },
+        { kind: "bank-account", id: "a" },
         // payload is renderer-internal and intentionally not part of identity
-        { kind: "job", id: "a", payload: undefined },
+        { kind: "bank-account", id: "a", payload: undefined },
       ),
     ).toBe(true);
   });
@@ -97,9 +97,9 @@ describe("stringifyFocusHash + parseFocusHash", () => {
   });
 
   it("accepts a leading # on the hash string", () => {
-    expect(parseFocusHash("#focus=job:cj-7")).toEqual({
-      kind: "job",
-      id: "cj-7",
+    expect(parseFocusHash("#focus=bank-account:acct-7")).toEqual({
+      kind: "bank-account",
+      id: "acct-7",
     });
   });
 
@@ -110,7 +110,7 @@ describe("stringifyFocusHash + parseFocusHash", () => {
   it("rejects malformed strings", () => {
     expect(parseFocusHash("focus=")).toBeNull();
     expect(parseFocusHash("focus=:abc")).toBeNull();
-    expect(parseFocusHash("focus=job:")).toBeNull();
+    expect(parseFocusHash("focus=bank-account:")).toBeNull();
     // missing the `focus=` key
     expect(parseFocusHash("other=value")).toBeNull();
   });

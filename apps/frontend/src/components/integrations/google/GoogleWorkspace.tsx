@@ -1,4 +1,4 @@
-import type { GoogleStatusResponse } from "@waz/contracts";
+import type { GoogleStatusResponse } from "@labz/contracts";
 
 import { type Loadable } from "../../../lib/api";
 import { useFocus } from "../../focus/context";

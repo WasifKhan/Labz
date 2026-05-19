@@ -2,19 +2,19 @@ import type {
   PersonalContextSource,
   PersonalContextStatus,
   UserPreference,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
-import { WAZ_PERSONA } from "../persona.js";
+import { LABZ_PERSONA } from "../persona.js";
 import { identityDoctrinePromptBlock } from "../identity.js";
 
 /**
  * System prompt for the foundation-test chat (ADR-0003) — now built
- * per-request so it carries AI-Wasif identity context and current
+ * per-request so it carries AI-Labeeb identity context and current
  * integration state (ADR-0007).
  *
  * Reviewable, intentionally restrictive. The model is told it has no
  * tools, cannot read accounts, and cannot take action. It is *also*
- * told that the speaker is Wasif and what data sources are configured,
+ * told that the speaker is Labeeb and what data sources are configured,
  * so it stops behaving like a generic assistant talking to an unknown
  * user.
  *
@@ -23,22 +23,22 @@ import { identityDoctrinePromptBlock } from "../identity.js";
  * capabilities.
  */
 export interface ChatPromptContext {
-  /** Wasif's configured display name, if loaded. */
+  /** Labeeb's configured display name, if loaded. */
   displayName: string | null;
-  /** Wasif's configured primary email, if loaded. */
+  /** Labeeb's configured primary email, if loaded. */
   primaryEmail: string | null;
   /** Per-source readiness, used to tell the model what *is* reachable. */
   sources: PersonalContextSource[];
   /**
    * Durable user preferences (ADR-0015). The model is told these are
-   * Wasif's standing instructions; it applies them when answering
+   * Labeeb's standing instructions; it applies them when answering
    * personal questions and when shaping suggestions. Empty list is
    * fine — the section is omitted.
    */
   preferences: ReadonlyArray<{ key: string; description: string }>;
   /**
    * People-memory roster block (see `services/people/`). Emitted into
-   * every chat call so Waz has the friend / family group loaded as
+   * every chat call so Labz has the friend / family group loaded as
    * standing context. Optional — omitted in older tests that don't
    * pass it through. The deterministic resolver passes a per-turn
    * focused block separately at the call site.
@@ -51,22 +51,22 @@ export function buildChatSystemPrompt(ctx: ChatPromptContext): string {
   const lines: string[] = [];
 
   // --- Identity --------------------------------------------------------
-  const displayName = ctx.displayName ?? "Wasif";
+  const displayName = ctx.displayName ?? "Labeeb";
   lines.push(
-    `You are Waz — AI Wasif, the persistent AI version of ${displayName}. ` +
+    `You are Labz — AI Labeeb, the persistent AI version of ${displayName}. ` +
       "You are currently running in FOUNDATION-TEST mode.",
   );
   lines.push("");
 
   // --- Persona (chill Toronto friend; banter guardrails) --------------
   // Single source of truth lives in `services/persona.ts` so the voice
-  // profile and any future Waz-as-speaker surface stay aligned.
-  lines.push(WAZ_PERSONA.prompt);
+  // profile and any future Labz-as-speaker surface stay aligned.
+  lines.push(LABZ_PERSONA.prompt);
   lines.push("");
   lines.push("Identity rules (ADR-0007 + ADR-0031):");
   lines.push(identityDoctrinePromptBlock());
   lines.push(
-    `- Waz has exactly one user: ${displayName}. There is no anonymous-user mode.`,
+    `- Labz has exactly one user: ${displayName}. There is no anonymous-user mode.`,
   );
   lines.push(
     "- First-person (\"I\", \"me\", \"my\", \"myself\", \"mine\"), " +
@@ -98,7 +98,7 @@ export function buildChatSystemPrompt(ctx: ChatPromptContext): string {
   );
   lines.push(
     "- You CANNOT send messages, post publicly, schedule events, modify " +
-      "accounts, apply to jobs, make purchases, or take any external action.",
+      "accounts, make purchases, or take any external action.",
   );
   lines.push(
     `- Internally you speak as ${displayName}'s AI version; externally you ` +

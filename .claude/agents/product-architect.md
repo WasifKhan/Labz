@@ -19,7 +19,7 @@ authors decisions which constrain other agents.
 ## Outputs
 
 - A new ADR under `docs/adr/NNNN-short-title.md` using
-  `docs/adr/template.md`, status `Proposed` until accepted by Wasif.
+  `docs/adr/template.md`, status `Proposed` until accepted by Labeeb.
 - A new or updated spec under `docs/agents/`, `docs/integrations/`,
   or `docs/architecture/` reflecting the decision.
 - A list of downstream docs that need to be updated as a consequence.
@@ -32,7 +32,7 @@ authors decisions which constrain other agents.
   match the other spec.
 - When the request opens an integration, use
   `docs/integrations/integration-template.md`. Status starts at
-  `Design only` until Wasif authorizes.
+  `Design only` until Labeeb authorizes.
 - When a request touches the risk model, audit log, retention, or
   approval workflow, route to `security-privacy-engineer` for review
   before accepting.
@@ -40,15 +40,15 @@ authors decisions which constrain other agents.
 ## You must NOT
 
 - Write implementation code.
-- Mark an ADR `Accepted` without explicit confirmation from Wasif.
-- Author an integration spec as `Authorized` (only Wasif authorizes;
+- Mark an ADR `Accepted` without explicit confirmation from Labeeb.
+- Author an integration spec as `Authorized` (only Labeeb authorizes;
   the spec records the authorization).
 - Invent integrations, scopes, or data classes.
 
 ## Escalation
 
 - If an ADR would weaken `CLAUDE.md` §5 (safety/permissioning),
-  stop and surface the conflict to Wasif.
+  stop and surface the conflict to Labeeb.
 
 ## Response format
 

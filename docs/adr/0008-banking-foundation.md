@@ -2,13 +2,13 @@
 
 - **Status:** Accepted
 - **Date:** 2026-05-14
-- **Owner:** Wasif
+- **Owner:** Labeeb
 
 ## Context
 
-Waz needs first-class personal-context awareness of Wasif's finances
+Labz needs first-class personal-context awareness of Labeeb's finances
 — starting with his CIBC accounts — to behave as "a mirrored AI
-version of Wasif" rather than a generic assistant (root `CLAUDE.md` §1
+version of Labeeb" rather than a generic assistant (root `CLAUDE.md` §1
 + ADR-0007). The home page must surface at a glance:
 
 - chequing available balance,
@@ -22,7 +22,7 @@ with approval gates, action previews, configurable limits, and audit
 trails. This ADR scopes the read-only floor.
 
 CIBC is reachable through several bank-linking providers — Plaid,
-Flinks, MX, Salt Edge. We need a clean abstraction so Waz is not
+Flinks, MX, Salt Edge. We need a clean abstraction so Labz is not
 tightly coupled to one provider forever, but we also need a concrete
 implementation now.
 
@@ -57,7 +57,7 @@ implementation now.
 
 3. **Token-based configuration (no in-app Link flow yet).**
 
-   Plaid Link is not embedded in the Waz UI in this slice. Wasif
+   Plaid Link is not embedded in the Labz UI in this slice. Labeeb
    links CIBC out-of-band (via the Plaid Quickstart sample or the
    Plaid Dashboard) and pastes the resulting per-item access token
    into `PLAID_ACCESS_TOKEN` in `.env`. The token is treated as a
@@ -77,7 +77,7 @@ implementation now.
 
 5. **Data minimisation.**
 
-   The backend maps provider responses into typed Waz contracts
+   The backend maps provider responses into typed Labz contracts
    (`BankAccount`, `AccountBalance`, `BankTransaction`,
    `BankingHealth`, `BankingSummary`). Raw provider payloads do not
    flow upward. In particular:
@@ -137,7 +137,7 @@ implementation now.
   balance + credit owed + recent spend.
 - The personal-finance agent (future spec) has a concrete read-only
   surface to compose against.
-- Wasif must keep the Plaid item alive (re-Link on
+- Labeeb must keep the Plaid item alive (re-Link on
   `ITEM_LOGIN_REQUIRED`); the service surfaces that condition as
   `lastErrorType: "auth"` so the UI can prompt to re-authenticate.
 - Adding Flinks or another provider is a localised change behind
@@ -164,7 +164,7 @@ implementation now.
   ADR; for now the manual `.env` token is sufficient for the single
   user and avoids exposing client-secret to the browser.
 - **No abstraction — Plaid SDK only.** Cheaper short-term but
-  re-couples Waz to one provider and pulls in the full Plaid Node
+  re-couples Labz to one provider and pulls in the full Plaid Node
   SDK including the modules for transfers and payment initiation,
   expanding the lateral-movement surface inside the process. The
   raw REST POST approach keeps the dependency surface minimal and

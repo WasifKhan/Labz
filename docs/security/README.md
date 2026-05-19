@@ -1,13 +1,13 @@
 # Security and Privacy
 
-Security and privacy are first-class architecture concerns in Waz, not
+Security and privacy are first-class architecture concerns in Labz, not
 a later hardening pass. See scoped rules in [`./CLAUDE.md`](./CLAUDE.md)
 and the root [`CLAUDE.md`](../../CLAUDE.md) §5.
 
 ## Contents
 
 - [`threat-model.md`](./threat-model.md) — Adversaries, assets,
-  surfaces, and the attack classes Waz must resist.
+  surfaces, and the attack classes Labz must resist.
 - [`secrets-and-credentials.md`](./secrets-and-credentials.md) — How
   credentials are stored, accessed, rotated, and revoked.
 - [`data-retention-and-privacy.md`](./data-retention-and-privacy.md) —
@@ -21,7 +21,7 @@ and the root [`CLAUDE.md`](../../CLAUDE.md) §5.
 - **Explicit consent** for every connection and every category of
   action.
 - **Reversibility** wherever physically possible.
-- **Auditable** end-to-end. Wasif can answer "what has Waz done on my
+- **Auditable** end-to-end. Labeeb can answer "what has Labz done on my
   behalf?" exhaustively at any time.
-- **User-controlled retention.** Wasif can revoke, delete, and inspect.
-- **Safe failure.** When in doubt, Waz blocks rather than guesses.
+- **User-controlled retention.** Labeeb can revoke, delete, and inspect.
+- **Safe failure.** When in doubt, Labz blocks rather than guesses.

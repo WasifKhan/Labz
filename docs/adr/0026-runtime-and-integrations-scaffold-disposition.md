@@ -152,7 +152,7 @@ path.
 
 Rejected. The whole point of a runtime process split is to
 support multiple consumers (other clients, multi-host, multi-
-user), and Waz has none of those — root `CLAUDE.md` §1 explicitly
+user), and Labz has none of those — root `CLAUDE.md` §1 explicitly
 declares "exactly one user." A process boundary today would buy
 nothing concrete and add: a new RPC layer, a new auth handshake
 between processes, a new deploy unit, a new failure mode (one

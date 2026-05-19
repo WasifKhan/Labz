@@ -4,7 +4,7 @@ import type {
   MemoryRecord,
   MemoryRecordKind,
   MemoryRecordSource,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import {
   ACTOR,
@@ -41,7 +41,7 @@ export interface MemoryUpsertInput {
 }
 
 export function upsert(ctx: StoreContext, input: MemoryUpsertInput): MemoryRecord {
-  ctx.allow("waz.memory.write");
+  ctx.allow("labz.memory.write");
   const kind = validateKind(input.kind);
   const source = validateSource(input.source ?? "user");
   const content = validateContent(input.content);
@@ -137,7 +137,7 @@ export function upsert(ctx: StoreContext, input: MemoryUpsertInput): MemoryRecor
   }
   const entry = auditAction(ctx.audit, {
     actor: ACTOR,
-    actionClass: "waz.memory.write",
+    actionClass: "labz.memory.write",
     target: `memory:${id}`,
     outcome: "success",
     detail: {
@@ -160,7 +160,7 @@ export function upsert(ctx: StoreContext, input: MemoryUpsertInput): MemoryRecor
 }
 
 export function get(ctx: StoreContext, id: string): MemoryRecord | null {
-  ctx.allow("waz.memory.read");
+  ctx.allow("labz.memory.read");
   const row = ctx.db
     .prepare<[string], MemoryRow>(
       "SELECT id, kind, key, content, source, source_message_id, source_label, salience, expires_at, created_at, updated_at, last_used_at " +
@@ -171,7 +171,7 @@ export function get(ctx: StoreContext, id: string): MemoryRecord | null {
 }
 
 export function list(ctx: StoreContext): MemoryRecord[] {
-  ctx.allow("waz.memory.read");
+  ctx.allow("labz.memory.read");
   const rows = ctx.db
     .prepare<[], MemoryRow>(
       "SELECT id, kind, key, content, source, source_message_id, source_label, salience, expires_at, created_at, updated_at, last_used_at " +
@@ -185,12 +185,12 @@ export function deleteRecord(
   ctx: StoreContext,
   id: string,
 ): { id: string; deleted: boolean; auditId: string } {
-  ctx.allow("waz.memory.delete");
+  ctx.allow("labz.memory.delete");
   const result = ctx.db.prepare<[string]>("DELETE FROM memory_records WHERE id = ?").run(id);
   const deleted = result.changes > 0;
   const entry = auditAction(ctx.audit, {
     actor: ACTOR,
-    actionClass: "waz.memory.delete",
+    actionClass: "labz.memory.delete",
     target: `memory:${id}`,
     outcome: deleted ? "success" : "failure",
     detail: { op: "delete", deleted },
@@ -203,7 +203,7 @@ export function deleteKeyedRecordsByPrefixExcept(
   prefix: string,
   keepKeys: string[],
 ): number {
-  ctx.allow("waz.memory.delete");
+  ctx.allow("labz.memory.delete");
   const safePrefix = validateKey(prefix);
   if (!safePrefix) {
     throw new ValidationError("memory key prefix is required");
@@ -224,7 +224,7 @@ export function deleteKeyedRecordsByPrefixExcept(
   remove(stale.map((r) => r.id));
   auditAction(ctx.audit, {
     actor: ACTOR,
-    actionClass: "waz.memory.delete",
+    actionClass: "labz.memory.delete",
     target: "memory:key-prefix",
     outcome: "success",
     detail: {

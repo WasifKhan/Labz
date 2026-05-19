@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { DriveSnippetsResponse } from "@waz/contracts";
+import type { DriveSnippetsResponse } from "@labz/contracts";
 
 import { api, errorMessage, type Loadable } from "../../../lib/api";
 import { useFocus } from "../context";

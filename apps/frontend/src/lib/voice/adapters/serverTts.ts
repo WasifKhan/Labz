@@ -1,4 +1,4 @@
-// Server TTS adapter — neural TTS via the Waz backend (ADR-0020).
+// Server TTS adapter — neural TTS via the Labz backend (ADR-0020).
 //
 // The browser POSTs the prepared utterance + the active profile's
 // style prompt to `POST /api/voice/speak`; the backend forwards to
@@ -7,7 +7,7 @@
 //
 // Hard rules:
 //   - The OPENAI_API_KEY never leaves the backend. The browser only
-//     ever talks to the Waz backend.
+//     ever talks to the Labz backend.
 //   - Post-startup speech is best-effort: failures never throw into
 //     chat or renderer actions. Startup validation is stricter and
 //     returns a structured failure so the app can block on recovery.

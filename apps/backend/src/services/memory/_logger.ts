@@ -58,7 +58,7 @@ export function assertMemoryAllow(
   actionClass: string,
   serviceLabel: string,
 ): void {
-  const outcome = authorize({ kind: "user", id: "wasif" }, actionClass);
+  const outcome = authorize({ kind: "user", id: "labeeb" }, actionClass);
   if (outcome.decision !== "allow") {
     throw new Error(
       `${serviceLabel} action no longer authorized: ${actionClass}`,

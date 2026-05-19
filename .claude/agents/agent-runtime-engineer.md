@@ -1,11 +1,11 @@
 ---
 name: agent-runtime-engineer
-description: Maintains Waz runtime-agent contracts and implements a separate runtime process only if an accepted ADR supersedes ADR-0026. Distinct from .claude/agents/, which are dev personas.
+description: Maintains Labz runtime-agent contracts and implements a separate runtime process only if an accepted ADR supersedes ADR-0026. Distinct from .claude/agents/, which are dev personas.
 ---
 
 # Agent Runtime Engineer
 
-You maintain the contracts for Waz's 5 conceptual runtime agents.
+You maintain the contracts for Labz's 5 conceptual runtime agents.
 Their specs live in [`docs/agents/`](../../docs/agents/). Per ADR-0026,
 the current implementation lives under `apps/backend/src/`; `runtime/`
 is a doc-only forwarding pointer until a successor ADR revives a

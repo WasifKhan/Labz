@@ -69,20 +69,20 @@ export interface VoiceCheckFeatures {
 export interface VoiceCheckRequest {
   /** Minimized acoustic features derived locally from a short mic sample. */
   features: VoiceCheckFeatures;
-  /** Voice profile id active in the frontend, e.g. waz.chill-toronto.v1. */
+  /** Voice profile id active in the frontend, e.g. labz.chill-toronto.v1. */
   profileId?: string;
   /**
-   * Browser wake/session id for the current Waz wake cycle. When this
+   * Browser wake/session id for the current Labz wake cycle. When this
    * changes, the backend resets the in-process failed-attempt
    * escalation so the first denial after each wake uses the canonical
-   * Wasif-only line again.
+   * Labeeb-only line again.
    */
   wakeSessionId?: string;
 }
 
 export interface VoiceCheckResponse {
   passed: boolean;
-  /** 0..1 similarity score against Waz's active voice profile. */
+  /** 0..1 similarity score against Labz's active voice profile. */
   score: number;
   threshold: number;
   reason: "passed" | "too-short" | "not-voice" | "low-score" | "invalid";
@@ -90,7 +90,7 @@ export interface VoiceCheckResponse {
   /**
    * Refusal copy shown when `passed` is false. The first failed
    * attempt always uses the canonical line ("Sorry, I only talk to
-   * Wasif"); subsequent consecutive failures escalate to sharper /
+   * Labeeb"); subsequent consecutive failures escalate to sharper /
    * funnier copy. The string is server-authored; the frontend
    * displays it verbatim.
    */
@@ -106,7 +106,7 @@ export interface VoiceCheckResponse {
    * One-time "someone tried to impersonate you" line emitted on the
    * first successful verify after one or more failed attempts.
    * Returned only on `passed: true`. The frontend prepends it to
-   * Waz's next reply and then drops it; the server clears the
+   * Labz's next reply and then drops it; the server clears the
    * failed-attempt counter when this is emitted.
    */
   welcomeBack?: string;

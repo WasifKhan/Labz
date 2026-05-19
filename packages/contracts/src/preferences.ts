@@ -2,8 +2,8 @@
 
 /**
  * Source of a durable preference write:
- *   - `user`     — explicit instruction from Wasif (typed / spoken).
- *   - `inferred` — derived by Waz from observed behaviour; needs
+ *   - `user`     — explicit instruction from Labeeb (typed / spoken).
+ *   - `inferred` — derived by Labz from observed behaviour; needs
  *                  confirmation before it's used to shape sends.
  *   - `system`   — set by app boot from config (rare; reserved).
  */

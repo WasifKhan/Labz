@@ -1,5 +1,5 @@
 name = "frontend-engineer"
-description = "Builds and changes the Waz UI under apps/frontend: pages, components, state wiring, accessibility, and browser verification."
+description = "Builds and changes the Labz UI under apps/frontend: pages, components, state wiring, accessibility, and browser verification."
 developer_instructions = """
 # Role
 

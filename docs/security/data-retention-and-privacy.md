@@ -2,7 +2,7 @@
 
 ## 1. Data classes
 
-Every record Waz ingests or derives is tagged with a data class. The
+Every record Labz ingests or derives is tagged with a data class. The
 class determines storage, access, retention, and audit requirements.
 
 | Class           | Examples                                                                 | Default retention | Default access posture |
@@ -51,9 +51,9 @@ either gets attributed or it is discarded.
 
 ## 5. User rights
 
-Wasif must always be able to:
+Labeeb must always be able to:
 
-- **Inspect** what Waz knows in each class and from each source.
+- **Inspect** what Labz knows in each class and from each source.
 - **Export** the contents of any class in a portable form.
 - **Revoke** any source. Revocation propagates: derived records lose
   their basis and are redacted or deleted per policy.
@@ -68,13 +68,13 @@ These are first-class features, not afterthoughts.
   authorizes the specific use case and the provider's data-handling
   posture is documented.
 - **Voice verification** (ADR-0032) is a minimized exception at the
-  Waz backend boundary only: raw microphone audio remains in the
+  Labz backend boundary only: raw microphone audio remains in the
   browser, and only rounded acoustic features are sent to
   `/api/voice/verify` for immediate scoring and metadata-only audit.
   No voiceprint, enrollment template, or waveform is retained.
 - **Passive voice listening** (ADR-0033) runs only in the browser
   while the command center is visible. Background transcripts that do
-  not look addressed to Waz are dropped locally and are not retained,
+  not look addressed to Labz are dropped locally and are not retained,
   audited, or sent to `/api/chat`.
 - **Communications** content is sent only when the workflow requires
   it; prompts redact to references when not.
@@ -96,6 +96,6 @@ These are first-class features, not afterthoughts.
 
 - Per-class retention windows (require ADRs).
 - Whether to support a "personal vault" tier that is local-only and
-  never leaves Wasif's device.
+  never leaves Labeeb's device.
 - Backup posture for durable memory without weakening retention.
 - Encryption posture at rest and in transit by class.

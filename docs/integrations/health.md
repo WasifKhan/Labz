@@ -1,7 +1,7 @@
 # Health (smartwatch) integration
 
 Read-only access to sensitive health metrics — heart rate, sleep,
-activity, workouts — through a provider abstraction that lets Waz
+activity, workouts — through a provider abstraction that lets Labz
 swap between vendors without changing the UI or the service layer.
 
 This file is a **provider seam description**, not an ADR. Live reads
@@ -41,8 +41,8 @@ existing `/health` liveness probe in `routes/health.ts`):
 
 | Env var                       | Notes                                          |
 |-------------------------------|------------------------------------------------|
-| `WAZ_HEALTH_PROVIDER`         | `mock` / `apple-health` / `google-fit` / `fitbit` / `garmin` / `oura` / unset |
-| `WAZ_HEALTH_TIMEOUT_MS`       | default 10000                                  |
+| `LABZ_HEALTH_PROVIDER`         | `mock` / `apple-health` / `google-fit` / `fitbit` / `garmin` / `oura` / unset |
+| `LABZ_HEALTH_TIMEOUT_MS`       | default 10000                                  |
 | `APPLE_HEALTH_BRIDGE_URL`     | local endpoint for the HealthKit export bridge |
 | `GOOGLE_FIT_CLIENT_ID`        |                                                |
 | `GOOGLE_FIT_CLIENT_SECRET`    | **secret**                                     |

@@ -8,7 +8,7 @@ import type {
   PhoneSummary,
   SendMessageRequest,
   TextMessage,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import {
   maskPhoneNumber,
@@ -27,7 +27,7 @@ import {
  */
 export class MockPhoneProvider implements PhoneProvider {
   readonly id = "mock" as const;
-  readonly displayName = "Waz Mock Phone";
+  readonly displayName = "Labz Mock Phone";
 
   /** Outbound messages staged in this process (rendered in the UI). */
   private readonly outbound: TextMessage[] = [];

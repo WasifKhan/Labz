@@ -14,7 +14,7 @@ import type {
   GoogleDisconnectResponse,
   GoogleIdentity,
   GoogleStatusResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import type { AppConfig } from "../../config.js";
 import { ServiceUnavailableError, UpstreamError, ValidationError } from "../../errors.js";
@@ -292,7 +292,7 @@ export class GoogleGmailReadService extends GoogleOAuthFlowService {
    * approval / execute mutation flow. Inherits the gmail.modify scope
    * already granted for the inbox surface.
    */
-  async markGmailMessageRead(messageId: string): Promise<import("@waz/contracts").GmailMarkReadResponse> {
+  async markGmailMessageRead(messageId: string): Promise<import("@labz/contracts").GmailMarkReadResponse> {
     this.allow("google.gmail.message.mark-read");
     await this.ensureBootstrapped();
     const timestamp = new Date().toISOString();

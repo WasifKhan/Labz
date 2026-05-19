@@ -1,6 +1,6 @@
 /**
  * Allowlist-based HTML sanitizer for content extracted from third-
- * party sources (job postings, email bodies, Drive document exports,
+ * party sources (email bodies, Drive document exports,
  * future agent outputs).
  *
  * The browser's HTML parser is the only thing we trust to produce a
@@ -247,9 +247,9 @@ function escapeText(text: string): string {
 
 /**
  * Decode a string that may be HTML-entity-encoded once or twice.
- * Greenhouse's public board API double-encodes its `content` field —
- * `<p>` arrives as `&lt;p&gt;`. We decode once at the API boundary so
- * the sanitizer sees real HTML rather than escaped HTML.
+ * Some provider payloads double-encode rich-text fields — `<p>` arrives
+ * as `&lt;p&gt;`. We decode once at the API boundary so the sanitizer
+ * sees real HTML rather than escaped HTML.
  *
  * Conservative: only well-known named and numeric entities are
  * decoded. Unknown entities are left alone.

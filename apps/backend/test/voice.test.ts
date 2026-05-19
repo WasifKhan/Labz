@@ -112,35 +112,35 @@ describe("OpenAiVoiceService", () => {
 
   it("forwards the configured model / voice / format / instructions to the provider", async () => {
     const result = await service.speak({
-      text: "Hey Wasif, you're back.",
+      text: "Hey Labeeb, you're back.",
       instructions: "Speak in a chill, laid-back young-adult tone.",
-      profileId: "waz.chill-toronto.v1",
+      profileId: "labz.chill-toronto.v1",
     });
     assert.equal(provider.lastInput?.model, "gpt-4o-mini-tts");
     assert.equal(provider.lastInput?.voice, "ash");
     assert.equal(provider.lastInput?.format, "mp3");
     assert.match(provider.lastInput?.instructions ?? "", /chill|laid-back|young/i);
-    assert.match(provider.lastInput?.instructions ?? "", /Wa-sif/);
-    assert.match(provider.lastInput?.instructions ?? "", /Waz-if/);
-    assert.equal(provider.lastInput?.text, "Hey Wa-sif, you're back.");
+    assert.match(provider.lastInput?.instructions ?? "", /La-beeb/);
+    assert.match(provider.lastInput?.instructions ?? "", /La-bib/);
+    assert.equal(provider.lastInput?.text, "Hey La-beeb, you're back.");
     assert.equal(result.audio.byteLength, provider.audio.byteLength);
     assert.equal(result.format, "mp3");
   });
 
-  it("applies Wasif pronunciation hints only to spoken TTS text", async () => {
+  it("applies Labeeb pronunciation hints only to spoken TTS text", async () => {
     await service.speak({
-      text: "Sorry, I only talk to Wasif. Wasif's profile is ready. Email wasif@example.com stays literal.",
+      text: "Sorry, I only talk to Labeeb. Labeeb's profile is ready. Email labeeb@example.com stays literal.",
       instructions: "Keep it relaxed.",
-      profileId: "waz.chill-toronto.v1",
+      profileId: "labz.chill-toronto.v1",
     });
 
     assert.equal(
       provider.lastInput?.text,
-      "Sorry, I only talk to Wa-sif. Wa-sif's profile is ready. Email wasif@example.com stays literal.",
+      "Sorry, I only talk to La-beeb. La-beeb's profile is ready. Email labeeb@example.com stays literal.",
     );
-    assert.match(provider.lastInput?.instructions ?? "", /soft "Wa\/Was" sound/);
-    assert.match(provider.lastInput?.instructions ?? "", /not "Waz-if"/);
-    assert.match(provider.lastInput?.instructions ?? "", /not .*"Was-eef".*"Wah-seef"/);
+    assert.match(provider.lastInput?.instructions ?? "", /light "La" first syllable/);
+    assert.match(provider.lastInput?.instructions ?? "", /not "Labz"/);
+    assert.match(provider.lastInput?.instructions ?? "", /not .*"La-bib"/);
 
     const entries = audit.list({ limit: 16 }).entries;
     const last = entries[entries.length - 1];
@@ -148,7 +148,7 @@ describe("OpenAiVoiceService", () => {
     const detail = last.detail as Record<string, unknown>;
     assert.equal(
       detail.textChars,
-      "Sorry, I only talk to Wasif. Wasif's profile is ready. Email wasif@example.com stays literal.".length,
+      "Sorry, I only talk to Labeeb. Labeeb's profile is ready. Email labeeb@example.com stays literal.".length,
     );
     assert.equal("text" in detail, false);
   });
@@ -167,22 +167,22 @@ describe("OpenAiVoiceService", () => {
 
   it("appends a success audit entry with metadata only — never the text or audio", async () => {
     await service.speak({
-      text: "Yo Wasif, good to see you back.",
+      text: "Yo Labeeb, good to see you back.",
       instructions: "chill",
-      profileId: "waz.chill-toronto.v1",
+      profileId: "labz.chill-toronto.v1",
     });
     const entries = audit.list({ limit: 16 }).entries;
     const last = entries[entries.length - 1];
     assert.ok(last, "audit entry written");
     assert.equal(last.actor, "backend.services.voice");
-    assert.equal(last.actionClass, "waz.voice.speak");
+    assert.equal(last.actionClass, "labz.voice.speak");
     assert.equal(last.outcome, "success");
     const detail = last.detail as Record<string, unknown>;
     assert.equal(detail.format, "mp3");
     assert.equal(detail.model, "gpt-4o-mini-tts");
     assert.equal(detail.voice, "ash");
-    assert.equal(detail.profileId, "waz.chill-toronto.v1");
-    assert.equal(detail.textChars, "Yo Wasif, good to see you back.".length);
+    assert.equal(detail.profileId, "labz.chill-toronto.v1");
+    assert.equal(detail.textChars, "Yo Labeeb, good to see you back.".length);
     assert.equal(detail.audioBytes, provider.audio.byteLength);
     // Hard rule: text and audio bytes are NEVER stored in audit.
     assert.equal(
@@ -209,9 +209,9 @@ describe("OpenAiVoiceService", () => {
     assert.equal("text" in detail, false);
   });
 
-  it("passes a Waz-like voice feature sample and audits metadata only", async () => {
+  it("passes a Labz-like voice feature sample and audits metadata only", async () => {
     const result = await service.verify({
-      profileId: "waz.chill-toronto.v1",
+      profileId: "labz.chill-toronto.v1",
       features: {
         durationMs: 1_300,
         sampleRate: 48_000,
@@ -233,7 +233,7 @@ describe("OpenAiVoiceService", () => {
     const last = entries[0];
     assert.ok(last);
     assert.equal(last.actor, "backend.services.voice");
-    assert.equal(last.actionClass, "waz.voice.verify");
+    assert.equal(last.actionClass, "labz.voice.verify");
     assert.equal(last.outcome, "success");
     const detail = last.detail as Record<string, unknown>;
     assert.equal(detail.rawAudioStored, false);
@@ -241,12 +241,12 @@ describe("OpenAiVoiceService", () => {
     assert.equal("samples" in detail, false);
   });
 
-  it("accepts a tired / deeper Wasif sample under the generous threshold", async () => {
+  it("accepts a tired / deeper Labeeb sample under the generous threshold", async () => {
     // Same speaker, lower energy, deeper pitch, slightly slurred
     // delivery. Used to fall below the old 0.67 gate; must pass the
-    // new tuning so Wasif isn't locked out when tired.
+    // new tuning so Labeeb isn't locked out when tired.
     const result = await service.verify({
-      profileId: "waz.chill-toronto.v1",
+      profileId: "labz.chill-toronto.v1",
       features: {
         durationMs: 1_500,
         sampleRate: 48_000,
@@ -264,12 +264,12 @@ describe("OpenAiVoiceService", () => {
     assert.equal(result.message, undefined);
   });
 
-  it("denies a clearly non-Wasif voice sample with the exact refusal text", async () => {
+  it("denies a clearly non-Labeeb voice sample with the exact refusal text", async () => {
     // High-pitched speaker outside the masculine pre-gate band.
     // Hits the "not-voice" branch but still emits the canonical
     // denial copy + a denied audit outcome.
     const result = await service.verify({
-      profileId: "waz.chill-toronto.v1",
+      profileId: "labz.chill-toronto.v1",
       features: {
         durationMs: 1_300,
         sampleRate: 48_000,
@@ -285,9 +285,9 @@ describe("OpenAiVoiceService", () => {
 
     assert.equal(result.passed, false);
     assert.equal(result.reason, "not-voice");
-    assert.equal(result.message, "Sorry, I only talk to Wasif");
+    assert.equal(result.message, "Sorry, I only talk to Labeeb");
     const last = audit.list({ limit: 16 }).entries[0];
-    assert.equal(last?.actionClass, "waz.voice.verify");
+    assert.equal(last?.actionClass, "labz.voice.verify");
     assert.equal(last?.outcome, "denied");
   });
 
@@ -297,7 +297,7 @@ describe("OpenAiVoiceService", () => {
     // below the (now-generous) threshold. Confirms the gate has not
     // collapsed to "anything in the pitch band passes".
     const result = await service.verify({
-      profileId: "waz.chill-toronto.v1",
+      profileId: "labz.chill-toronto.v1",
       features: {
         durationMs: 1_300,
         sampleRate: 48_000,
@@ -313,7 +313,7 @@ describe("OpenAiVoiceService", () => {
 
     assert.equal(result.passed, false);
     assert.equal(result.reason, "low-score");
-    assert.equal(result.message, "Sorry, I only talk to Wasif");
+    assert.equal(result.message, "Sorry, I only talk to Labeeb");
   });
 
   it("escalates the refusal copy across consecutive failed attempts", async () => {
@@ -334,18 +334,18 @@ describe("OpenAiVoiceService", () => {
 
     const r1 = await service.verify({ features: impersonator });
     assert.equal(r1.passed, false);
-    assert.equal(r1.message, "Sorry, I only talk to Wasif");
+    assert.equal(r1.message, "Sorry, I only talk to Labeeb");
     assert.equal(r1.failedAttempts, 1);
     assert.equal(r1.welcomeBack, undefined);
 
     const r2 = await service.verify({ features: impersonator });
     assert.equal(r2.passed, false);
-    assert.equal(r2.message, "Nice try. Still not Wasif.");
+    assert.equal(r2.message, "Nice try. Still not Labeeb.");
     assert.equal(r2.failedAttempts, 2);
 
     const r3 = await service.verify({ features: impersonator });
     assert.equal(r3.passed, false);
-    assert.match(r3.message ?? "", /I'm literally the AI version of Wasif/);
+    assert.match(r3.message ?? "", /I'm literally the AI version of Labeeb/);
     assert.equal(r3.failedAttempts, 3);
 
     // Deeper escalation — climbs up the scripted ladder.
@@ -365,7 +365,7 @@ describe("OpenAiVoiceService", () => {
     const r11 = await service.verify({ features: impersonator });
     assert.equal(r11.passed, false);
     assert.equal(r11.failedAttempts, 11);
-    assert.notEqual(r11.message, "Sorry, I only talk to Wasif");
+    assert.notEqual(r11.message, "Sorry, I only talk to Labeeb");
   });
 
   it("resets denial escalation when the browser wake session changes", async () => {
@@ -394,13 +394,13 @@ describe("OpenAiVoiceService", () => {
       features: impersonator,
     });
 
-    assert.equal(first.message, "Sorry, I only talk to Wasif");
-    assert.equal(second.message, "Nice try. Still not Wasif.");
-    assert.equal(afterWake.message, "Sorry, I only talk to Wasif");
+    assert.equal(first.message, "Sorry, I only talk to Labeeb");
+    assert.equal(second.message, "Nice try. Still not Labeeb.");
+    assert.equal(afterWake.message, "Sorry, I only talk to Labeeb");
     assert.equal(afterWake.failedAttempts, 1);
   });
 
-  it("emits a 'someone tried to impersonate you' welcomeBack when Wasif returns after failed attempts", async () => {
+  it("emits a 'someone tried to impersonate you' welcomeBack when Labeeb returns after failed attempts", async () => {
     const impersonator = {
       durationMs: 1_300,
       sampleRate: 48_000,
@@ -412,7 +412,7 @@ describe("OpenAiVoiceService", () => {
       rmsDb: -24,
       zeroCrossingRate: 0.055,
     };
-    const wasif = {
+    const labeeb = {
       durationMs: 1_300,
       sampleRate: 48_000,
       voicedRatio: 0.82,
@@ -424,12 +424,12 @@ describe("OpenAiVoiceService", () => {
       zeroCrossingRate: 0.055,
     };
 
-    // Two failed unauthorized attempts, then Wasif comes back.
+    // Two failed unauthorized attempts, then Labeeb comes back.
     await service.verify({ features: impersonator });
     await service.verify({ features: impersonator });
     assert.equal(service.__failedVerifyCountForTests(), 2);
 
-    const back = await service.verify({ features: wasif });
+    const back = await service.verify({ features: labeeb });
     assert.equal(back.passed, true);
     assert.equal(back.message, undefined);
     assert.ok(
@@ -442,7 +442,7 @@ describe("OpenAiVoiceService", () => {
 
     // A subsequent successful verify carries NO welcomeBack — the
     // prepend is one-shot.
-    const again = await service.verify({ features: wasif });
+    const again = await service.verify({ features: labeeb });
     assert.equal(again.passed, true);
     assert.equal(again.welcomeBack, undefined);
   });
@@ -459,7 +459,7 @@ describe("OpenAiVoiceService", () => {
       rmsDb: -24,
       zeroCrossingRate: 0.055,
     };
-    const wasif = {
+    const labeeb = {
       durationMs: 1_300,
       sampleRate: 48_000,
       voicedRatio: 0.82,
@@ -474,13 +474,13 @@ describe("OpenAiVoiceService", () => {
       // eslint-disable-next-line no-await-in-loop
       await service.verify({ features: impersonator });
     }
-    const back = await service.verify({ features: wasif });
+    const back = await service.verify({ features: labeeb });
     assert.equal(back.passed, true);
     assert.match(back.welcomeBack ?? "", /identity-theft|comedy special|impersonat/i);
   });
 
-  it("emits no welcomeBack on the normal Wasif flow (no failed attempts)", async () => {
-    const wasif = {
+  it("emits no welcomeBack on the normal Labeeb flow (no failed attempts)", async () => {
+    const labeeb = {
       durationMs: 1_300,
       sampleRate: 48_000,
       voicedRatio: 0.82,
@@ -491,7 +491,7 @@ describe("OpenAiVoiceService", () => {
       rmsDb: -24,
       zeroCrossingRate: 0.055,
     };
-    const result = await service.verify({ features: wasif });
+    const result = await service.verify({ features: labeeb });
     assert.equal(result.passed, true);
     assert.equal(result.welcomeBack, undefined);
     assert.equal(result.failedAttempts, 0);

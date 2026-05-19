@@ -34,7 +34,7 @@ import type { LlmProvider } from "../src/providers/openai.js";
  */
 
 function baseConfig(overrides: Partial<AppConfig> = {}): AppConfig {
-  const dir = mkdtempSync(join(tmpdir(), "waz-adr0021-"));
+  const dir = mkdtempSync(join(tmpdir(), "labz-adr0021-"));
   return {
     nodeEnv: "test",
     host: "127.0.0.1",
@@ -91,15 +91,14 @@ function baseConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       },
     },
     applicant: {
-      firstName: "Wasif",
+      firstName: "Labeeb",
       lastName: "Tester",
-      email: "wasif@tilt.app",
+      email: "labeeb@tilt.app",
       phone: null,
       location: null,
       linkedinUrl: null,
       portfolioUrl: null,
       githubUrl: null,
-      resumeNameHint: "resume",
     },
     ...overrides,
   };
@@ -110,16 +109,16 @@ function baseConfig(overrides: Partial<AppConfig> = {}): AppConfig {
 describe("ADR-0021 — permissions catalog", () => {
   it("memory + conversation + startup classes are all low-risk", () => {
     for (const cls of [
-      "waz.memory.read",
-      "waz.memory.write",
-      "waz.memory.delete",
-      "waz.memory.extract",
-      "waz.memory.drive-sync",
-      "waz.memory.gmail-sync",
-      "waz.conversation.read",
-      "waz.conversation.write",
-      "waz.context.startup",
-      "waz.widget.snapshot.write",
+      "labz.memory.read",
+      "labz.memory.write",
+      "labz.memory.delete",
+      "labz.memory.extract",
+      "labz.memory.drive-sync",
+      "labz.memory.gmail-sync",
+      "labz.conversation.read",
+      "labz.conversation.write",
+      "labz.context.startup",
+      "labz.widget.snapshot.write",
     ]) {
       const a = describeAction(cls);
       assert.equal(a.riskClass, "low", `${cls} should be low-risk`);
@@ -145,7 +144,7 @@ describe("GmailMemorySyncService", () => {
   });
 
   it("indexes usable Gmail body content into durable memory chunks", async () => {
-    const longBody = `${"context before ".repeat(320)}Mia is Wasif's close friend from Drive-era notes.`;
+    const longBody = `${"context before ".repeat(320)}Mia is Labeeb's close friend from Drive-era notes.`;
     const svc = new GmailMemorySyncService(
       {
         listGmailMessagesForMemory: async () => ({
@@ -181,7 +180,7 @@ describe("GmailMemorySyncService", () => {
     });
     assert.ok(retrieved.length >= 1);
     assert.equal(retrieved[0]!.source, "gmail");
-    assert.match(retrieved.map((r) => r.content).join("\n"), /Mia is Wasif's close friend/);
+    assert.match(retrieved.map((r) => r.content).join("\n"), /Mia is Labeeb's close friend/);
   });
 
   it("removes stale Gmail chunks when a message re-indexes shorter", async () => {
@@ -267,7 +266,7 @@ describe("DriveTruthSyncService — prioritized Drive corpus", () => {
   });
 
   it("indexes only the named priority Drive paths and keeps core docs high-salience", async () => {
-    const longText = `${"profile context ".repeat(320)}Mia is Wasif's robotics friend.`;
+    const longText = `${"profile context ".repeat(320)}Mia is Labeeb's robotics friend.`;
     const svc = new DriveTruthSyncService(
       baseConfig(),
       {
@@ -334,7 +333,7 @@ describe("DriveTruthSyncService — prioritized Drive corpus", () => {
         }),
         fetchDriveTextForMemory: async (id: string) => ({
           text: id === "professional-direct"
-            ? "Professional Life direct file: Wasif wants senior AI product work."
+            ? "Professional Life direct file: Labeeb wants senior AI product work."
             : id === "drive-file-ignored" || id === "professional-nested"
             ? "This ignored file should never be fetched or indexed."
             : longText,
@@ -361,7 +360,7 @@ describe("DriveTruthSyncService — prioritized Drive corpus", () => {
     assert.ok(retrieved.length >= 1);
     assert.equal(retrieved[0]!.source, "diary");
     assert.equal(retrieved[0]!.salience, 100);
-    assert.match(retrieved.map((r) => r.content).join("\n"), /Mia is Wasif's robotics friend/);
+    assert.match(retrieved.map((r) => r.content).join("\n"), /Mia is Labeeb's robotics friend/);
     assert.match(
       store.retrieve({ keywords: ["senior", "product"], includeRecent: false, limit: 5 })
         .map((r) => r.content)
@@ -517,7 +516,7 @@ describe("ConversationService — persistence", () => {
   it("mints a session on the first append and reuses it on the second", () => {
     const first = svc.append({
       role: "user",
-      content: "Hi Waz — remember that I always sign emails 'Regards, Wasif'.",
+      content: "Hi Labz — remember that I always sign emails 'Regards, Labeeb'.",
     });
     assert.ok(first.session.id);
     assert.equal(first.session.messageCount, 1);
@@ -539,11 +538,11 @@ describe("ConversationService — persistence", () => {
 
   it("audit entries record metadata but never the content", () => {
     const { entries } = audit.list({ limit: 50 });
-    const e = entries.find((x) => x.actionClass === "waz.conversation.write");
+    const e = entries.find((x) => x.actionClass === "labz.conversation.write");
     assert.ok(e);
     const serialised = JSON.stringify(e!.detail ?? {});
     assert.equal(
-      serialised.includes("Regards, Wasif"),
+      serialised.includes("Regards, Labeeb"),
       false,
       "audit detail must not include message content",
     );
@@ -590,7 +589,7 @@ describe("MemoryStoreService — upsert / retrieve / delete", () => {
     svc.upsert({
       kind: "fact",
       key: null,
-      content: "Wasif's primary email is wasif@tilt.app.",
+      content: "Labeeb's primary email is labeeb@tilt.app.",
       source: "user",
       salience: 80,
     });
@@ -603,14 +602,14 @@ describe("MemoryStoreService — upsert / retrieve / delete", () => {
     const mia = svc.upsert({
       kind: "relationship",
       key: "relationship.mia",
-      content: "Diary-derived context: Mia is Wasif's close friend from the robotics club.",
+      content: "Diary-derived context: Mia is Labeeb's close friend from the robotics club.",
       source: "diary",
       sourceLabel: "Diary · 2026-05-10",
       salience: 82,
     });
     svc.upsert({
       kind: "fact",
-      content: "Wasif's primary email is wasif@tilt.app.",
+      content: "Labeeb's primary email is labeeb@tilt.app.",
       source: "user",
       salience: 80,
     });
@@ -642,7 +641,7 @@ describe("MemoryStoreService — upsert / retrieve / delete", () => {
 // ---------------- Chat prompt memory retrieval ---------------------------
 
 describe("FoundationChatService — personal memory injection", () => {
-  it("answers direct identity questions locally as AI Wasif, even without an LLM", async () => {
+  it("answers direct identity questions locally as AI Labeeb, even without an LLM", async () => {
     const db = openDatabase(":memory:");
     const audit = new InMemoryAuditLog(200);
     const conversation = new ConversationService(db, audit, 365);
@@ -674,7 +673,7 @@ describe("FoundationChatService — personal memory injection", () => {
 
     const out = await chat.send({ prompt: "Who are you?", sessionId: "identity-session" });
     assert.equal(providerCalls, 0);
-    assert.equal(out.content, "I'm Waz — AI Wasif.");
+    assert.equal(out.content, "I'm Labz — AI Labeeb.");
     assert.equal(out.memoryUsed, 0);
     const messages = conversation.sessionMessages(out.sessionId);
     assert.equal(messages[0]?.role, "user");
@@ -695,8 +694,8 @@ describe("FoundationChatService — personal memory injection", () => {
         provider.seenSystemPrompt = input.systemPrompt;
         return {
           model: input.model,
-          content: input.systemPrompt.includes("Mia is Wasif's close friend")
-            ? "Mia is Wasif's close friend from the robotics club."
+          content: input.systemPrompt.includes("Mia is Labeeb's close friend")
+            ? "Mia is Labeeb's close friend from the robotics club."
             : "No memory used.",
         };
       },
@@ -715,7 +714,7 @@ describe("FoundationChatService — personal memory injection", () => {
           connected: true,
           scopes: ["gmail.read", "calendar.read", "drive.read"],
           enabledSurfaces: ["gmail", "calendar", "drive"],
-          identityEmail: "wasif@example.invalid",
+          identityEmail: "labeeb@example.invalid",
           reason: "ready",
         }),
       } as never,
@@ -740,26 +739,26 @@ describe("FoundationChatService — personal memory injection", () => {
     store.upsert({
       kind: "relationship",
       key: "relationship.mia",
-      content: "Mia is Wasif's close friend from the robotics club.",
+      content: "Mia is Labeeb's close friend from the robotics club.",
       source: "diary",
       sourceLabel: "Diary · seeded test",
       salience: 90,
     });
     store.upsert({
       kind: "fact",
-      content: "Wasif's primary email is wasif@tilt.app.",
+      content: "Labeeb's primary email is labeeb@tilt.app.",
       source: "user",
       salience: 80,
     });
 
     const out = await chat.send({ prompt: "Who is Mia?", sessionId: "test-session" });
-    assert.match(provider.seenSystemPrompt, /Mia is Wasif's close friend/);
+    assert.match(provider.seenSystemPrompt, /Mia is Labeeb's close friend/);
     assert.ok(out.memoryUsed >= 1);
-    assert.match(out.content, /Mia is Wasif's close friend/);
+    assert.match(out.content, /Mia is Labeeb's close friend/);
     db.close();
   });
 
-  it("treats 'we' life-history questions as Wasif memory lookups", async () => {
+  it("treats 'we' life-history questions as Labeeb memory lookups", async () => {
     const db = openDatabase(":memory:");
     const audit = new InMemoryAuditLog(200);
     const conversation = new ConversationService(db, audit, 365);
@@ -793,7 +792,7 @@ describe("FoundationChatService — personal memory injection", () => {
           connected: true,
           scopes: ["drive.read"],
           enabledSurfaces: ["drive"],
-          identityEmail: "wasif@example.invalid",
+          identityEmail: "labeeb@example.invalid",
           reason: "ready",
         }),
       } as never,
@@ -813,7 +812,7 @@ describe("FoundationChatService — personal memory injection", () => {
     store.upsert({
       kind: "fact",
       key: "education.high-school",
-      content: "Wasif went to Northlake High. Fixture-only invented school.",
+      content: "Labeeb went to Northlake High. Fixture-only invented school.",
       source: "user",
       sourceLabel: "test fixture",
       salience: 90,
@@ -858,7 +857,7 @@ describe("FoundationChatService — personal memory injection", () => {
           connected: true,
           scopes: ["gmail.read", "calendar.read", "drive.read"],
           enabledSurfaces: ["gmail", "calendar", "drive"],
-          identityEmail: "wasif@example.invalid",
+          identityEmail: "labeeb@example.invalid",
           reason: "ready",
         }),
       } as never,
@@ -895,7 +894,7 @@ describe("FoundationChatService — personal memory injection", () => {
 
     const out = await chat.send({ prompt: "Who is Ava?", sessionId: "loading-session" });
     assert.equal(providerCalls, 0);
-    assert.match(out.content, /still loading Wasif's personal context/);
+    assert.match(out.content, /still loading Labeeb's personal context/);
     assert.equal(out.memoryUsed, 0);
     db.close();
   });
@@ -936,7 +935,7 @@ describe("FoundationChatService — personal memory injection", () => {
           connected: true,
           scopes: ["calendar.read"],
           enabledSurfaces: ["calendar"],
-          identityEmail: "wasif@example.invalid",
+          identityEmail: "labeeb@example.invalid",
           reason: "ready",
         }),
       } as never,
@@ -1039,7 +1038,7 @@ describe("FoundationChatService — personal memory injection", () => {
           scopes: [],
           requestedScopes: [],
           surfaces: [],
-          identity: { email: "wasif@example.invalid", displayName: "Wasif" },
+          identity: { email: "labeeb@example.invalid", displayName: "Labeeb" },
           connectedAt: "2026-05-16T00:00:00.000Z",
           timestamp: "2026-05-16T00:00:00.000Z",
         }),
@@ -1123,7 +1122,7 @@ describe("MemoryExtractionService — regex fallback", () => {
     const ids = await extractor.extract({
       sessionId: "test-session",
       userMessageId: "user-msg",
-      userText: "Remember that I prefer emails ending with 'Regards, Wasif'.",
+      userText: "Remember that I prefer emails ending with 'Regards, Labeeb'.",
       assistantText: "Got it — will do.",
       defaultSalience: 60,
       maxRecordChars: 240,
@@ -1173,7 +1172,7 @@ describe("GET /api/context/startup", () => {
       sourceReadiness: Array<{ id: string; state: string; reason: string }>;
       notes: string[];
     };
-    assert.equal(body.identity.displayName, "Wasif Tester");
+    assert.equal(body.identity.displayName, "Labeeb Tester");
     assert.deepEqual(body.durableMemory, []);
     assert.deepEqual(body.recentConversations, []);
     assert.deepEqual(body.driveTruth, []);

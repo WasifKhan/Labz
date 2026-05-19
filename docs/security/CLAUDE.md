@@ -5,13 +5,13 @@ Inherits from the root [`CLAUDE.md`](../../CLAUDE.md). Read it first.
 ## Scope of this directory
 
 Threat model, secrets handling, data retention and privacy policy, and
-audit-logging contract for Waz.
+audit-logging contract for Labz.
 
 ## Rules for editing security docs
 
 1. **Security rules in the root `CLAUDE.md` (§5) and in this directory
    are non-negotiable.** A change that weakens any of them requires an
-   ADR with status `Accepted` *and* an explicit comment from Wasif on
+   ADR with status `Accepted` *and* an explicit comment from Labeeb on
    that ADR.
 2. **No raw secrets, ever.** Not in code, not in docs, not in examples,
    not in fixtures, not in commit messages, not in tests. Treat

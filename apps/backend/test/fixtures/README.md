@@ -13,8 +13,7 @@ test/fixtures/
     <fixture-name>.json      # JSON only when the raw bytes are the test object
 ```
 
-Examples: `test/fixtures/jobs/`, `test/fixtures/gmail/`,
-`test/fixtures/memory/`.
+Examples: `test/fixtures/gmail/`, `test/fixtures/memory/`.
 
 ## When to extract
 
@@ -27,22 +26,15 @@ Examples: `test/fixtures/jobs/`, `test/fixtures/gmail/`,
 ## When NOT to use
 
 - DO NOT put production fixtures here. Production-consumed fixtures
-  (e.g., the fallback dataset in `src/providers/jobs/fixtures/*` —
-  imported by `providers/jobs/{ashby,lever,greenhouse}.ts` at
-  runtime as the dataset used when `JOB_BOARDS_LIVE` is off) MUST
-  stay where the production code imports them from. Moving them here
-  would break the runtime build.
-- DO NOT use real Wasif data. Every fixture must be clearly INVENTED
-  and labeled as such — see `src/providers/jobs/fixtures/*.ts` for
-  the convention.
+  must stay where the production code imports them from. Moving them
+  here would break the runtime build.
+- DO NOT use real Labeeb data. Every fixture must be clearly INVENTED
+  and labeled as such.
 
 ## Audit of existing fixtures (2026-05-16)
 
 | Location                                                | Production-consumed?    | Decision                                                    |
 | ------------------------------------------------------- | ----------------------- | ----------------------------------------------------------- |
-| `apps/backend/src/providers/jobs/fixtures/ashby.ts`     | YES (`providers/jobs/ashby.ts` imports `ASHBY_FIXTURE_LISTINGS`) | Leave in place — moving would break the runtime build. |
-| `apps/backend/src/providers/jobs/fixtures/lever.ts`     | YES (`providers/jobs/lever.ts` imports `LEVER_FIXTURE_LISTINGS`) | Leave in place — same.                                  |
-| `apps/backend/src/providers/jobs/fixtures/greenhouse.ts` | YES (`providers/jobs/greenhouse.ts` imports `GREENHOUSE_FIXTURE_LISTINGS`) | Leave in place — same.                                  |
 | Ad-hoc inline test fixtures < 50 lines                  | —                       | Leave inline — extraction below 50 lines is churn.       |
 | Ad-hoc inline test fixtures ≥ 50 lines                  | —                       | Eligible for extraction here on next opportunistic touch. |
 

@@ -6,7 +6,7 @@ import type { AppConfig } from "../../src/config.js";
  * Most test files reinvented this factory (~22 copies as of slot 1 of
  * the test-infra dedup sweep). The copies drift from each other — some
  * cast with `as AppConfig` to skirt missing fields like `weather`,
- * `phone`, `health`, `social`, `memory`, `captcha`, `auth`. This
+ * `phone`, `health`, `social`, `memory`, `auth`. This
  * helper produces a fully-typed, complete `AppConfig` so callers can
  * pass `overrides` for only the section they care about.
  *
@@ -32,6 +32,8 @@ export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     corsOrigins: ["http://localhost:5173"],
     database: { url: null, sqlitePath: ":memory:" },
     llm: {
+      promptProvider: "openai",
+      voiceProvider: "server",
       openaiConfigured: false,
       openaiApiKey: null,
       openaiModel: "gpt-4o-mini",
@@ -58,25 +60,13 @@ export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       clientSecret: null,
       redirectUri: "http://localhost:4000/api/google/auth/callback",
       bootstrapRefreshToken: null,
-      tokenPath: "/tmp/waz-test-google-tokens.json",
+      tokenPath: "/tmp/labz-test-google-tokens.json",
       successRedirectUrl: "http://localhost:5173/?google=connected",
       failureRedirectUrl: "http://localhost:5173/?google=error",
       attachmentsLive: false,
     },
     audit: { bufferSize: 500 },
     approvals: { defaultTtlSeconds: 60 },
-    jobs: {
-      liveFetch: false,
-      submissionsAuthorized: false,
-      greenhouseBoard: null,
-      leverCompany: null,
-      ashbyOrg: null,
-      greenhouseBoards: [],
-      leverCompanies: [],
-      ashbyOrgs: [],
-      timeoutMs: 5_000,
-      browserApplyEnabled: false,
-    },
     weather: {
       provider: "none",
       timeoutMs: 5_000,
@@ -148,7 +138,6 @@ export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       linkedinUrl: null,
       portfolioUrl: null,
       githubUrl: null,
-      resumeNameHint: "resume",
     },
     memory: {
       conversationRetentionDays: 365,
@@ -190,14 +179,8 @@ export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
         maxMessagesScanned: 50,
       },
     },
-    captcha: {
-      live: false,
-      provider: "none",
-      apiKey: null,
-      timeoutMs: 30_000,
-      allowlist: new Map(),
-    },
     auth: {
+      provider: "google",
       configured: false,
       loginClientId: null,
       loginClientSecret: null,
@@ -207,7 +190,7 @@ export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       loginPageUrl: "http://localhost:5173/login",
       allowedEmail: null,
       sessionSecret: null,
-      cookieName: "waz_session",
+      cookieName: "labz_session",
       cookieDomain: null,
       cookieSecure: false,
       cookieSameSite: "lax",

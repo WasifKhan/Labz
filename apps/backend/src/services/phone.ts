@@ -11,7 +11,7 @@ import type {
   SendMessageRequest,
   SendMessageResult,
   TextMessage,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import type { AppConfig } from "../config.js";
 import { AppError, ForbiddenError } from "../errors.js";
@@ -50,7 +50,7 @@ const SEND_BODY_HARD_CAP = 1600; // Standard SMS carrier limit.
  *     or the mock provider.
  *   - Recipient validation runs in the service layer so a malformed
  *     input never reaches the provider.
- *   - The owner phone number (Wasif's) is read from config only;
+ *   - The owner phone number (Labeeb's) is read from config only;
  *     never hardcoded.
  */
 export class PhoneService {
@@ -258,7 +258,7 @@ export class PhoneService {
     this.allow("phone.message.send");
     if (!this.provider) {
       throw new ForbiddenError(
-        "Phone provider is not configured. Set WAZ_SMS_PROVIDER in .env.",
+        "Phone provider is not configured. Set LABZ_SMS_PROVIDER in .env.",
         { hint: "see docs/integrations/phone.md" },
       );
     }
@@ -304,7 +304,7 @@ export class PhoneService {
       read: true,
     };
     const entry = auditAction(this.audit, {
-      actor: "user:wasif",
+      actor: "user:labeeb",
       actionClass: "phone.message.send",
       target: `phone:${maskPhoneNumber(recipient)}`,
       outcome: result.state === "sent" || result.state === "queued"
@@ -345,7 +345,7 @@ export class PhoneService {
         connected: false,
         lastSyncAt: null,
         permissions: [],
-        note: "Set WAZ_SMS_PROVIDER (mock | twilio | mobile-bridge) to enable.",
+        note: "Set LABZ_SMS_PROVIDER (mock | twilio | mobile-bridge) to enable.",
       };
     }
     const state = await this.provider.describeState();
@@ -370,7 +370,7 @@ export class PhoneService {
     detail: Record<string, unknown>,
   ): void {
     auditAction(this.audit, {
-      actor: "user:wasif",
+      actor: "user:labeeb",
       actionClass,
       target: `phone:${this.provider?.id ?? "none"}`,
       outcome: outcome === "ok" || outcome === "empty" ? "success" : "failure",

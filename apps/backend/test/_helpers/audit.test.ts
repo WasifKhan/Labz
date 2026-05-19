@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import type { AuditEntry } from "@waz/contracts";
+import type { AuditEntry } from "@labz/contracts";
 
 import { buildTestApp } from "./app.js";
 import {
@@ -66,33 +66,33 @@ describe("_helpers/audit findAudit / assertAuditContains", () => {
   }
 
   it("findAudit returns the matching entry or undefined", () => {
-    const entries = [entry("waz.a"), entry("waz.b", "denied")];
-    assert.equal(findAudit(entries, { actionClass: "waz.a" })?.actionClass, "waz.a");
+    const entries = [entry("labz.a"), entry("labz.b", "denied")];
+    assert.equal(findAudit(entries, { actionClass: "labz.a" })?.actionClass, "labz.a");
     assert.equal(
-      findAudit(entries, { actionClass: "waz.b", outcome: "denied" })?.outcome,
+      findAudit(entries, { actionClass: "labz.b", outcome: "denied" })?.outcome,
       "denied",
     );
-    assert.equal(findAudit(entries, { actionClass: "waz.missing" }), undefined);
+    assert.equal(findAudit(entries, { actionClass: "labz.missing" }), undefined);
   });
 
   it("assertAuditContains throws with a useful message when no match exists", () => {
-    const entries = [entry("waz.a"), entry("waz.b")];
+    const entries = [entry("labz.a"), entry("labz.b")];
     assert.throws(
-      () => assertAuditContains(entries, { actionClass: "waz.missing" }),
+      () => assertAuditContains(entries, { actionClass: "labz.missing" }),
       /audit log missing entry/,
     );
     // Returns the matched entry when present.
-    const hit = assertAuditContains(entries, { actionClass: "waz.a" });
-    assert.equal(hit.actionClass, "waz.a");
+    const hit = assertAuditContains(entries, { actionClass: "labz.a" });
+    assert.equal(hit.actionClass, "labz.a");
   });
 
   it("assertAuditNotContains throws when a matching entry exists", () => {
-    const entries = [entry("waz.a")];
+    const entries = [entry("labz.a")];
     assert.throws(
-      () => assertAuditNotContains(entries, { actionClass: "waz.a" }),
+      () => assertAuditNotContains(entries, { actionClass: "labz.a" }),
       /unexpectedly contained/,
     );
     // No throw for the negative case.
-    assertAuditNotContains(entries, { actionClass: "waz.missing" });
+    assertAuditNotContains(entries, { actionClass: "labz.missing" });
   });
 });

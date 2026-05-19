@@ -22,7 +22,7 @@ import type {
   DrivePermissionModifyRequest,
   DriveSnippetsResponse,
   GoogleMutationExecuteRequest,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import {
   arrayField,
@@ -132,7 +132,7 @@ export async function registerDriveRoutes(app: FastifyInstance): Promise<void> {
       )
       .header("X-Content-Type-Options", "nosniff")
       .header("Cache-Control", "private, max-age=0, must-revalidate")
-      .header("X-Waz-Audit-Id", result.auditId);
+      .header("X-Labz-Audit-Id", result.auditId);
     return reply.send(result.bytes);
   });
 

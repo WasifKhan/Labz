@@ -6,7 +6,7 @@ import type {
   HealthSleepResponse,
   HealthSummaryResponse,
   HealthWorkoutsResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 /**
  * Health / smartwatch integration routes. All read-only — health

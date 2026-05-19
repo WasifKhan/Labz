@@ -1,4 +1,4 @@
-// Typed contracts between Waz subsystems.
+// Typed contracts between Labz subsystems.
 //
 // Every public backend endpoint and every cross-subsystem boundary
 // is described here. Clients consume these types — they never hand-
@@ -7,7 +7,7 @@
 //
 // File layout: this file is a re-export barrel. The actual types
 // live in per-domain files (`common.ts`, `health-status.ts`,
-// `google.ts`, `jobs.ts`, `memory.ts`, …). Cross-domain imports
+// `google.ts`, `memory.ts`, …). Cross-domain imports
 // inside the package use the `.js` suffix because the package is
 // authored as ESM and compiles to `.js` outputs.
 
@@ -20,7 +20,6 @@ export * from "./chat-focus.js";
 export * from "./voice.js";
 export * from "./approvals.js";
 export * from "./google.js";
-export * from "./jobs.js";
 export * from "./audit.js";
 export * from "./banking.js";
 export * from "./preferences.js";

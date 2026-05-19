@@ -5,8 +5,8 @@ import { decodeHtmlEntities, sanitizeHtml } from "../../lib/util";
 /**
  * Generic content renderer used by every Focus Panel surface.
  *
- * The Focus Panel doesn't know — and shouldn't know — whether a job
- * description is HTML, an email body is plain text, or a Drive
+ * The Focus Panel doesn't know — and shouldn't know — whether an email
+ * body is HTML, a note is plain text, or a Drive
  * preview is markdown. Each kind is a small, well-defined shape; the
  * panel hands the shape to `<ContentBlock>` and the right renderer
  * runs. New kinds plug in here with a single `case`.
@@ -38,7 +38,7 @@ export type ContentKind =
 export interface StatusLogEntry {
   /** Stable id (used as React key). */
   id: string;
-  /** Display label, e.g. "Entering first name: Wasif". */
+  /** Display label, e.g. "Entering first name: Labeeb". */
   label: string;
   /** Tone of the status indicator. */
   status: "pending" | "running" | "passed" | "failed" | "skipped" | "requires_user_input";

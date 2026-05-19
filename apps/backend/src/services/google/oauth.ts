@@ -14,7 +14,7 @@ import type {
   GoogleDisconnectResponse,
   GoogleIdentity,
   GoogleStatusResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import type { AppConfig } from "../../config.js";
 import { ServiceUnavailableError, UpstreamError, ValidationError } from "../../errors.js";

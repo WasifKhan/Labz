@@ -19,7 +19,7 @@ describe("_helpers/app buildTestApp", () => {
       assert.equal(res.statusCode, 200);
       const body = res.json() as { status: string; service: string };
       assert.equal(body.status, "ok");
-      assert.equal(body.service, "waz-backend");
+      assert.equal(body.service, "labz-backend");
     } finally {
       await teardown();
     }

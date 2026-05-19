@@ -67,8 +67,8 @@ function logPermissionPolicy(policy: AppPermissionPolicy): void {
     voiceInput: policy.permissions["voice.input"],
   };
   if (policy.localDevelopment) {
-    console.info("[waz:permissions] Local development origin detected; app-level permissions default to granted.", payload);
+    console.info("[labz:permissions] Local development origin detected; app-level permissions default to granted.", payload);
   } else {
-    console.info("[waz:permissions] Production/non-local origin detected; preserving normal permission flow.", payload);
+    console.info("[labz:permissions] Production/non-local origin detected; preserving normal permission flow.", payload);
   }
 }

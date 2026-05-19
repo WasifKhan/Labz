@@ -11,7 +11,7 @@ export function loadDatabase(): DatabaseConfig {
     url: readOptional("DATABASE_URL"),
     sqlitePath: resolve(
       process.cwd(),
-      readString("WAZ_SQLITE_PATH", "data/waz.sqlite"),
+      readString("LABZ_SQLITE_PATH", "data/labz.sqlite"),
     ),
   };
 }

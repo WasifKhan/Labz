@@ -8,7 +8,7 @@ This spec extends the [integration template](./integration-template.md).
 
 ## 1. Purpose
 
-Give Waz a structured, audited view of Wasif's CIBC accounts so the
+Give Labz a structured, audited view of Labeeb's CIBC accounts so the
 home page can show chequing available balance, credit-card outstanding
 debt + limit, and recent purchases. The Personal Context and Memory
 agent consumes the same surface to answer questions like "how much
@@ -37,14 +37,14 @@ not just disabled by configuration; it is unreachable by code:
 ## 3. Declared scopes / Plaid products
 
 Plaid uses **products** rather than OAuth-style scopes. The minimum
-set Waz enables on the linked item:
+set Labz enables on the linked item:
 
 - **`accounts`** — list accounts, types, masks, currencies. Why:
-  Waz needs to enumerate which CIBC accounts are linked. Without it
+  Labz needs to enumerate which CIBC accounts are linked. Without it
   no balance fetch is possible. If widened, no additional surface
   is opened — `accounts` is already the minimum.
 - **`auth`** — *not enabled*. Auth exposes full account/routing
-  numbers; Waz does not need them. Enabling auth would let Waz
+  numbers; Labz does not need them. Enabling auth would let Labz
   initiate ACH which §12 forbids.
 - **`transactions`** — read posted + pending transactions for the
   linked accounts. Why: recent-purchases summary on the home card.
@@ -53,7 +53,7 @@ set Waz enables on the linked item:
 - **`liabilities`** — credit-card limit, last statement balance,
   minimum payment, due date. Why: needed to render "credit limit
   $Z" on the home card. If widened, exposes additional liability
-  detail (loans, student loans) which Waz currently does not use
+  detail (loans, student loans) which Labz currently does not use
   but does not act on.
 - **`transfer`**, **`payment_initiation`**, **`assets`** — *not
   enabled*. Each is a write- or sensitive-read surface that §12
@@ -136,10 +136,10 @@ absent from the permissions catalog. Adding any requires:
 
 ## 7. Revocation behavior
 
-- **Provider side.** Wasif revokes by going to Plaid Dashboard >
+- **Provider side.** Labeeb revokes by going to Plaid Dashboard >
   Items and deleting the CIBC item, or by removing the access
   token from `.env`.
-- **Waz side.** The next call returns `lastErrorType: "auth"` (Plaid
+- **Labz side.** The next call returns `lastErrorType: "auth"` (Plaid
   surfaces `ITEM_LOGIN_REQUIRED`) and the UI shows the disconnected
   state with a re-link hint.
 - **Memory.** Because no banking data is persisted yet, there is
@@ -190,7 +190,7 @@ There is no markdown or HTML rendering of provider-supplied strings.
 - Embedded Plaid Link flow vs. continuing with manual token paste.
 - Currency: Plaid reports CAD for CIBC; the UI formats with the
   user's locale. Multi-currency accounts are not modelled.
-- Spending-category taxonomy: provider categories vs. a Waz
+- Spending-category taxonomy: provider categories vs. a Labz
   taxonomy is deferred to the personal-finance agent ADR.
 - Whether to cache balance snapshots for trend display (requires
   ADR-0001 item #2 to land first).

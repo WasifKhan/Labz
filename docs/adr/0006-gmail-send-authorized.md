@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-05-13
-- **Owner:** Wasif
+- **Owner:** Labeeb
 - **Superseded-in-part by:** [ADR-0009](./0009-google-comprehensive-mutation.md) §1 (scope table; `gmail.send` is now subsumed by `gmail.modify`). The ADR-0006 §3 approval-payload-shows-real-content principle remains canonical and is cited by ADR-0009 §3.
 
 ## Context
@@ -72,7 +72,7 @@ delete) and it does not unblock any other Google mutation surface.
 
 6. **Audit.** Five distinct audit events are produced per send:
    `google.gmail.send.prepare` (success/failure),
-   `waz.approvals.issued`, `waz.approvals.granted` (or denied),
+   `labz.approvals.issued`, `labz.approvals.granted` (or denied),
    `google.gmail.send.execute` (attempt), and the existing
    `google.gmail.send.execute` outcome record (success/failure
    with provider message id, never the body). The body is **never**

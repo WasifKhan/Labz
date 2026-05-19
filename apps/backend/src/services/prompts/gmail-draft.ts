@@ -2,7 +2,7 @@
  * System prompt for Gmail reply draft suggestions (ADR-0011).
  *
  * Conservative by construction: the model is told it is acting as
- * AI Wasif drafting in real Wasif's voice, that Wasif will review before sending, that it must not
+ * AI Labeeb drafting in real Labeeb's voice, that Labeeb will review before sending, that it must not
  * invent commitments, and that placeholders are the right answer
  * when information is missing. The body is plain text only — no
  * markdown headings, no HTML.
@@ -11,9 +11,9 @@
  */
 
 export interface DraftPromptContext {
-  /** Wasif's display name, if configured. Falls back to "Wasif". */
+  /** Labeeb's display name, if configured. Falls back to "Labeeb". */
   displayName: string | null;
-  /** Wasif's configured primary email, if any. */
+  /** Labeeb's configured primary email, if any. */
   primaryEmail: string | null;
   /** Sender display name from the original message's From header. */
   senderName: string;
@@ -23,7 +23,7 @@ export interface DraftPromptContext {
   subject: string;
   /** Plain-text body of the original message. */
   originalBody: string;
-  /** Free-form steering hint from Wasif (may be empty). */
+  /** Free-form steering hint from Labeeb (may be empty). */
   userHint: string;
   /**
    * Existing draft body the user wants modified (ADR-0015). Empty
@@ -36,7 +36,7 @@ export interface DraftPromptContext {
   /**
    * Durable user preferences (ADR-0015). Each entry is rendered as a
    * compact "<key>: <human note or value summary>" line. The model is
-   * told these are *Wasif's standing instructions*; it must apply
+   * told these are *Labeeb's standing instructions*; it must apply
    * them silently. Default empty array — the section is omitted.
    */
   preferences?: ReadonlyArray<DraftPromptPreference>;
@@ -55,14 +55,14 @@ export interface DraftPromptPreference {
 export const DRAFT_SUGGEST_SYSTEM_PROMPT_ID = "gmail-draft-suggest/v3";
 
 export function buildDraftSystemPrompt(ctx: DraftPromptContext): string {
-  const displayName = ctx.displayName ?? "Wasif";
+  const displayName = ctx.displayName ?? "Labeeb";
   const currentDraft = ctx.currentDraft ?? "";
   const preferences = ctx.preferences ?? [];
   const lines: string[] = [];
   const isModify = currentDraft.trim().length > 0;
 
   lines.push(
-    `You are Waz — AI Wasif. You are ` +
+    `You are Labz — AI Labeeb. You are ` +
       `${isModify ? "revising" : "drafting"} a plain-text email reply that ` +
       `real ${displayName} will review before sending. Draft in ${displayName}'s ` +
       "voice, but do NOT send the message and do NOT take any action.",
@@ -103,13 +103,13 @@ export function buildDraftSystemPrompt(ctx: DraftPromptContext): string {
       "- Modify-mode: an existing draft is supplied below. Apply the user's " +
         "steering hint to that draft while preserving everything that wasn't " +
         "the subject of the hint. Do NOT regenerate from scratch unless the " +
-        "hint explicitly says so. If a placeholder Wasif left in the draft " +
+        "hint explicitly says so. If a placeholder Labeeb left in the draft " +
         "(e.g. \"[link to draft]\") is unrelated to the hint, leave it.",
     );
   }
   lines.push("");
   lines.push("Identity:");
-  lines.push(`- Waz is AI Wasif; ${displayName} is the real human authority.`);
+  lines.push(`- Labz is AI Labeeb; ${displayName} is the real human authority.`);
   lines.push(`- You are drafting in ${displayName}'s voice for ${displayName} to review.`);
   if (ctx.primaryEmail) {
     lines.push(`- ${displayName}'s primary email is ${ctx.primaryEmail}.`);

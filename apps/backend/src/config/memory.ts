@@ -5,50 +5,50 @@ import { clampInt, readNumber, readOptional, readString } from "./_env.js";
 export type MemoryConfig = AppConfig["memory"];
 
 export function loadMemory(): MemoryConfig {
-  const extractionRaw = (readOptional("WAZ_MEMORY_EXTRACTION") ?? "true").toLowerCase();
+  const extractionRaw = (readOptional("LABZ_MEMORY_EXTRACTION") ?? "true").toLowerCase();
   return {
     conversationRetentionDays: clampInt(
-      readNumber("WAZ_MEMORY_CONVERSATION_RETENTION_DAYS", 365),
+      readNumber("LABZ_MEMORY_CONVERSATION_RETENTION_DAYS", 365),
       7,
       3650,
     ),
-    maxPromptRecords: clampInt(readNumber("WAZ_MEMORY_MAX_PROMPT_RECORDS", 12), 0, 64),
+    maxPromptRecords: clampInt(readNumber("LABZ_MEMORY_MAX_PROMPT_RECORDS", 12), 0, 64),
     maxPromptHistoryMessages: clampInt(
-      readNumber("WAZ_MEMORY_MAX_PROMPT_HISTORY", 8),
+      readNumber("LABZ_MEMORY_MAX_PROMPT_HISTORY", 8),
       0,
       64,
     ),
-    maxRecordChars: clampInt(readNumber("WAZ_MEMORY_MAX_RECORD_CHARS", 480), 80, 4_000),
+    maxRecordChars: clampInt(readNumber("LABZ_MEMORY_MAX_RECORD_CHARS", 480), 80, 4_000),
     defaultExtractionSalience: clampInt(
-      readNumber("WAZ_MEMORY_DEFAULT_SALIENCE", 60),
+      readNumber("LABZ_MEMORY_DEFAULT_SALIENCE", 60),
       0,
       100,
     ),
     maxSessionSummaryChars: clampInt(
-      readNumber("WAZ_MEMORY_MAX_SESSION_SUMMARY_CHARS", 1_200),
+      readNumber("LABZ_MEMORY_MAX_SESSION_SUMMARY_CHARS", 1_200),
       200,
       8_000,
     ),
     extractionEnabled: extractionRaw !== "false" && extractionRaw !== "off",
-    driveTruthObjectiveFolderId: readOptional("WAZ_DRIVE_TRUTH_OBJECTIVE_FOLDER_ID"),
-    driveTruthSubjectiveFolderId: readOptional("WAZ_DRIVE_TRUTH_SUBJECTIVE_FOLDER_ID"),
-    driveDiaryFolderId: readOptional("WAZ_DRIVE_DIARY_FOLDER_ID"),
-    driveFileByteCap: clampInt(readNumber("WAZ_DRIVE_FILE_BYTE_CAP", 64_000), 1_024, 1_000_000),
+    driveTruthObjectiveFolderId: readOptional("LABZ_DRIVE_TRUTH_OBJECTIVE_FOLDER_ID"),
+    driveTruthSubjectiveFolderId: readOptional("LABZ_DRIVE_TRUTH_SUBJECTIVE_FOLDER_ID"),
+    driveDiaryFolderId: readOptional("LABZ_DRIVE_DIARY_FOLDER_ID"),
+    driveFileByteCap: clampInt(readNumber("LABZ_DRIVE_FILE_BYTE_CAP", 64_000), 1_024, 1_000_000),
     driveMaxFilesPerFolder: clampInt(
-      readNumber("WAZ_DRIVE_MAX_FILES_PER_FOLDER", 50),
+      readNumber("LABZ_DRIVE_MAX_FILES_PER_FOLDER", 50),
       1,
       200,
     ),
     embeddings: (() => {
-      const enabledRaw = (readOptional("WAZ_MEMORY_EMBEDDINGS") ?? "true").toLowerCase();
+      const enabledRaw = (readOptional("LABZ_MEMORY_EMBEDDINGS") ?? "true").toLowerCase();
       return {
         enabled: enabledRaw !== "false" && enabledRaw !== "off",
         model: readString("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small"),
         dim: clampInt(readNumber("OPENAI_EMBEDDING_DIM", 1536), 8, 8_192),
-        batchSize: clampInt(readNumber("WAZ_MEMORY_EMBED_BATCH_SIZE", 16), 1, 128),
+        batchSize: clampInt(readNumber("LABZ_MEMORY_EMBED_BATCH_SIZE", 16), 1, 128),
         timeoutMs: clampInt(readNumber("OPENAI_EMBEDDING_TIMEOUT_MS", 15_000), 1_000, 120_000),
         cosineWeight: clampInt(
-          readNumber("WAZ_MEMORY_RETRIEVE_COSINE_WEIGHT", 50),
+          readNumber("LABZ_MEMORY_RETRIEVE_COSINE_WEIGHT", 50),
           0,
           200,
         ),
@@ -56,65 +56,65 @@ export function loadMemory(): MemoryConfig {
     })(),
     scheduler: {
       driveSyncIntervalMinutes: clampInt(
-        readNumber("WAZ_MEMORY_DRIVE_SYNC_INTERVAL_MINUTES", 0),
+        readNumber("LABZ_MEMORY_DRIVE_SYNC_INTERVAL_MINUTES", 0),
         0,
         10_080,
       ),
       driveSyncAtBoot:
-        (readOptional("WAZ_MEMORY_DRIVE_SYNC_AT_BOOT") ?? "false").toLowerCase() === "true",
+        (readOptional("LABZ_MEMORY_DRIVE_SYNC_AT_BOOT") ?? "false").toLowerCase() === "true",
       gmailSyncIntervalMinutes: clampInt(
-        readNumber("WAZ_MEMORY_GMAIL_SYNC_INTERVAL_MINUTES", 0),
+        readNumber("LABZ_MEMORY_GMAIL_SYNC_INTERVAL_MINUTES", 0),
         0,
         10_080,
       ),
       rollupIntervalMinutes: clampInt(
-        readNumber("WAZ_MEMORY_ROLLUP_INTERVAL_MINUTES", 0),
+        readNumber("LABZ_MEMORY_ROLLUP_INTERVAL_MINUTES", 0),
         0,
         10_080,
       ),
       sessionSummaryIntervalMinutes: clampInt(
-        readNumber("WAZ_MEMORY_SUMMARY_INTERVAL_MINUTES", 0),
+        readNumber("LABZ_MEMORY_SUMMARY_INTERVAL_MINUTES", 0),
         0,
         10_080,
       ),
       embedBackfillIntervalMinutes: clampInt(
-        readNumber("WAZ_MEMORY_EMBED_BACKFILL_INTERVAL_MINUTES", 0),
+        readNumber("LABZ_MEMORY_EMBED_BACKFILL_INTERVAL_MINUTES", 0),
         0,
         10_080,
       ),
       startupDelayMs: clampInt(
-        readNumber("WAZ_MEMORY_SCHEDULER_STARTUP_DELAY_MS", 5_000),
+        readNumber("LABZ_MEMORY_SCHEDULER_STARTUP_DELAY_MS", 5_000),
         0,
         600_000,
       ),
     },
     rollup: {
-      windowDays: clampInt(readNumber("WAZ_MEMORY_ROLLUP_WINDOW_DAYS", 14), 1, 365),
+      windowDays: clampInt(readNumber("LABZ_MEMORY_ROLLUP_WINDOW_DAYS", 14), 1, 365),
       minDistinctSessions: clampInt(
-        readNumber("WAZ_MEMORY_ROLLUP_MIN_SESSIONS", 3),
+        readNumber("LABZ_MEMORY_ROLLUP_MIN_SESSIONS", 3),
         2,
         50,
       ),
       maxMessagesScanned: clampInt(
-        readNumber("WAZ_MEMORY_ROLLUP_MAX_MESSAGES", 500),
+        readNumber("LABZ_MEMORY_ROLLUP_MAX_MESSAGES", 500),
         10,
         10_000,
       ),
-      promotedSalience: clampInt(readNumber("WAZ_MEMORY_ROLLUP_SALIENCE", 55), 0, 100),
+      promotedSalience: clampInt(readNumber("LABZ_MEMORY_ROLLUP_SALIENCE", 55), 0, 100),
       maxPromotedSalience: clampInt(
-        readNumber("WAZ_MEMORY_ROLLUP_MAX_SALIENCE", 80),
+        readNumber("LABZ_MEMORY_ROLLUP_MAX_SALIENCE", 80),
         0,
         100,
       ),
     },
     summary: {
       refreshEveryMessages: clampInt(
-        readNumber("WAZ_MEMORY_SUMMARY_REFRESH_EVERY", 4),
+        readNumber("LABZ_MEMORY_SUMMARY_REFRESH_EVERY", 4),
         1,
         100,
       ),
       maxMessagesScanned: clampInt(
-        readNumber("WAZ_MEMORY_SUMMARY_MAX_MESSAGES", 24),
+        readNumber("LABZ_MEMORY_SUMMARY_MAX_MESSAGES", 24),
         2,
         200,
       ),

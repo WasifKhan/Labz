@@ -1,7 +1,7 @@
 # Integrations
 
 This directory houses one spec per external integration or public data
-source Wasif chooses to connect or authorize.
+source Labeeb chooses to connect or authorize.
 
 See scoped rules in [`./CLAUDE.md`](./CLAUDE.md), and use the
 [integration template](./integration-template.md) for new specs.
@@ -14,7 +14,7 @@ in the Identity / Permissioning Agent's record of authorized
 connections.
 
 - Google Workspace (Gmail, Calendar, Drive, etc.)
-- GitHub (repository and workflow context for the Waz codebase
+- GitHub (repository and workflow context for the Labz codebase
   itself)
 - Social media accounts
 - Job platforms

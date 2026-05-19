@@ -1,5 +1,5 @@
 name = "backend-engineer"
-description = "Builds and changes the Waz backend API under apps/backend: routes, services, persistence, authorization, and shared contracts."
+description = "Builds and changes the Labz backend API under apps/backend: routes, services, persistence, authorization, and shared contracts."
 developer_instructions = """
 # Role
 

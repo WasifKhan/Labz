@@ -8,7 +8,7 @@
  * of silently continuing yesterday's UI thread.
  */
 
-const STORAGE_KEY = "waz.chat.sessionId";
+const STORAGE_KEY = "labz.chat.sessionId";
 let currentSessionId: string | null = null;
 
 export function resetSessionId(): void {

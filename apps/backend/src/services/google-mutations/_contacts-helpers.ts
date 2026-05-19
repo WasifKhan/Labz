@@ -1,7 +1,7 @@
 import type {
   ContactCreateRequest,
   ContactView,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import type { ContactResource } from "../../providers/google/index.js";
 

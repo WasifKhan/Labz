@@ -3,7 +3,7 @@ import type {
   GmailDraftCreateRequest,
   GmailDraftExecuteResponse,
   GmailDraftPrepareResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { ValidationError } from "../../errors.js";
 import { hasGmailWriteAccess } from "../../providers/google/index.js";
@@ -56,7 +56,7 @@ export async function prepareDraftCreate(
   const effectiveSubject =
     subject.length > 0
       ? subject
-      : `Draft from Waz · ${new Date().toISOString().slice(0, 16)}Z`;
+      : `Draft from Labz · ${new Date().toISOString().slice(0, 16)}Z`;
   if (subject.length === 0) warnings.push("Subject was empty; a default was applied.");
 
   // ADR-0030 — bind any attachment handle ids the request carries.

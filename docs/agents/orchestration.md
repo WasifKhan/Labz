@@ -27,11 +27,11 @@ multi-step workflows are composed.
 - Authorizing access to data or systems (Agent 1).
 - Reading or writing durable memory (Agent 2).
 - Performing the action (Agent 3).
-- Deciding whether to notify Wasif (Agent 4).
+- Deciding whether to notify Labeeb (Agent 4).
 
 ## 3. Responsibilities
 
-- **Plan.** Convert an intent (from Wasif or from an event signal)
+- **Plan.** Convert an intent (from Labeeb or from an event signal)
   into a workflow: ordered steps, each with target agent, declared
   scopes, declared risk class, reversibility class.
 - **Route.** Dispatch each step to the responsible agent with the
@@ -84,13 +84,13 @@ multi-step workflows are composed.
   do not partially execute past it.
 - **Dependency cycle in plan.** Reject the plan; surface the cycle.
 - **Concurrent-workflow conflict.** Pause one or both per the
-  conflict policy; ask Wasif if neither side can yield safely.
+  conflict policy; ask Labeeb if neither side can yield safely.
 - **Trace write failure.** Treated as critical — like audit-log
   failure for Agent 1. Workflows do not advance when their trace
   channel is unavailable.
 - **Lost worker.** Recoverable workflows resume from the last
   committed trace state; non-resumable workflows are surfaced for
-  Wasif's decision.
+  Labeeb's decision.
 
 ## 8. Open questions
 

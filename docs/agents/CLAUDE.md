@@ -5,7 +5,7 @@ Inherits from the root [`CLAUDE.md`](../../CLAUDE.md). Read it first.
 ## Scope of this directory
 
 Each file here is the **specification** for one conceptual agent in the
-Waz system. Specs are the contract; code is the implementation.
+Labz system. Specs are the contract; code is the implementation.
 
 ## Rules for editing agent specs
 
@@ -32,7 +32,7 @@ Waz system. Specs are the contract; code is the implementation.
 
 - Clear scope and out-of-scope statements.
 - Enumerated responsibilities with risk class where relevant.
-- Inputs Waz must be authorized to read.
+- Inputs Labz must be authorized to read.
 - Outputs / side effects, including audit-log obligations.
 - Approval gates the agent must respect.
 - Failure modes and recovery posture.

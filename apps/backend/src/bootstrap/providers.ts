@@ -20,7 +20,7 @@ export function buildProviders(config: AppConfig): BuiltProviders {
   // remains chat-only, and so future SpeechProvider swaps are local
   // to this slot. Provider is auto-detected from credentials
   // (ElevenLabs preferred when its key is set); set
-  // `WAZ_TTS_PROVIDER=openai` to force the OpenAI path.
+  // `LABZ_TTS_PROVIDER=openai` to force the OpenAI path.
   const speech: SpeechProvider =
     config.llm.ttsProvider === "elevenlabs"
       ? new ElevenLabsSpeechProvider(config.llm.elevenLabsApiKey, {

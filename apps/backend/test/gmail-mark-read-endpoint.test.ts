@@ -7,7 +7,7 @@ import type { FastifyInstance } from "fastify";
 import type {
   AuditEntry,
   GmailMarkReadResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { buildServer } from "../src/server.js";
 import type { AppConfig } from "../src/config.js";
@@ -25,7 +25,7 @@ import type { AppConfig } from "../src/config.js";
  */
 
 function freshTokenDir(): string {
-  return mkdtempSync(join(tmpdir(), "waz-mark-read-ep-"));
+  return mkdtempSync(join(tmpdir(), "labz-mark-read-ep-"));
 }
 
 function baseConfig(tokenPath: string): AppConfig {
@@ -93,7 +93,6 @@ function baseConfig(tokenPath: string): AppConfig {
       linkedinUrl: null,
       portfolioUrl: null,
       githubUrl: null,
-      resumeNameHint: "resume",
     },
   };
 }

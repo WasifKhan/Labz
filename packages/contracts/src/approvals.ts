@@ -15,7 +15,7 @@ export interface ApprovalRequest {
   intent: string;
   /** Target system/resource — never a secret. */
   target: string;
-  /** Substantive payload preview shown to Wasif. */
+  /** Substantive payload preview shown to Labeeb. */
   payloadPreview: string;
   /** Workflow / step ids for trace correlation. */
   workflowId: string | null;

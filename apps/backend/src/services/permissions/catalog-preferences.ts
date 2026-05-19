@@ -3,7 +3,7 @@ import type { ActionDescriptor } from "./_types.js";
 export const PREFERENCES_CATALOG: Record<string, ActionDescriptor> = {
   // Durable user-preferences store (ADR-0015). Single-user, local-only
   // state that never reaches an external system. The act of issuing
-  // the write is Wasif's authorisation. Audit-logged on every call.
+  // the write is Labeeb's authorisation. Audit-logged on every call.
   "preferences.read": {
     actionClass: "preferences.read",
     riskClass: "low",

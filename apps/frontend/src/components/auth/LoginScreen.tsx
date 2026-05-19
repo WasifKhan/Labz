@@ -20,7 +20,7 @@ export interface LoginScreenProps {
 }
 
 const REASON_COPY: Record<string, string> = {
-  rejected_allowlist: "That Google account is not authorised to access Waz.",
+  rejected_allowlist: "That Google account is not authorised to access Labz.",
   rejected_email_unverified: "Google reports that email as unverified.",
   rejected_state: "Login session expired — try again.",
   rejected_no_email: "Google did not provide an email address.",
@@ -57,12 +57,12 @@ export function LoginScreen({ loginConfigured, reason, onSignIn }: LoginScreenPr
   return (
     <main className="auth-screen" aria-labelledby="auth-screen-title">
       <div className="auth-card">
-        <div className="auth-brand" aria-hidden="true">Waz</div>
+        <div className="auth-brand" aria-hidden="true">Labz</div>
         <h1 id="auth-screen-title" className="auth-title">
           Sign in
         </h1>
         <p className="auth-sub">
-          Waz is AI Wasif. Sign in with real Wasif's authorised Google account
+          Labz is AI Labeeb. Sign in with real Labeeb's authorised Google account
           to continue.
         </p>
         {reason && REASON_COPY[reason] && (
@@ -90,7 +90,7 @@ export function LoginScreen({ loginConfigured, reason, onSignIn }: LoginScreenPr
             needs to set <code>AUTH_GOOGLE_CLIENT_ID</code>,{" "}
             <code>AUTH_GOOGLE_CLIENT_SECRET</code>,{" "}
             <code>AUTH_SESSION_SECRET</code>, and{" "}
-            <code>WAZ_ALLOWED_EMAIL</code>.
+            <code>LABZ_ALLOWED_EMAIL</code>.
           </p>
         )}
       </div>

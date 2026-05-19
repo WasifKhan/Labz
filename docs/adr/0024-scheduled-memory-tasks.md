@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-05-15
 - **Owner:** product-architect
-- **Extends:** [ADR-0021](./0021-persistent-memory-and-wasif-transparency.md) §"Open follow-ups"
+- **Extends:** [ADR-0021](./0021-persistent-memory-and-labeeb-transparency.md) §"Open follow-ups"
 - **Extended-by:** [ADR-0035](./0035-scheduled-memory-tasks-unified.md) — registry refactor; `gmail-sync` + `embed-backfill` added (5 tasks total).
 
 ## Context
@@ -12,7 +12,7 @@ ADR-0021 left three concrete follow-ups unfinished:
 
 1. **Background scheduler for Drive memory sync.** The route
    `POST /api/memory/sync-drive` works, but operator-triggered
-   sync is brittle — Wasif has to remember to refresh memory.
+   sync is brittle — Labeeb has to remember to refresh memory.
 2. **Episodic → durable rollup.** A theme that recurs across chat
    sessions never becomes a durable `theme` record unless the
    LLM-extractor caught it on a specific turn.
@@ -28,7 +28,7 @@ Three constraints from existing rules:
 
 - Root CLAUDE.md §12 blocks "auto-running background workers that
   take external actions" without explicit authorisation. The Drive
-  memory sync is read-only against Drive (no writes back to Wasif's
+  memory sync is read-only against Drive (no writes back to Labeeb's
   files), but it does make external API calls. This ADR is the
   explicit authorisation. ADR-0028 defines the current Drive memory
   boundary as a hardcoded priority set rather than all readable
@@ -65,16 +65,16 @@ New `apps/backend/src/services/memory/scheduler.ts` —
 
 ### 2. Prioritized Drive sync — scheduled
 
-- `WAZ_MEMORY_DRIVE_SYNC_INTERVAL_MINUTES` — default `0` (disabled).
+- `LABZ_MEMORY_DRIVE_SYNC_INTERVAL_MINUTES` — default `0` (disabled).
   Recommended `360` (6 hours) in prod.
-- `WAZ_MEMORY_DRIVE_SYNC_AT_BOOT` — default `false`. When `true`,
+- `LABZ_MEMORY_DRIVE_SYNC_AT_BOOT` — default `false`. When `true`,
   the first pass runs after the startup delay regardless of
   interval.
 - Reuses the existing `DriveTruthSyncService.sync()` which already
   audit-logs each source pass. Under ADR-0028, that service indexes
   only the prioritized Drive paths/files and ignores every other
   Drive folder/file. The scheduler adds one
-  wrapper entry per run (`waz.memory.drive-sync.scheduled`).
+  wrapper entry per run (`labz.memory.drive-sync.scheduled`).
 
 This is read-only against Drive (using the current Drive scope
 authorized by ADR-0009 and the corpus boundary authorized by
@@ -96,8 +96,8 @@ New `apps/backend/src/services/memory/rollup.ts` — `RollupService`:
   with `key = "theme.<slug>"`, the service upserts one with:
   - `kind = "theme"`, `source = "inferred"`,
   - `content` = the most recent user message containing the
-    phrase, trimmed to `WAZ_MEMORY_MAX_RECORD_CHARS`,
-  - `salience` = `WAZ_MEMORY_ROLLUP_SALIENCE` (default 55),
+    phrase, trimmed to `LABZ_MEMORY_MAX_RECORD_CHARS`,
+  - `salience` = `LABZ_MEMORY_ROLLUP_SALIENCE` (default 55),
   - `sourceLabel = "rollup · <phrase> ×<count>"`.
 - A subsequent pass that finds the same `(phrase)` upserts the
   same row (idempotent via the stable key), refreshing
@@ -106,7 +106,7 @@ New `apps/backend/src/services/memory/rollup.ts` — `RollupService`:
   non-zero. Triggered ad-hoc by `POST /api/memory/rollup`.
 
 This is a heuristic rollup, not an LLM call. The heuristic catches
-the obvious recurring-theme case (Wasif keeps mentioning "Aiza
+the obvious recurring-theme case (Labeeb keeps mentioning "Aiza
 launch", "Toronto move", "interview prep") that lexical retrieval
 already supports; the embeddings layer from ADR-0023 closes the
 paraphrase gap.
@@ -120,24 +120,24 @@ New `apps/backend/src/services/memory/summarizer.ts` —
   asks the LLM for a 2–4 sentence rolling summary, then calls
   `ConversationService.updateSummary(sessionId, summary)`.
 - The summary is intentionally short (≤
-  `WAZ_MEMORY_MAX_SESSION_SUMMARY_CHARS` chars) — it goes into the
+  `LABZ_MEMORY_MAX_SESSION_SUMMARY_CHARS` chars) — it goes into the
   prompt on every subsequent chat call.
 - A no-LLM fallback writes a trivial "Last activity: <ISO> · N
   turns" line so the field is never empty once a session has
   activity.
 - Triggered by `ChatService.send()` after the assistant reply
-  (every `WAZ_MEMORY_SUMMARY_REFRESH_EVERY` messages, default 4).
+  (every `LABZ_MEMORY_SUMMARY_REFRESH_EVERY` messages, default 4).
   Failure is logged + audited but never propagated.
 - Also runnable on a slow interval scheduler for active sessions
-  (`WAZ_MEMORY_SUMMARY_INTERVAL_MINUTES`, default `0` = disabled).
+  (`LABZ_MEMORY_SUMMARY_INTERVAL_MINUTES`, default `0` = disabled).
 
 ### 5. Permissions
 
 Three new low-risk action classes:
 
-- `waz.memory.rollup` — run a rollup pass.
-- `waz.memory.session.summarize` — refresh a session summary.
-- `waz.memory.scheduler.tick` — a marker class for scheduled-task
+- `labz.memory.rollup` — run a rollup pass.
+- `labz.memory.session.summarize` — refresh a session summary.
+- `labz.memory.scheduler.tick` — a marker class for scheduled-task
   audit entries so the timeline is greppable.
 
 ### 6. Routes
@@ -153,7 +153,7 @@ The existing `POST /api/memory/sync-drive` route is unchanged.
 **Durable wins:**
 
 - Memory stays fresh without operator intervention — prioritized
-  Drive content reflects the selected files visible to Wasif's connected account;
+  Drive content reflects the selected files visible to Labeeb's connected account;
   session summaries reflect the active conversation; recurring
   themes get durable records without waiting for a perfect chat
   turn.
@@ -173,7 +173,7 @@ The existing `POST /api/memory/sync-drive` route is unchanged.
   process, so this is not a real risk today; documented as a
   follow-up.
 - LLM-driven summary adds one additional API call per N messages
-  per session. Capped by `WAZ_MEMORY_SUMMARY_REFRESH_EVERY` and
+  per session. Capped by `LABZ_MEMORY_SUMMARY_REFRESH_EVERY` and
   disabled entirely when the LLM is unconfigured.
 - The rollup heuristic is intentionally crude. It will fire false
   positives ("the the the") if stopword filtering misses something

@@ -25,7 +25,7 @@ describe("buildMultipartMime — ADR-0030 §6", () => {
   it("round-trips ASCII body + one PDF attachment through mailparser", async () => {
     const pdf = pdfBytes(2048);
     const envelope = buildMultipartMime({
-      from: "wasif@example.com",
+      from: "labeeb@example.com",
       to: "recipient@example.com",
       subject: "Quarterly report",
       textBody: "Hi — see attached.",
@@ -46,7 +46,7 @@ describe("buildMultipartMime — ADR-0030 §6", () => {
     const png1 = pngBytes(512);
     const png2 = pngBytes(700);
     const envelope = buildMultipartMime({
-      from: "wasif@example.com",
+      from: "labeeb@example.com",
       to: "friend@example.com",
       subject: "café — résumé",
       textBody: "Café, résumé, hôtel.\nLines preserve newlines.",
@@ -74,7 +74,7 @@ describe("buildMultipartMime — ADR-0030 §6", () => {
       };
     });
     const envelope = buildMultipartMime({
-      from: "wasif@example.com",
+      from: "labeeb@example.com",
       to: "team@example.com",
       subject: "Batch send",
       textBody: "10 attached.",
@@ -91,7 +91,7 @@ describe("buildMultipartMime — ADR-0030 §6", () => {
   it("RFC 2231 encodes filenames containing spaces / non-ASCII / %", async () => {
     const b = pdfBytes(64);
     const envelope = buildMultipartMime({
-      from: "wasif@example.com",
+      from: "labeeb@example.com",
       to: "x@example.com",
       subject: "test",
       textBody: "x",

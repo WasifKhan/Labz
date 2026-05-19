@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import type {
   CalendarEventSnippet,
   CalendarSnippetsResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { type Loadable } from "../../../lib/api";
 import { useCommand } from "../../command/context";

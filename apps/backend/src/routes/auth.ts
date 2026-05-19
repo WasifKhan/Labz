@@ -3,7 +3,7 @@ import type {
   AuthLoginUrlResponse,
   AuthLogoutResponse,
   AuthSessionResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import type { AppConfig } from "../config.js";
 import { RateLimitedError, ServiceUnavailableError } from "../errors.js";
@@ -33,7 +33,7 @@ import { buildCookie, clearedCookie } from "../services/auth/session.js";
 export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
   const cfg = app.appConfig;
   const auth = app.services.auth;
-  const stateCookieName = `${cfg.auth?.cookieName ?? "waz_session"}_state`;
+  const stateCookieName = `${cfg.auth?.cookieName ?? "labz_session"}_state`;
   const sameSite = (() => {
     const v = cfg.auth?.cookieSameSite ?? "lax";
     if (v === "strict") return "Strict" as const;
@@ -75,7 +75,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     if (!auth.configured) {
       throw new ServiceUnavailableError(
         "Login is not configured on this deployment. " +
-          "Operator must set AUTH_GOOGLE_CLIENT_ID, AUTH_GOOGLE_CLIENT_SECRET, AUTH_SESSION_SECRET, and WAZ_ALLOWED_EMAIL.",
+          "Operator must set AUTH_GOOGLE_CLIENT_ID, AUTH_GOOGLE_CLIENT_SECRET, AUTH_SESSION_SECRET, and LABZ_ALLOWED_EMAIL.",
       );
     }
     const { url, state, expiresInSeconds } = auth.startLogin(req.ip);
@@ -165,7 +165,7 @@ function makeLocalDevelopmentSession(cfg: AppConfig): AuthSessionResponse {
   return {
     authenticated: true,
     email: localBypassEmail(cfg),
-    name: "Wasif",
+    name: "Labeeb",
     expiresAt: Math.floor(Date.now() / 1000) + 24 * 60 * 60,
     production: false,
     loginConfigured: Boolean(cfg.auth?.configured),

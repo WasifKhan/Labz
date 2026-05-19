@@ -11,7 +11,7 @@ subdirectories — `lib/` itself carries no loose files anymore (only
 the scoped subdirectories + this `CLAUDE.md`):
 
 - **`api/`** — the **single fetch boundary**. Per-domain modules
-  (`google.ts`, `jobs.ts`, `banking.ts`, …) share a single internal
+  (`google.ts`, `banking.ts`, …) share a single internal
   `_client.ts` (`request<T>`, `ApiError`, `Loadable<T>`,
   `onUnauthorized`, `buildUrl`, `errorMessage`) and are composed
   into the public `api` object by `api/index.ts`. Per
@@ -25,8 +25,8 @@ the scoped subdirectories + this `CLAUDE.md`):
   Re-exported through `util/index.ts`; callers import from
   `@/lib/util`.
 - **`hooks/`** — cross-surface React hooks (`useFoo.ts`):
-  `useAuth.ts`, `useStartupContext.ts`, `useWakeupGreeting.ts`,
-  `useApplyToJob.ts`. Re-exported through `hooks/index.ts`;
+  `useAuth.ts`, `useStartupContext.ts`, `useWakeupGreeting.ts`.
+  Re-exported through `hooks/index.ts`;
   callers import from `@/lib/hooks`.
 - **`appearance/`** — the appearance / theme provider and its
   test. Public entry is `lib/appearance` (resolves to
@@ -44,7 +44,7 @@ rendered by a component. Adding a second `fetch()` site inside
 ## Allowed imports
 
 - Other files in `src/lib/`.
-- Typed contracts from `@waz/contracts` (imported directly — there is
+- Typed contracts from `@labz/contracts` (imported directly — there is
   no `lib/contracts/` re-export wall; ADR-0036 §2 rejects it).
 - React (for hooks).
 
@@ -59,18 +59,13 @@ rendered by a component. Adding a second `fetch()` site inside
 
 ### Known callouts (not new violations)
 
-- `lib/hooks/useApplyToJob.ts` imports `useFocus` from
-  `components/focus/context`. The focus context provider is
-  architecturally plumbing (a React-context seam, not a visual
-  component) — until / unless it moves into `lib/focus/`, this
-  is the single legitimate `lib/ → components/` edge.
 - `lib/voice/adapters/serverTts.ts` calls `fetch()` directly to
   consume the `/api/voice/speak` streaming response. The `api/`
   client models JSON request/response with the `Loadable<T>`
   envelope, which does not fit a streaming audio body. This is the
   single legitimate `fetch()` outside `src/lib/api/`.
 
-Adding a third exception is a code-review reject; either grow the
+Adding another exception is a code-review reject; either grow the
 `api/` surface (a new per-domain module, or a streaming variant of
 `request<T>` in `_client.ts`) to cover the new case or open the
 discussion about moving the context surface out of `components/`.
@@ -90,7 +85,7 @@ discussion about moving the context surface out of `components/`.
   `util/localPermissions.test.ts`, `hooks/useWakeupGreeting.test.ts`).
 - Each per-domain module under `api/` exports one function per
   endpoint, named after the endpoint family (`fetchInbox`,
-  `applyToJob`, `prepareGmailSend`), and `api/index.ts` composes
+  `prepareGmailSend`), and `api/index.ts` composes
   them into the `api.<domain>.*` object callers import.
 - The `Loadable<T>` envelope from `api/_client.ts` (re-exported by
   `api/index.ts`) is the canonical shape for "data + loading +

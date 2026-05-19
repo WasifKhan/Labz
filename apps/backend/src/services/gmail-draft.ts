@@ -1,7 +1,7 @@
 import type {
   GmailDraftSuggestRequest,
   GmailDraftSuggestResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import type { AppConfig } from "../config.js";
 import {
@@ -32,7 +32,7 @@ import type { PersonalContextService } from "./personal-context.js";
  *
  * Reads the source message server-side, builds a conservative system
  * prompt, calls the LlmProvider, and returns a plain-text reply body
- * for Wasif to review and edit before the existing ADR-0006 send
+ * for Labeeb to review and edit before the existing ADR-0006 send
  * pipeline takes over.
  *
  * Discipline:
@@ -157,7 +157,7 @@ export class GmailDraftSuggestService {
     const userPrompt = isModify
       ? userHint.trim().length > 0
         ? `Revise the existing draft. Steering hint: ${userHint.trim()}`
-        : "Revise the existing draft (apply Wasif's standing preferences)."
+        : "Revise the existing draft (apply Labeeb's standing preferences)."
       : userHint.trim().length > 0
         ? `Draft the reply. Steering hint: ${userHint.trim()}`
         : "Draft the reply.";
@@ -239,7 +239,7 @@ export class GmailDraftSuggestService {
 
   private allow(): void {
     const outcome = authorize(
-      { kind: "user", id: "wasif" },
+      { kind: "user", id: "labeeb" },
       "google.gmail.draft.suggest",
     );
     if (outcome.decision !== "allow") {

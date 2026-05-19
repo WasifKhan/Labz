@@ -1,4 +1,4 @@
-import type { CalendarEventSnippet } from "@waz/contracts";
+import type { CalendarEventSnippet } from "@labz/contracts";
 
 import { useFocus } from "../context";
 

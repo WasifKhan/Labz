@@ -2,34 +2,34 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  WAZ_PERSONA,
-  WAZ_PERSONA_DESCRIPTION,
-  WAZ_PERSONA_ID,
-  WAZ_PERSONA_PROMPT,
+  LABZ_PERSONA,
+  LABZ_PERSONA_DESCRIPTION,
+  LABZ_PERSONA_ID,
+  LABZ_PERSONA_PROMPT,
 } from "../src/services/persona.js";
 
 /**
- * Persona invariants — Waz's written tone is a product surface, not an
+ * Persona invariants — Labz's written tone is a product surface, not an
  * implementation detail. These tests freeze the contract the chat
- * system prompt (and any future Waz-as-speaker surface) relies on.
+ * system prompt (and any future Labz-as-speaker surface) relies on.
  */
-describe("WAZ_PERSONA (chill-toronto)", () => {
+describe("LABZ_PERSONA (chill-toronto)", () => {
   it("declares the stable persona id and shape", () => {
-    assert.equal(WAZ_PERSONA.id, WAZ_PERSONA_ID);
-    assert.match(WAZ_PERSONA_ID, /^waz\./);
-    assert.equal(WAZ_PERSONA.prompt, WAZ_PERSONA_PROMPT);
-    assert.equal(WAZ_PERSONA.description, WAZ_PERSONA_DESCRIPTION);
+    assert.equal(LABZ_PERSONA.id, LABZ_PERSONA_ID);
+    assert.match(LABZ_PERSONA_ID, /^labz\./);
+    assert.equal(LABZ_PERSONA.prompt, LABZ_PERSONA_PROMPT);
+    assert.equal(LABZ_PERSONA.description, LABZ_PERSONA_DESCRIPTION);
   });
 
   it("aligns the persona id with the frontend voice-profile id", () => {
     // The persona module and the frontend VoiceProfile share a name so
     // tone (text) and delivery (TTS) move together. If you bump one,
     // bump the other.
-    assert.equal(WAZ_PERSONA_ID, "waz.chill-toronto.v1");
+    assert.equal(LABZ_PERSONA_ID, "labz.chill-toronto.v1");
   });
 
-  it("frames Waz as Wasif's friend, not a corporate assistant", () => {
-    const p = WAZ_PERSONA_PROMPT.toLowerCase();
+  it("frames Labz as Labeeb's friend, not a corporate assistant", () => {
+    const p = LABZ_PERSONA_PROMPT.toLowerCase();
     assert.match(p, /(friend|personal ai)/);
     assert.match(p, /(toronto|gta)/);
     assert.match(p, /(chill|laid-?back|casual)/);
@@ -37,7 +37,7 @@ describe("WAZ_PERSONA (chill-toronto)", () => {
 
   it("bans corporate assistant openers", () => {
     // Lifts the most common offenders so the model is told them by name.
-    const p = WAZ_PERSONA_PROMPT;
+    const p = LABZ_PERSONA_PROMPT;
     assert.match(p, /Certainly/);
     assert.match(p, /I'd be happy to assist/);
     assert.match(p, /As an AI/);
@@ -45,10 +45,10 @@ describe("WAZ_PERSONA (chill-toronto)", () => {
   });
 
   it("allows light banter but encodes hard guardrails", () => {
-    const p = WAZ_PERSONA_PROMPT.toLowerCase();
+    const p = LABZ_PERSONA_PROMPT.toLowerCase();
     // Banter is permitted.
     assert.match(p, /(joke|tease|banter)/);
-    // Back-off rule when Wasif is not in a casual mood.
+    // Back-off rule when Labeeb is not in a casual mood.
     assert.match(p, /(frustrated|stressed|serious|hurry|professional tone)/);
     // Off-limits topics are listed.
     assert.match(p, /protected attributes/);
@@ -58,10 +58,10 @@ describe("WAZ_PERSONA (chill-toronto)", () => {
   });
 
   it("nudges replies toward short, spoken-friendly text", () => {
-    const p = WAZ_PERSONA_PROMPT.toLowerCase();
+    const p = LABZ_PERSONA_PROMPT.toLowerCase();
     assert.match(p, /(short|one or two sentences|one thought)/);
     // The TTS layer reads these replies aloud — no markdown bullets,
-    // no emoji unless Wasif uses them first.
+    // no emoji unless Labeeb uses them first.
     assert.match(p, /(spoken|tts|out loud)/);
     assert.match(p, /(markdown|emoji)/);
   });

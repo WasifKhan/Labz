@@ -1,0 +1,856 @@
+/* LabzPresence / LabzBall.
+ *
+ * Reference-derived CSS animation: transparent glowing core, dark/light
+ * paired color tokens, crystalline orbital fragments, and front/back depth.
+ * Motion is transform/opacity driven and collapses under reduced-motion.
+ */
+
+.labz-presence {
+  --labz-size: 280px;
+  --state-speed-scale: 1;
+  --state-intensity: 1;
+
+  position: relative;
+  width: var(--labz-size);
+  height: var(--labz-size);
+  margin: 0 auto;
+  isolation: isolate;
+  pointer-events: none;
+  overflow: visible;
+  background: transparent;
+  transform: translateZ(0);
+  contain: layout style;
+}
+
+.labz-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.labz-atmosphere {
+  position: absolute;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.labz-atmosphere-back {
+  inset: -20%;
+  background:
+    radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--labzball-glow) 76%, transparent) 0%, transparent 38%),
+    radial-gradient(ellipse at 50% 58%, color-mix(in srgb, var(--labzball-glow-2) 78%, transparent) 0%, transparent 62%);
+  filter: blur(calc(var(--labz-size) * 0.085));
+  opacity: calc(0.42 * var(--state-intensity));
+  animation: labz-atmosphere-breathe calc(9s * var(--labzball-orbit-scale, 1) * var(--state-speed-scale)) ease-in-out infinite;
+}
+
+.labz-atmosphere-front {
+  inset: 8%;
+  background:
+    radial-gradient(circle at 50% 48%, color-mix(in srgb, var(--labzball-core) 18%, transparent), transparent 44%),
+    radial-gradient(circle at 48% 50%, color-mix(in srgb, var(--labzball-core-soft) 7%, transparent), transparent 64%);
+  filter: blur(calc(var(--labz-size) * 0.042));
+  opacity: calc(0.34 * var(--state-intensity));
+  animation: labz-atmosphere-shimmer calc(7s * var(--labzball-orbit-scale, 1) * var(--state-speed-scale)) ease-in-out infinite;
+}
+
+.labz-orbital-field,
+.labz-micro-field,
+.labz-axis,
+.labz-core,
+.labz-fragment,
+.labz-data-trace-field,
+.labz-node-field {
+  position: absolute;
+  inset: 0;
+}
+
+.labz-data-trace-field,
+.labz-node-field {
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+
+.labz-data-trace {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--trace-length);
+  height: 1px;
+  border-radius: 999px;
+  transform-origin: 0 50%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--labzball-ring-2) 62%, transparent) 18%,
+    color-mix(in srgb, var(--labzball-core-soft) 94%, transparent) 54%,
+    transparent
+  );
+  box-shadow:
+    0 0 calc(var(--labz-size) * 0.018) color-mix(in srgb, var(--labzball-ring) 58%, transparent),
+    0 0 calc(var(--labz-size) * 0.038) color-mix(in srgb, var(--labzball-ring-2) 30%, transparent);
+  opacity: 0;
+  animation: labz-data-trace calc(var(--trace-duration) * var(--labzball-orbit-scale, 1) * var(--state-speed-scale)) ease-in-out infinite;
+  animation-delay: var(--trace-delay);
+  will-change: transform, opacity;
+}
+
+.labz-orbit-track {
+  position: absolute;
+  inset: var(--orbit-inset, 7%);
+  border-radius: 50%;
+  opacity: var(--orbit-opacity, 1);
+  transform:
+    rotate(var(--orbit-angle))
+    rotateX(var(--orbit-tilt))
+    scaleX(var(--orbit-width));
+  transform-style: preserve-3d;
+  animation: labz-track-precess calc(var(--orbit-duration) * var(--labzball-orbit-scale, 1) * var(--state-speed-scale)) linear infinite;
+  animation-delay: var(--orbit-delay);
+}
+
+.labz-orbit-line {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  transform: translateZ(0);
+}
+
+.labz-orbit-line-main {
+  border: 1px solid color-mix(in srgb, var(--labzball-ring) 24%, transparent);
+  box-shadow:
+    0 0 calc(var(--labz-size) * 0.018) color-mix(in srgb, var(--labzball-ring) 22%, transparent),
+    inset 0 0 calc(var(--labz-size) * 0.008) color-mix(in srgb, var(--labzball-core-soft) 14%, transparent);
+  mask-image: repeating-conic-gradient(
+    from var(--orbit-phase),
+    transparent 0deg 8deg,
+    #000 8deg 10deg,
+    transparent 10deg 23deg,
+    #000 23deg 29deg,
+    transparent 29deg 44deg
+  );
+  -webkit-mask-image: repeating-conic-gradient(
+    from var(--orbit-phase),
+    transparent 0deg 8deg,
+    #000 8deg 10deg,
+    transparent 10deg 23deg,
+    #000 23deg 29deg,
+    transparent 29deg 44deg
+  );
+}
+
+.labz-orbit-line-ghost {
+  inset: -1.8%;
+  border: 1px dotted color-mix(in srgb, var(--labzball-ring-2) 20%, transparent);
+  opacity: 0.28;
+  filter: blur(0.3px);
+  animation: labz-ghost-flicker calc(4.7s * var(--labzball-orbit-scale, 1) * var(--state-speed-scale)) ease-in-out infinite;
+}
+
+.labz-orbit-track-inner .labz-orbit-line-main,
+.labz-orbit-track-particle .labz-orbit-line-main {
+  border-style: dashed;
+}
+
+.labz-orbit-track-vertical .labz-orbit-line-main,
+.labz-orbit-track-particle .labz-orbit-line-main {
+  border-color: color-mix(in srgb, var(--labzball-ring-2) 44%, transparent);
+}
+
+.labz-axis {
+  display: grid;
+  place-items: center;
+  opacity: 0.46;
+  mix-blend-mode: screen;
+}
+
+.labz-axis::before {
+  content: "";
+  position: absolute;
+  background: linear-gradient(transparent, var(--labzball-ring), transparent);
+  filter: drop-shadow(0 0 5px var(--labzball-glow));
+}
+
+.labz-axis-vertical::before {
+  width: 1px;
+  height: 86%;
+}
+
+.labz-axis-horizontal::before {
+  width: 80%;
+  height: 1px;
+}
+
+.labz-axis > span {
+  position: absolute;
+  width: calc(var(--labz-size) * 0.035);
+  height: calc(var(--labz-size) * 0.035);
+  border: 1px solid color-mix(in srgb, var(--labzball-core-soft) 70%, transparent);
+  background: radial-gradient(circle, var(--labzball-core-soft), var(--labzball-core) 48%, transparent 70%);
+  box-shadow: 0 0 calc(var(--labz-size) * 0.045) var(--labzball-glow);
+  transform: rotate(45deg);
+}
+
+.labz-axis-vertical > span:nth-child(1) { top: 8%; }
+.labz-axis-vertical > span:nth-child(2) { top: 22%; width: calc(var(--labz-size) * 0.018); height: calc(var(--labz-size) * 0.018); opacity: 0.72; }
+.labz-axis-vertical > span:nth-child(3) { bottom: 8%; }
+.labz-axis-horizontal > span:nth-child(1) { left: 6%; }
+.labz-axis-horizontal > span:nth-child(2) { right: 6%; }
+.labz-axis-horizontal > span:nth-child(3) {
+  left: 50%;
+  transform: translateX(-50%) rotate(45deg);
+  width: calc(var(--labz-size) * 0.026);
+  height: calc(var(--labz-size) * 0.026);
+}
+
+.labz-core {
+  inset: 23%;
+  border-radius: 50%;
+  transform: translateZ(2px);
+  animation:
+    labz-core-breathe calc(5.6s * var(--labzball-orbit-scale, 1) * var(--state-speed-scale)) ease-in-out infinite,
+    labz-core-tilt calc(16s * var(--labzball-orbit-scale, 1) * var(--state-speed-scale)) ease-in-out infinite;
+}
+
+.labz-core-aura,
+.labz-core-spark-field,
+.labz-core-highlight,
+.labz-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+
+.labz-core-aura {
+  inset: 20%;
+  background:
+    radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--labzball-core-soft) 26%, transparent) 0 16%, color-mix(in srgb, var(--labzball-core) 9%, transparent) 34%, transparent 68%),
+    radial-gradient(circle at 46% 42%, color-mix(in srgb, #fff 9%, transparent), transparent 20%);
+  filter: blur(calc(var(--labz-size) * 0.034));
+  mix-blend-mode: screen;
+  opacity: calc(0.56 * var(--state-intensity));
+  animation: labz-core-aura-breathe calc(4.8s * var(--labzball-orbit-scale, 1) * var(--state-speed-scale)) ease-in-out infinite;
+}
+
+.labz-core-spark-field {
+  inset: 4%;
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+
+.labz-core-spark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--spark-size);
+  height: var(--spark-size);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--labzball-core-soft) 78%, transparent);
+  box-shadow:
+    0 0 calc(var(--spark-size) * 2.2) var(--labzball-glow),
+    0 0 calc(var(--spark-size) * 5) color-mix(in srgb, var(--labzball-ring-2) 24%, transparent);
+  opacity: var(--spark-opacity);
+  transform:
+    rotate(var(--spark-angle))
+    translate3d(var(--spark-radius), -50%, 0)
+    scale(0.82);
+  animation: labz-core-spark-pulse calc(3.9s * var(--labzball-orbit-scale, 1) * var(--state-speed-scale)) ease-in-out infinite;
+  animation-delay: var(--spark-delay);
+  will-change: transform, opacity;
+}
+
+.labz-face {
+  inset: 27%;
+  background:
+    radial-gradient(circle at 52% 44%, color-mix(in srgb, var(--labzball-core-soft) 10%, transparent), transparent 28%),
+    radial-gradient(circle at 50% 52%, var(--labzball-shadow) 0 58%, color-mix(in srgb, var(--labzball-core-deep) 72%, transparent) 100%),
+    conic-gradient(from 220deg, transparent 0 42deg, color-mix(in srgb, var(--labzball-ring-2) 18%, transparent) 46deg 54deg, transparent 58deg 182deg, color-mix(in srgb, var(--labzball-ring) 16%, transparent) 188deg 198deg, transparent 204deg 360deg);
+  border: 1px solid color-mix(in srgb, var(--labzball-ring) 44%, transparent);
+  box-shadow:
+    inset 0 0 calc(var(--labz-size) * 0.025) rgba(0, 0, 0, 0.66),
+    inset 0 0 calc(var(--labz-size) * 0.045) color-mix(in srgb, var(--labzball-ring-2) 20%, transparent),
+    0 0 calc(var(--labz-size) * 0.055) color-mix(in srgb, var(--labzball-ring) 70%, transparent);
+  overflow: hidden;
+  animation: labz-face-glow calc(3.8s * var(--labzball-orbit-scale, 1) * var(--state-speed-scale)) ease-in-out infinite;
+}
+
+.labz-face-reticle,
+.labz-face-pulse {
+  position: absolute;
+  inset: 13%;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.labz-face-reticle {
+  border: 1px solid color-mix(in srgb, var(--labzball-ring) 34%, transparent);
+  opacity: 0.58;
+}
+
+.labz-face-reticle::before,
+.labz-face-reticle::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 92%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--labzball-ring) 34%, transparent), transparent);
+  transform: translate(-50%, -50%);
+}
+
+.labz-face-reticle::after {
+  width: 1px;
+  height: 92%;
+  background: linear-gradient(transparent, color-mix(in srgb, var(--labzball-ring-2) 34%, transparent), transparent);
+}
+
+.labz-face-pulse {
+  inset: 4%;
+  background:
+    conic-gradient(from 0deg, transparent 0 30deg, color-mix(in srgb, var(--labzball-core-soft) 58%, transparent) 36deg 44deg, transparent 50deg 142deg, color-mix(in srgb, var(--labzball-ring-2) 46%, transparent) 150deg 158deg, transparent 164deg 360deg);
+  mask-image: radial-gradient(circle, transparent 0 54%, #000 56% 62%, transparent 64%);
+  -webkit-mask-image: radial-gradient(circle, transparent 0 54%, #000 56% 62%, transparent 64%);
+  opacity: 0.68;
+  animation: labz-core-spin calc(13s * var(--labzball-orbit-scale, 1) * var(--state-speed-scale)) linear infinite;
+}
+
+.labz-eye {
+  position: absolute;
+  top: 35%;
+  width: 6%;
+  height: 23%;
+  border-radius: 999px;
+  background: var(--labzball-face);
+  box-shadow:
+    0 0 8px var(--labzball-face),
+    0 0 14px var(--labzball-glow);
+}
+
+.labz-eye-left { left: 31%; }
+.labz-eye-right { right: 31%; }
+
+.labz-smile {
+  position: absolute;
+  left: 33%;
+  right: 33%;
+  bottom: 25%;
+  height: 17%;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--labzball-face) 82%, transparent), transparent);
+  clip-path: polygon(0 18%, 18% 72%, 35% 28%, 50% 78%, 65% 28%, 82% 72%, 100% 18%, 100% 40%, 82% 94%, 65% 50%, 50% 100%, 35% 50%, 18% 94%, 0 40%);
+  opacity: 0.78;
+  filter:
+    drop-shadow(0 0 5px var(--labzball-face))
+    drop-shadow(0 0 9px var(--labzball-glow));
+}
+
+.labz-core-highlight {
+  inset: 18%;
+  background:
+    radial-gradient(circle at 32% 20%, color-mix(in srgb, #fff 42%, transparent), transparent 20%),
+    linear-gradient(115deg, transparent 0 36%, color-mix(in srgb, #fff 10%, transparent) 47%, transparent 58%);
+  filter: blur(0.8px);
+  mix-blend-mode: screen;
+  opacity: 0.42;
+  animation: labz-highlight-sweep calc(6.8s * var(--labzball-orbit-scale, 1) * var(--state-speed-scale)) ease-in-out infinite;
+}
+
+.labz-fragment {
+  transform:
+    rotate(var(--orbit-angle))
+    rotateX(var(--orbit-tilt))
+    scaleX(var(--orbit-width))
+    rotate(var(--fragment-angle));
+  animation: labz-fragment-orbit calc(var(--orbit-duration) * var(--labzball-orbit-scale, 1) * var(--state-speed-scale)) linear infinite;
+  animation-delay: var(--fragment-delay);
+  will-change: transform, opacity;
+}
+
+.labz-fragment-body {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--fragment-size);
+  height: var(--fragment-size);
+  transform:
+    translate3d(var(--orbit-radius), -50%, 0)
+    rotate(12deg);
+  border: 1px solid color-mix(in srgb, var(--labzball-core-soft) 76%, transparent);
+  background:
+    radial-gradient(circle at 32% 28%, color-mix(in srgb, #fff 64%, transparent), transparent 16%),
+    linear-gradient(135deg, color-mix(in srgb, var(--labzball-shard) 82%, transparent), color-mix(in srgb, var(--labzball-shard-2) 64%, transparent));
+  box-shadow:
+    0 0 calc(var(--fragment-size) * 1.8) var(--labzball-glow),
+    inset 0 0 calc(var(--fragment-size) * 0.9) color-mix(in srgb, #fff 34%, transparent);
+  opacity: 0.94;
+  animation:
+    labz-fragment-tumble calc(3.7s * var(--labzball-orbit-scale, 1)) ease-in-out infinite,
+    labz-fragment-light calc(2.9s * var(--labzball-orbit-scale, 1)) ease-in-out infinite;
+  animation-delay: var(--fragment-delay), calc(var(--fragment-delay) * 0.42);
+}
+
+.labz-fragment-back {
+  opacity: 0.42;
+  filter: blur(0.65px);
+}
+
+.labz-fragment-back .labz-fragment-body {
+  transform:
+    translate3d(calc(var(--orbit-radius) * 0.96), -50%, -18px)
+    scale(0.72)
+    rotate(12deg);
+  opacity: 0.65;
+}
+
+.labz-fragment-sphere .labz-fragment-body {
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 30%, #fff, color-mix(in srgb, var(--labzball-shard) 86%, transparent) 22%, transparent 24%),
+    repeating-conic-gradient(from 18deg, color-mix(in srgb, var(--labzball-shard) 72%, transparent) 0 12deg, color-mix(in srgb, var(--labzball-shard-2) 54%, transparent) 12deg 24deg);
+}
+
+.labz-fragment-crystal .labz-fragment-body {
+  transform:
+    translate3d(var(--orbit-radius), -50%, 0)
+    rotate(45deg);
+  border-radius: 18% 48% 18% 48%;
+  clip-path: polygon(50% 0%, 90% 50%, 50% 100%, 10% 50%);
+}
+
+.labz-fragment-shard .labz-fragment-body {
+  border-radius: 20% 55% 24% 62%;
+  clip-path: polygon(48% 0, 100% 45%, 64% 100%, 0 62%, 22% 20%);
+}
+
+.labz-fragment-block .labz-fragment-body {
+  width: calc(var(--fragment-size) * 0.88);
+  height: calc(var(--fragment-size) * 0.88);
+  border-radius: 22%;
+  transform:
+    translate3d(var(--orbit-radius), -50%, 0)
+    rotate(26deg);
+}
+
+.labz-micro-particle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--particle-size);
+  height: var(--particle-size);
+  border-radius: 50%;
+  transform:
+    rotate(var(--particle-angle))
+    translate3d(var(--particle-radius), -50%, var(--particle-z))
+    scale(var(--particle-scale));
+  opacity: var(--particle-opacity);
+  animation: labz-micro-orbit calc(var(--particle-duration) * var(--labzball-orbit-scale, 1) * var(--state-speed-scale)) linear infinite;
+  animation-delay: var(--particle-delay);
+  transform-style: preserve-3d;
+  will-change: transform, opacity;
+}
+
+.labz-micro-particle > span {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(circle at 35% 30%, color-mix(in srgb, #fff 72%, transparent), transparent 22%),
+    var(--labzball-core-soft);
+  box-shadow: 0 0 7px var(--labzball-glow);
+  filter: blur(var(--particle-blur));
+  animation: labz-micro-drift calc(5.8s * var(--labzball-orbit-scale, 1) * var(--state-speed-scale)) ease-in-out infinite;
+  animation-delay: calc(var(--particle-delay) * 0.6);
+  will-change: transform, opacity;
+}
+
+.labz-node-beacon {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--node-size);
+  height: var(--node-size);
+  border: 1px solid color-mix(in srgb, var(--labzball-core-soft) 72%, transparent);
+  background:
+    radial-gradient(circle, color-mix(in srgb, #fff 52%, transparent), transparent 24%),
+    radial-gradient(circle, color-mix(in srgb, var(--labzball-core) 78%, transparent), transparent 72%);
+  box-shadow:
+    0 0 calc(var(--labz-size) * 0.024) color-mix(in srgb, var(--labzball-glow) 80%, transparent),
+    0 0 calc(var(--labz-size) * 0.052) color-mix(in srgb, var(--labzball-ring-2) 30%, transparent);
+  transform:
+    rotate(var(--node-angle))
+    translateX(var(--node-radius))
+    translate(-50%, -50%)
+    rotate(45deg);
+  opacity: 0.72;
+  animation: labz-node-pulse calc(6.4s * var(--labzball-orbit-scale, 1) * var(--state-speed-scale)) ease-in-out infinite;
+  animation-delay: var(--node-delay);
+  will-change: transform, opacity;
+}
+
+.labz-state-idle {
+  --state-speed-scale: 1;
+  --state-intensity: 1;
+}
+
+.labz-state-thinking {
+  --state-speed-scale: 0.58;
+  --state-intensity: 1.22;
+}
+
+.labz-state-listening {
+  --state-speed-scale: 0.78;
+  --state-intensity: 1.12;
+}
+
+.labz-state-speaking {
+  --state-speed-scale: 0.7;
+  --state-intensity: 1.18;
+}
+
+.labz-state-attention {
+  --state-speed-scale: 0.64;
+  --state-intensity: 1.25;
+}
+
+.labz-state-error {
+  --state-speed-scale: 1.35;
+  --state-intensity: 0.88;
+}
+
+.labz-state-error .labz-fragment,
+.labz-state-error .labz-orbit-track,
+.labz-state-error .labz-core-spark {
+  animation-play-state: paused;
+}
+
+@keyframes labz-track-precess {
+  from {
+    transform:
+      rotate(var(--orbit-angle))
+      rotateX(var(--orbit-tilt))
+      scaleX(var(--orbit-width))
+      rotateZ(0deg);
+  }
+  to {
+    transform:
+      rotate(var(--orbit-angle))
+      rotateX(var(--orbit-tilt))
+      scaleX(var(--orbit-width))
+      rotateZ(var(--orbit-spin));
+  }
+}
+
+@keyframes labz-fragment-orbit {
+  from {
+    transform:
+      rotate(var(--orbit-angle))
+      rotateX(var(--orbit-tilt))
+      scaleX(var(--orbit-width))
+      rotate(var(--fragment-angle));
+  }
+  to {
+    transform:
+      rotate(var(--orbit-angle))
+      rotateX(var(--orbit-tilt))
+      scaleX(var(--orbit-width))
+      rotate(calc(var(--fragment-angle) + var(--orbit-spin)));
+  }
+}
+
+@keyframes labz-fragment-tumble {
+  0%, 100% { rotate: 0deg; scale: 1; }
+  35% { rotate: 74deg; scale: 1.09; }
+  68% { rotate: -42deg; scale: 0.94; }
+}
+
+@keyframes labz-fragment-light {
+  0%, 100% { filter: brightness(0.86) saturate(1); opacity: 0.72; }
+  42% { filter: brightness(1.2) saturate(1.16); opacity: 0.94; }
+  52% { filter: brightness(1.52) saturate(1.28); opacity: 1; }
+}
+
+@keyframes labz-atmosphere-breathe {
+  0%, 100% { transform: scale(0.94); opacity: calc(0.42 * var(--state-intensity)); }
+  50% { transform: scale(1.04); opacity: calc(0.64 * var(--state-intensity)); }
+}
+
+@keyframes labz-atmosphere-shimmer {
+  0%, 100% { transform: rotate(0deg) scale(0.98); opacity: calc(0.46 * var(--state-intensity)); }
+  50% { transform: rotate(12deg) scale(1.04); opacity: calc(0.66 * var(--state-intensity)); }
+}
+
+@keyframes labz-core-aura-breathe {
+  0%, 100% {
+    transform: scale(0.9);
+    opacity: calc(0.48 * var(--state-intensity));
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: calc(0.76 * var(--state-intensity));
+  }
+}
+
+@keyframes labz-core-spark-pulse {
+  0%, 100% {
+    transform:
+      rotate(var(--spark-angle))
+      translate3d(var(--spark-radius), -50%, 0)
+      scale(0.64);
+    opacity: calc(var(--spark-opacity) * 0.42);
+  }
+  45% {
+    transform:
+      rotate(calc(var(--spark-angle) + 9deg))
+      translate3d(calc(var(--spark-radius) * 1.18), -50%, 0)
+      scale(1.18);
+    opacity: var(--spark-opacity);
+  }
+  68% {
+    transform:
+      rotate(calc(var(--spark-angle) - 6deg))
+      translate3d(calc(var(--spark-radius) * 0.82), -50%, 0)
+      scale(0.86);
+    opacity: calc(var(--spark-opacity) * 0.66);
+  }
+}
+
+@keyframes labz-ghost-flicker {
+  0%, 100% { opacity: 0.38; }
+  45% { opacity: 0.72; }
+  52% { opacity: 0.28; }
+  62% { opacity: 0.62; }
+}
+
+@keyframes labz-data-trace {
+  0%, 100% {
+    transform:
+      rotate(var(--trace-angle))
+      translateX(var(--trace-radius))
+      translateY(-50%)
+      scaleX(0.12);
+    opacity: 0;
+  }
+  34% {
+    transform:
+      rotate(var(--trace-angle))
+      translateX(calc(var(--trace-radius) * 0.9))
+      translateY(-50%)
+      scaleX(0.58);
+    opacity: calc(var(--trace-opacity) * 0.38);
+  }
+  52% {
+    transform:
+      rotate(var(--trace-angle))
+      translateX(calc(var(--trace-radius) * 1.04))
+      translateY(-50%)
+      scaleX(1);
+    opacity: var(--trace-opacity);
+  }
+  68% {
+    transform:
+      rotate(var(--trace-angle))
+      translateX(calc(var(--trace-radius) * 1.14))
+      translateY(-50%)
+      scaleX(0.42);
+    opacity: 0.18;
+  }
+}
+
+@keyframes labz-core-breathe {
+  0%, 100% { scale: 0.985; }
+  48% { scale: 1.018; }
+}
+
+@keyframes labz-core-tilt {
+  0%, 100% { transform: rotate(-1.6deg); }
+  50% { transform: rotate(1.8deg); }
+}
+
+@keyframes labz-core-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes labz-face-glow {
+  0%, 100% { filter: brightness(0.96); }
+  50% { filter: brightness(1.15); }
+}
+
+@keyframes labz-highlight-sweep {
+  0%, 100% { transform: translate(-3%, -2%) rotate(0deg); opacity: 0.5; }
+  48% { transform: translate(4%, 2%) rotate(8deg); opacity: 0.86; }
+}
+
+@keyframes labz-micro-drift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(0.82);
+    opacity: 0.38;
+  }
+  44% {
+    transform: translate3d(var(--particle-drift), calc(var(--particle-drift) * -0.65), 0) scale(1.14);
+    opacity: 0.94;
+  }
+  70% {
+    transform: translate3d(calc(var(--particle-drift) * -0.35), calc(var(--particle-drift) * 0.45), 0) scale(0.94);
+    opacity: 0.56;
+  }
+}
+
+@keyframes labz-micro-orbit {
+  from {
+    transform:
+      rotate(var(--particle-angle))
+      translate3d(var(--particle-radius), -50%, var(--particle-z))
+      scale(var(--particle-scale));
+  }
+  to {
+    transform:
+      rotate(calc(var(--particle-angle) + 360deg))
+      translate3d(var(--particle-radius), -50%, var(--particle-z))
+      scale(var(--particle-scale));
+  }
+}
+
+@keyframes labz-node-pulse {
+  0%, 100% {
+    opacity: 0.22;
+    transform:
+      rotate(var(--node-angle))
+      translateX(var(--node-radius))
+      translate(-50%, -50%)
+      rotate(45deg)
+      scale(0.72);
+  }
+  42% {
+    opacity: 0.86;
+    transform:
+      rotate(var(--node-angle))
+      translateX(var(--node-radius))
+      translate(-50%, -50%)
+      rotate(45deg)
+      scale(1.08);
+  }
+  56% {
+    opacity: 0.42;
+  }
+}
+
+/* Light-mode tuning.
+ *
+ * The dark-mode design leans on `mix-blend-mode: screen` and bright
+ * white highlights — both of which collapse to invisible against a
+ * light page. Switch the decorative layers to `multiply` so they
+ * darken the background instead of brightening it, and bump the
+ * stroke / border contrast on rings and fragments so the orbiting
+ * geometry stays legible. The labzball-* tokens themselves are
+ * already darkened in styles.css under [data-app-theme="light"]. */
+:root[data-app-theme="light"] .labz-data-trace-field,
+:root[data-app-theme="light"] .labz-node-field,
+:root[data-app-theme="light"] .labz-axis,
+:root[data-app-theme="light"] .labz-core-aura,
+:root[data-app-theme="light"] .labz-core-spark-field,
+:root[data-app-theme="light"] .labz-core-highlight,
+:root[data-app-theme="light"] .labz-face-pulse {
+  mix-blend-mode: multiply;
+}
+
+:root[data-app-theme="light"] .labz-orbit-line-main {
+  border-color: color-mix(in srgb, var(--labzball-ring) 70%, transparent);
+  box-shadow:
+    0 0 calc(var(--labz-size) * 0.018) color-mix(in srgb, var(--labzball-ring) 50%, transparent),
+    inset 0 0 calc(var(--labz-size) * 0.008) color-mix(in srgb, var(--labzball-core) 32%, transparent);
+}
+
+:root[data-app-theme="light"] .labz-orbit-track-vertical .labz-orbit-line-main,
+:root[data-app-theme="light"] .labz-orbit-track-particle .labz-orbit-line-main {
+  border-color: color-mix(in srgb, var(--labzball-ring-2) 78%, transparent);
+}
+
+:root[data-app-theme="light"] .labz-orbit-line-ghost {
+  border-color: color-mix(in srgb, var(--labzball-ring-2) 56%, transparent);
+  opacity: 0.42;
+}
+
+:root[data-app-theme="light"] .labz-fragment-body {
+  border-color: color-mix(in srgb, var(--labzball-ring) 72%, transparent);
+  box-shadow:
+    0 0 calc(var(--fragment-size) * 1.4) color-mix(in srgb, var(--labzball-glow) 70%, transparent),
+    inset 0 0 calc(var(--fragment-size) * 0.6) color-mix(in srgb, var(--labzball-shard) 38%, transparent);
+}
+
+/* The fragment-body's pale-white inner highlight is invisible on white;
+ * swap it for a shard-tinted highlight so the crystalline facets read. */
+:root[data-app-theme="light"] .labz-fragment-body {
+  background:
+    radial-gradient(circle at 32% 28%, color-mix(in srgb, var(--labzball-core-soft) 70%, transparent), transparent 18%),
+    linear-gradient(135deg, color-mix(in srgb, var(--labzball-shard) 90%, transparent), color-mix(in srgb, var(--labzball-shard-2) 78%, transparent));
+}
+
+:root[data-app-theme="light"] .labz-fragment-sphere .labz-fragment-body {
+  background:
+    radial-gradient(circle at 34% 30%, color-mix(in srgb, var(--labzball-core-soft) 86%, transparent), color-mix(in srgb, var(--labzball-shard) 90%, transparent) 22%, transparent 24%),
+    repeating-conic-gradient(from 18deg, color-mix(in srgb, var(--labzball-shard) 78%, transparent) 0 12deg, color-mix(in srgb, var(--labzball-shard-2) 64%, transparent) 12deg 24deg);
+}
+
+:root[data-app-theme="light"] .labz-node-beacon {
+  border-color: color-mix(in srgb, var(--labzball-ring) 72%, transparent);
+  background:
+    radial-gradient(circle, color-mix(in srgb, var(--labzball-core-soft) 80%, transparent), transparent 26%),
+    radial-gradient(circle, color-mix(in srgb, var(--labzball-ring-2) 70%, transparent), transparent 72%);
+}
+
+:root[data-app-theme="light"] .labz-micro-particle > span {
+  background:
+    radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--labzball-core-soft) 80%, transparent), transparent 22%),
+    var(--labzball-ring);
+}
+
+:root[data-app-theme="light"] .labz-atmosphere-back {
+  opacity: calc(0.34 * var(--state-intensity));
+  mix-blend-mode: multiply;
+}
+
+:root[data-app-theme="light"] .labz-atmosphere-front {
+  opacity: calc(0.26 * var(--state-intensity));
+  mix-blend-mode: multiply;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .labz-presence {
+    --labzball-orbit-scale: 2.2;
+  }
+
+  .labz-fragment,
+  .labz-orbit-track,
+  .labz-core-aura,
+  .labz-core-spark,
+  .labz-core-highlight,
+  .labz-face-pulse,
+  .labz-data-trace,
+  .labz-micro-particle,
+  .labz-micro-particle > span,
+  .labz-node-beacon {
+    animation: none !important;
+  }
+
+  .labz-orbital-field,
+  .labz-fragment,
+  .labz-axis,
+  .labz-micro-field,
+  .labz-data-trace-field,
+  .labz-node-field {
+    opacity: 0 !important;
+  }
+
+  .labz-atmosphere-back,
+  .labz-atmosphere-front,
+  .labz-core,
+  .labz-face {
+    animation-duration: 14s !important;
+  }
+}

@@ -1,12 +1,12 @@
 # Workflows
 
-How Waz coordinates multi-step work, requests approvals, and stays
+How Labz coordinates multi-step work, requests approvals, and stays
 auditable.
 
 ## Contents
 
-- [`human-in-the-loop.md`](./human-in-the-loop.md) — How Waz hands
-  control back to Wasif and resumes safely.
+- [`human-in-the-loop.md`](./human-in-the-loop.md) — How Labz hands
+  control back to Labeeb and resumes safely.
 
 Related, but living elsewhere:
 

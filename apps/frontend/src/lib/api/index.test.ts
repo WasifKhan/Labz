@@ -16,7 +16,7 @@ describe("api client freshness", () => {
       calls.push(init ?? {});
       return new Response(
         JSON.stringify({
-          service: "waz-backend",
+          service: "labz-backend",
           environment: "test",
           layers: {},
           authorizedIntegrations: [],

@@ -6,7 +6,7 @@ and (for design decisions) [`designer-ux-engineer`](../../.claude/agents/designe
 
 ## Purpose
 
-Waz's user-facing surface. Everything Wasif sees, taps, or types into
+Labz's user-facing surface. Everything Labeeb sees, taps, or types into
 lives here.
 
 ## Hard rules
@@ -39,14 +39,14 @@ lives here.
    MIME header (ADR-0030 §3.3).
 8. **Attention discipline.** Alerts and briefings respect the
    monitoring spec; the UI is not a louder spam channel.
-9. **Waz-centered horizontal command center
-   ([ADR-0007](../../docs/adr/0007-wasif-first-identity.md) + root
+9. **Labz-centered horizontal command center
+   ([ADR-0007](../../docs/adr/0007-labeeb-first-identity.md) + root
    [`CLAUDE.md` §13](../../CLAUDE.md)).** The home page is a
-   personal command surface for Wasif, not a SaaS dashboard. The
+   personal command surface for Labeeb, not a SaaS dashboard. The
    architecture is:
    - a **Focus Panel** in the middle (the central interaction /
      viewing surface — generic, not Google-specific) whose idle
-     state shows Waz presence + chat,
+     state shows Labz presence + chat,
    - **module rails** on the left and right with compact glanceable
      panels (Google, Jobs, Finance, Phone, Social, …),
    - items clicked in any rail panel render into the Focus Panel.
@@ -62,11 +62,11 @@ lives here.
     broken on app load, render an explicit, named error state at
     the top of the home page. Do not let panels silently degrade
     into "not connected" pills as if that were normal.
-11. **AI-Wasif copy.** UI strings frame Waz as AI Wasif and the
-    user as real Wasif (or by configured display name) — never
+11. **AI-Labeeb copy.** UI strings frame Labz as AI Labeeb and the
+    user as real Labeeb (or by configured display name) — never
     "the user", never a generic SaaS pronoun, and never "your
     assistant" as the primary identity. Good first-load phrasing:
-    "I'm Waz — AI Wasif" or "I'm here to help real Wasif move
+    "I'm Labz — AI Labeeb" or "I'm here to help real Labeeb move
     faster." Keep the joke light.
 
 12. **Naming.** Hooks are `useFoo` (`useStartupContext`,
@@ -79,7 +79,7 @@ lives here.
     Larger top-level surfaces are `FooPanel` (`FocusPanel`,
     `GooglePanel`, `BankingPanel`); themed panels live under
     `src/components/<theme>/` (e.g. `integrations/google/GooglePanel.tsx`,
-    `integrations/banking/BankingPanel.tsx`, `presence/WazPresence.tsx`,
+    `integrations/banking/BankingPanel.tsx`, `presence/LabzPresence.tsx`,
     `startup/StartupVoiceGate.tsx`, `system/ErrorBoundary.tsx`) and
     are re-exported through a per-theme barrel (`components/integrations`,
     `components/presence`, `components/startup`, `components/system`).
@@ -96,7 +96,7 @@ lives here.
     internal `_client.ts` (`request<T>`, `ApiError`,
     `Loadable<T>`, `onUnauthorized`); callers import the composed
     `api` object from `@/lib/api`. Per-domain modules import their
-    request / response types directly from `@waz/contracts` — there
+    request / response types directly from `@labz/contracts` — there
     is **no** `lib/contracts/` re-export wall (the Slot 0c audit
     found zero drift across 47 files / 119 FE-declared types, and
     ADR-0036 explicitly rejects the mirror). Components consume

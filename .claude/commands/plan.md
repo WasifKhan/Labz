@@ -18,7 +18,7 @@ generate a concrete plan for the next change.
 5. Identify any decision that is missing (language, framework,
    scope, schema). If one is missing, **stop** and route to
    `product-architect` for an ADR.
-6. Output the plan and **wait** for Wasif to approve or revise
+6. Output the plan and **wait** for Labeeb to approve or revise
    before invoking `/implement`.
 
 ## When to use

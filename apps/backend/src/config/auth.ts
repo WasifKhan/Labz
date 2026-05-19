@@ -6,15 +6,21 @@ export type AuthConfig = AppConfig["auth"];
 
 export function loadAuth(nodeEnv: AppConfig["nodeEnv"]): AuthConfig {
   const isProd = nodeEnv === "production";
+  const providerRaw = (
+    readOptional("AUTH_PROVIDER") ??
+    readOptional("LABZ_AUTH_PROVIDER") ??
+    "google"
+  ).trim().toLowerCase();
+  const provider: AuthConfig["provider"] = providerRaw === "none" ? "none" : "google";
   const loginClientId =
-    readOptional("AUTH_GOOGLE_CLIENT_ID") ?? readOptional("WAZ_AUTH_GOOGLE_CLIENT_ID");
+    readOptional("AUTH_GOOGLE_CLIENT_ID") ?? readOptional("LABZ_AUTH_GOOGLE_CLIENT_ID");
   const loginClientSecret =
-    readOptional("AUTH_GOOGLE_CLIENT_SECRET") ?? readOptional("WAZ_AUTH_GOOGLE_CLIENT_SECRET");
-  const sessionSecret = readOptional("AUTH_SESSION_SECRET") ?? readOptional("WAZ_SESSION_SECRET");
-  const allowedEmailRaw = readOptional("WAZ_ALLOWED_EMAIL");
+    readOptional("AUTH_GOOGLE_CLIENT_SECRET") ?? readOptional("LABZ_AUTH_GOOGLE_CLIENT_SECRET");
+  const sessionSecret = readOptional("AUTH_SESSION_SECRET") ?? readOptional("LABZ_SESSION_SECRET");
+  const allowedEmailRaw = readOptional("LABZ_ALLOWED_EMAIL");
   const allowedEmail = allowedEmailRaw ? allowedEmailRaw.trim().toLowerCase() : null;
-  const appOrigin = readOptional("WAZ_APP_ORIGIN");
-  const allowedOriginsCsv = readOptional("WAZ_ALLOWED_ORIGINS") ?? "";
+  const appOrigin = readOptional("LABZ_APP_ORIGIN");
+  const allowedOriginsCsv = readOptional("LABZ_ALLOWED_ORIGINS") ?? "";
   const allowedOrigins: string[] = [];
   const seenOrigin = new Set<string>();
   const pushOrigin = (raw: string) => {
@@ -62,15 +68,20 @@ export function loadAuth(nodeEnv: AppConfig["nodeEnv"]): AuthConfig {
     30 * 24 * 60 * 60,
   );
 
-  const devBypassRaw = (readOptional("WAZ_ENABLE_DEV_AUTH_BYPASS") ?? "").toLowerCase();
+  const devBypassRaw = (readOptional("LABZ_ENABLE_DEV_AUTH_BYPASS") ?? "").toLowerCase();
   const devBypass = devBypassRaw === "true";
 
   const sessionSecretOk = Boolean(sessionSecret && sessionSecret.length >= 32);
   const configured = Boolean(
-    loginClientId && loginClientSecret && sessionSecretOk && allowedEmail,
+    provider === "google" &&
+      loginClientId &&
+      loginClientSecret &&
+      sessionSecretOk &&
+      allowedEmail,
   );
 
   return {
+    provider,
     configured,
     loginClientId,
     loginClientSecret,
@@ -80,7 +91,7 @@ export function loadAuth(nodeEnv: AppConfig["nodeEnv"]): AuthConfig {
     loginPageUrl,
     allowedEmail,
     sessionSecret,
-    cookieName: readString("AUTH_COOKIE_NAME", "waz_session"),
+    cookieName: readString("AUTH_COOKIE_NAME", "labz_session"),
     cookieDomain,
     cookieSecure,
     cookieSameSite,
@@ -95,6 +106,7 @@ export function redactAuth(c: AuthConfig): Record<string, unknown> {
   return c
     ? {
         configured: c.configured,
+        provider: c.provider,
         loginClientIdPresent: Boolean(c.loginClientId),
         loginClientSecretPresent: Boolean(c.loginClientSecret),
         loginCallbackUrl: c.loginCallbackUrl,

@@ -28,8 +28,8 @@ the runtime.
      the explicit fallback). Served by whichever `SpeechProvider`
      implementation the config resolver picks:
      `ElevenLabsSpeechProvider` (default when `ELEVENLABS_API_KEY` is
-     set or `WAZ_TTS_PROVIDER=elevenlabs`) or `OpenAiSpeechProvider`
-     (otherwise, or when `WAZ_TTS_PROVIDER=openai`). The OpenAI path
+     set or `LABZ_TTS_PROVIDER=elevenlabs`) or `OpenAiSpeechProvider`
+     (otherwise, or when `LABZ_TTS_PROVIDER=openai`). The OpenAI path
      consumes a distinct OpenAI surface (`audio.speech.create`), not
      the `LlmProvider` seam; the ElevenLabs path consumes its own
      vendor API. No silent cross-provider fallback at request time —
@@ -53,13 +53,13 @@ the runtime.
      classifier never sees the resolved address. The router never
      sends, deletes, posts, or writes external state — Gmail send
      still routes through the ADR-0006 fresh-per-call approval
-     card. `waz.chat.route` (low risk, no fresh approval) and
+     card. `labz.chat.route` (low risk, no fresh approval) and
      each tool's underlying action class are listed in the
      permissions catalog.
    - `JobsService` optional job relevance reranker
      (`jobs.relevance.llm.score`, ADR-0037) — structured-JSON
      scoring over already-discovered public job metadata plus the
-     bounded Wasif job-search profile summary. It never sends raw
+     bounded Labeeb job-search profile summary. It never sends raw
      resume text, never writes to a provider, and falls back to the
      deterministic ranker when the LLM path is unavailable.
 
@@ -100,12 +100,12 @@ the runtime.
    A code path that can skip audit is a bug.
 7. **No secrets in code, env-checked-in files, logs, or error
    responses.** Secrets are fetched via the runtime's Identity agent.
-8. **AI-Wasif identity
-   ([ADR-0007](../../docs/adr/0007-wasif-first-identity.md)).** The
-   backend has one principal: real Wasif. Waz is AI Wasif; "Waz" is
-   the casual name for AI Wasif (ADR-0031). Pronouns and shared-
+8. **AI-Labeeb identity
+   ([ADR-0007](../../docs/adr/0007-labeeb-first-identity.md)).** The
+   backend has one principal: real Labeeb. Labz is AI Labeeb; "Labz" is
+   the casual name for AI Labeeb (ADR-0031). Pronouns and shared-
    context phrases in user-authored text ("I", "me", "my", "we",
-   "our", "Wasif", "AI Wasif", "Waz") resolve through that identity
+   "our", "Labeeb", "AI Labeeb", "Labz") resolve through that identity
    frame. The chat system prompt is built per-request so it carries
    the current identity record (display name + primary email from
    `config.applicant`), direct identity examples, and the current
@@ -117,9 +117,9 @@ the runtime.
    `scope-missing` / `not-found`), not a generic 200 "I don't
    know." `/api/status` carries a `personal` layer the frontend
    uses to render the load-time error state.
-10. **Google API context is pinned to Wasif.** The Google API OAuth
+10. **Google API context is pinned to Labeeb.** The Google API OAuth
     token used for Gmail / Drive / Calendar / Docs / Contacts must
-    verify as `WAZ_ALLOWED_EMAIL` (`wasif.k1112@gmail.com` locally)
+    verify as `LABZ_ALLOWED_EMAIL` (`labeeb.k1112@gmail.com` locally)
     before tokens are accepted or used. Account mismatch clears the
     local token and surfaces a re-consent instruction. Startup
     Gmail/Drive memory failures must remain visible in readiness;
@@ -185,7 +185,7 @@ the runtime.
     `attachments?: string[]` — opaque handle ids minted by `POST
     /api/google/gmail/attachment/upload` (multipart, one file per
     request). The handle store is process-memory only, scoped to the
-    session, and gated by `WAZ_GMAIL_ATTACHMENTS_LIVE` (default
+    session, and gated by `LABZ_GMAIL_ATTACHMENTS_LIVE` (default
     `false` — both the upload endpoint and the `attachments` field
     return `403 attachments_not_authorized` when off). The MIME
     builder is the only consumer of the handle store; no internal

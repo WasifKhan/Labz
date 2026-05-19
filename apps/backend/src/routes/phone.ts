@@ -8,7 +8,7 @@ import type {
   PhoneSummaryResponse,
   SendMessageRequest,
   SendMessageResult,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 /**
  * Phone integration routes. All reads are GET; the single mutator is
@@ -16,7 +16,7 @@ import type {
  * validates before any provider call.
  *
  * Real SMS-out remains gated by config; the Twilio + Mobile Bridge
- * provider stubs return `state: "blocked"` until Wasif explicitly
+ * provider stubs return `state: "blocked"` until Labeeb explicitly
  * authorises live sending (root CLAUDE.md §12).
  */
 export async function registerPhoneRoutes(app: FastifyInstance): Promise<void> {

@@ -17,8 +17,8 @@ import type { FocusKind } from "../focus/types";
  *
  *   1. **Active-context handlers.** When a renderer mounts in the
  *      Focus Panel and exposes actionable behavior (draft a reply,
- *      send the reply, apply to this job, etc.), it registers a
- *      handler map here for the duration it is mounted. The Waz
+ *      send the reply, cancel a draft, etc.), it registers a
+ *      handler map here for the duration it is mounted. The Labz
  *      header parses commands like "send the email" and calls the
  *      matching handler.
  *
@@ -26,15 +26,14 @@ import type { FocusKind } from "../focus/types";
  *      has a *modifiable* surface (a draft body, a form, a structured
  *      object that natural-language commands can mutate), it
  *      additionally registers an `ActiveContextDescriptor` describing
- *      that surface and an `onModify(hint)` callback. The Waz header
+ *      that surface and an `onModify(hint)` callback. The Labz header
  *      routes natural-language commands like "make it more concise"
- *      or "say I only want roles above 250K CAD" through that
- *      callback. The descriptor is read at command time so it always
- *      reflects the renderer's current state.
+ *      through that callback. The descriptor is read at command time
+ *      so it always reflects the renderer's current state.
  *
  *   3. **Search entries.** Each rail module registers the list of
  *      items it is currently showing (gmail subjects, calendar event
- *      titles, jobs, accounts). The header's command parser uses these
+ *      titles, accounts). The header's command parser uses these
  *      to resolve "open my calendar event with John" → an event id →
  *      `setFocus({ kind: "calendar-event", id })`.
  *
@@ -43,7 +42,7 @@ import type { FocusKind } from "../focus/types";
  * cheap.
  */
 
-export type CommandAction = "draft" | "send" | "apply" | "cancel";
+export type CommandAction = "draft" | "send" | "cancel";
 
 export type CommandHandlerMap = Partial<
   Record<CommandAction, () => void | Promise<void>>
@@ -58,7 +57,7 @@ export interface SearchEntry {
 export interface CurrentSessionMessage {
   id: string;
   role: "user" | "assistant";
-  speaker: "Wasif" | "Waz";
+  speaker: "Labeeb" | "Labz";
   content: string;
   status: "pending" | "sent" | "error";
 }
@@ -101,15 +100,6 @@ export type ActiveContextDescriptor =
       onModify?: (hint: string) => Promise<void>;
     }
   | {
-      kind: "job";
-      canonicalId: string;
-      title: string;
-      company: string;
-      /** Verbs the orchestrator may dispatch directly. */
-      supports: ReadonlyArray<CommandAction>;
-      onModify?: (hint: string) => Promise<void>;
-    }
-  | {
       kind: "generic";
       label: string;
       onModify?: (hint: string) => Promise<void>;
@@ -143,7 +133,7 @@ export interface CommandContextValue {
   ) => () => void;
   /**
    * Read the current descriptor (or null if none). Called by the
-   * Waz header at command time.
+   * Labz header at command time.
    */
   getActiveContext: () => ActiveContextDescriptor | null;
   sessionMessages: CurrentSessionMessage[];

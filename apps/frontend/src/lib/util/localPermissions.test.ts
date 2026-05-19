@@ -11,12 +11,12 @@ describe("local development permission policy", () => {
     expect(isLocalDevelopmentOrigin(new URL("http://localhost:5173"))).toBe(true);
     expect(isLocalDevelopmentOrigin(new URL("http://127.0.0.1:5173"))).toBe(true);
     expect(isLocalDevelopmentOrigin(new URL("http://127.12.34.56:5173"))).toBe(true);
-    expect(isLocalDevelopmentOrigin(new URL("http://waz.localhost:5173"))).toBe(true);
+    expect(isLocalDevelopmentOrigin(new URL("http://labz.localhost:5173"))).toBe(true);
   });
 
   it("does not treat deployed origins as local development", () => {
-    expect(isLocalDevelopmentOrigin(new URL("https://waz.ai"))).toBe(false);
-    expect(isLocalDevelopmentOrigin(new URL("https://waz.vercel.app"))).toBe(false);
+    expect(isLocalDevelopmentOrigin(new URL("https://labz.ai"))).toBe(false);
+    expect(isLocalDevelopmentOrigin(new URL("https://labz.vercel.app"))).toBe(false);
   });
 
   it("grants voice permissions by default only on local development origins", () => {
@@ -25,7 +25,7 @@ describe("local development permission policy", () => {
     expect(local.permissions["voice.audio"]).toBe("granted");
     expect(local.permissions["voice.input"]).toBe("granted");
 
-    const production = initializeAppPermissionPolicy(new URL("https://waz.ai"));
+    const production = initializeAppPermissionPolicy(new URL("https://labz.ai"));
     expect(production.localDevelopment).toBe(false);
     expect(production.permissions["voice.audio"]).toBe("pending");
     expect(production.permissions["voice.input"]).toBe("pending");

@@ -2,9 +2,9 @@
 
 This guide is the practical companion to
 [`banking.md`](./banking.md) and [ADR-0008](../adr/0008-banking-foundation.md).
-It walks Wasif through linking CIBC to a local Waz instance.
+It walks Labeeb through linking CIBC to a local Labz instance.
 
-> ⚠ The credentials below give Waz read access to Wasif's CIBC
+> ⚠ The credentials below give Labz read access to Labeeb's CIBC
 > accounts. Treat them like any other secret. Never commit them.
 > `.env` is git-ignored; the `.env.example` file in this repo only
 > contains placeholders.
@@ -21,7 +21,7 @@ It walks Wasif through linking CIBC to a local Waz instance.
    `sandbox` first — it returns fake institution data so you can
    smoke-test the integration without exposing real CIBC data.
 
-## 2. Enable the products Waz needs (and only those)
+## 2. Enable the products Labz needs (and only those)
 
 In Plaid Dashboard, under **Team Settings → API**, ensure the
 following products are enabled on the integration:
@@ -40,7 +40,7 @@ accidentally added an endpoint to the provider.
 
 ## 3. Link CIBC (manual, out-of-band for this slice)
 
-Waz does **not** embed Plaid Link in the UI yet (deferred to a
+Labz does **not** embed Plaid Link in the UI yet (deferred to a
 future ADR). Use one of:
 
 ### Option A — Plaid Quickstart (recommended for local dev)
@@ -49,7 +49,7 @@ future ADR). Use one of:
 2. Set `PLAID_CLIENT_ID` and `PLAID_SECRET` in the Quickstart
    `.env`.
 3. Set `PLAID_ENV=sandbox` (or `development` / `production`).
-4. Set `PLAID_PRODUCTS=transactions,liabilities` (Waz's actual
+4. Set `PLAID_PRODUCTS=transactions,liabilities` (Labz's actual
    needs — DO NOT include `transfer`).
 5. Run the Quickstart with `make up`, open the served page, click
    **Launch Link**, and walk through the CIBC connection.
@@ -66,7 +66,7 @@ future ADR). Use one of:
    `POST https://sandbox.plaid.com/item/public_token/exchange`.
 3. Copy the resulting `access_token`.
 
-## 4. Configure Waz
+## 4. Configure Labz
 
 Open `apps/backend/.env` (or root `.env` — `dotenv` reads from CWD
 of the backend). Set:
@@ -119,7 +119,7 @@ BANKING_INSTITUTION_NAME=CIBC
 
 The mock provider returns clearly-invented data. The frontend
 labels the card as **test mode** with a visible warning. Do NOT
-use mock mode in any environment Wasif might confuse with real
+use mock mode in any environment Labeeb might confuse with real
 data.
 
 ## 7. Money-movement reminder

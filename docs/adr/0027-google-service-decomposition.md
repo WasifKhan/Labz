@@ -30,7 +30,7 @@ Concrete pain that prompted this ADR:
    logic.
 2. **Pinning logic is duplicated by call site, not by surface.** The
    identity-pinning method `ensureAllowedIdentity` (per
-   [ADR-0007](./0007-wasif-first-identity.md), required by the
+   [ADR-0007](./0007-labeeb-first-identity.md), required by the
    "Google context boot requirement" memory) is invoked from 6
    different methods of `GoogleService` (lines 143, 404, 516, 632,
    1832, 1891). When the pinning contract changes, every read
@@ -69,7 +69,7 @@ apps/backend/src/services/google/
 │                        owns the shared identity cache.
 ├── identity.ts       — `GoogleIdentityService` — `ensureAllowedIdentity`,
 │                        cached identity, `GoogleAccountMismatchError`.
-│                        Single source of truth for the §16 Wasif-only
+│                        Single source of truth for the §16 Labeeb-only
 │                        pin.
 ├── oauth.ts          — `GoogleOAuthFlowService` — `createAuthorizationUrl`,
 │                        `handleCallback`, `disconnect`, `status`,
@@ -200,7 +200,7 @@ The plan:
 
 ### Risk
 
-- Medium. Touches read paths that boot Wasif's Google context
+- Medium. Touches read paths that boot Labeeb's Google context
   (root §16, ADR-0021). A bug in the facade wiring could surface as
   "no personal context" — exactly the failure mode the Google context
   boot requirement memory warns against.
@@ -273,7 +273,7 @@ The plan:
 
 ## Amendment 2026-05-16 — Shim files removed
 
-**Status:** Accepted (in-session by Wasif, 2026-05-16).
+**Status:** Accepted (in-session by Labeeb, 2026-05-16).
 
 ### Decision
 

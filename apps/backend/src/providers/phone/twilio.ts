@@ -6,7 +6,7 @@ import type {
   PhoneSummary,
   SendMessageRequest,
   TextMessage,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import {
   truncateBody,
@@ -18,7 +18,7 @@ import {
 /**
  * Twilio-style outbound SMS provider. Stubbed at this slice — the
  * concrete wire format and credential plumbing land in a follow-up
- * once Wasif explicitly authorises live SMS sending. Current state:
+ * once Labeeb explicitly authorises live SMS sending. Current state:
  *
  *   - `describeState` reports "not configured" unless an Account SID
  *     and Auth Token are present.

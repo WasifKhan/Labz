@@ -2,13 +2,13 @@
 
 - **Status:** Accepted
 - **Date:** 2026-05-13
-- **Owner:** Wasif
+- **Owner:** Labeeb
 
 ## Context
 
 [ADR-0001](./0001-decisions-deferred.md) intentionally deferred every
 implementation choice so the durable specs in `docs/` could be written
-without premature commitment. With those specs in place, Waz needs a
+without premature commitment. With those specs in place, Labz needs a
 small, runnable foundation so future implementation slices have
 something concrete to plug into.
 
@@ -30,7 +30,7 @@ minimum set of stack decisions to make that foundation real.
 ## Decision
 
 We adopt the following stack for the foundation slice. Each is
-narrowly scoped to "the first runnable thing", not to "Waz's final
+narrowly scoped to "the first runnable thing", not to "Labz's final
 production stack".
 
 1. **Backend language and runtime:** Node.js 20 LTS + TypeScript 5.
@@ -64,7 +64,7 @@ production stack".
 
 What this unblocks:
 
-- The repository can be cloned, `./scripts/Waz` run, and a working
+- The repository can be cloned, `./scripts/Labz` run, and a working
   health-checked app loaded in a browser.
 - Future slices have concrete seams to extend: backend routes, a
   React shell, a `packages/contracts/` to keep request shapes
@@ -78,7 +78,7 @@ What this **does not** unblock (still requires its own ADR):
   secret management is unsolved).
 - Background-execution runtime / scheduler.
 - Deployment target beyond the local developer machine.
-- Identity beyond a single local user (Wasif).
+- Identity beyond a single local user (Labeeb).
 - Any specific third-party integration. Each requires its own ADR
   per [`docs/integrations/integration-template.md`](../integrations/integration-template.md).
 

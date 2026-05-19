@@ -3,7 +3,7 @@ import type {
   GmailMarkReadResponse,
   GmailMessageDetailResponse,
   GmailSnippetsResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import {
   contentDispositionHeader,
@@ -73,7 +73,7 @@ export async function registerGmailReadRoutes(app: FastifyInstance): Promise<voi
         .header("Content-Disposition", contentDispositionHeader(disposition, result.filename))
         .header("X-Content-Type-Options", "nosniff")
         .header("Cache-Control", "private, max-age=0, must-revalidate")
-        .header("X-Waz-Audit-Id", result.auditId);
+        .header("X-Labz-Audit-Id", result.auditId);
       return reply.send(result.bytes);
     },
   );

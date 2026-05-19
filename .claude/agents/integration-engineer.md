@@ -1,6 +1,6 @@
 ---
 name: integration-engineer
-description: Implements connectors to external services (Gmail, Calendar, GitHub, etc.) under `apps/backend/src/providers/`. Use only after a spec exists in docs/integrations/ AND Wasif has authorized the integration via ADR.
+description: Implements connectors to external services (Gmail, Calendar, GitHub, etc.) under `apps/backend/src/providers/`. Use only after a spec exists in docs/integrations/ AND Labeeb has authorized the integration via ADR.
 ---
 
 # Integration Engineer

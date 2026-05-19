@@ -1,7 +1,7 @@
 import type {
   PreferenceSource,
   UserPreference,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import type { DatabaseHandle } from "../db/index.js";
 import { ValidationError } from "../errors.js";
@@ -15,7 +15,7 @@ import { assertAllow } from "./permissions.js";
  * The foundation slice of the durable-memory layer
  * (docs/memory/memory-architecture.md). A flat key/JSON-value store
  * the rest of the backend can call to read or write stable, slow-
- * changing facts about Wasif's standing preferences.
+ * changing facts about Labeeb's standing preferences.
  *
  * Discipline:
  *   - Every call routes through `authorize()` — `preferences.read`,

@@ -11,7 +11,6 @@ import { registerGoogleRoutes } from "../routes/google.js";
 import { registerHealthMetricsRoutes } from "../routes/health-metrics.js";
 import { registerHealthRoutes } from "../routes/health.js";
 import { registerIntegrationsRoutes } from "../routes/integrations.js";
-import { registerJobsRoutes } from "../routes/jobs.js";
 import { registerMemoryRoutes } from "../routes/memory.js";
 import { registerPeopleRoutes } from "../routes/people.js";
 import { registerPhoneRoutes } from "../routes/phone.js";
@@ -42,7 +41,6 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await registerApprovalsRoutes(app);
   await registerAuditRoutes(app);
   await registerGoogleRoutes(app);
-  await registerJobsRoutes(app);
   await registerBankingRoutes(app);
   await registerPhoneRoutes(app);
   await registerHealthMetricsRoutes(app);

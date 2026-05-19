@@ -1,4 +1,4 @@
-import type { AuditEntry, AuditOutcome } from "@waz/contracts";
+import type { AuditEntry, AuditOutcome } from "@labz/contracts";
 
 import {
   ForbiddenError,
@@ -16,11 +16,10 @@ import type {
 import { BANKING_CATALOG } from "./catalog-banking.js";
 import { GOOGLE_CATALOG } from "./catalog-google.js";
 import { HEALTH_CATALOG } from "./catalog-health.js";
-import { JOBS_CATALOG } from "./catalog-jobs.js";
 import { PHONE_CATALOG } from "./catalog-phone.js";
 import { PREFERENCES_CATALOG } from "./catalog-preferences.js";
 import { SOCIAL_CATALOG } from "./catalog-social.js";
-import { WAZ_CATALOG } from "./catalog-waz.js";
+import { LABZ_CATALOG } from "./catalog-labz.js";
 import { WEATHER_CATALOG } from "./catalog-weather.js";
 
 /**
@@ -34,7 +33,7 @@ import { WEATHER_CATALOG } from "./catalog-weather.js";
  *   - Standing approvals are limited to medium-risk classes.
  *
  * Current shape:
- *   - Single principal: Wasif (ADR-0007). No multi-user logic.
+ *   - Single principal: Labeeb (ADR-0007). No multi-user logic.
  *   - Action catalog is declared statically below. New actions MUST
  *     be added here BEFORE any code path can execute them — that is
  *     the invariant.
@@ -57,10 +56,9 @@ import { WEATHER_CATALOG } from "./catalog-weather.js";
  * The duplicate-key invariant check below runs once at module load.
  */
 const CATALOG: Record<string, ActionDescriptor> = {
-  ...WAZ_CATALOG,
+  ...LABZ_CATALOG,
   ...WEATHER_CATALOG,
   ...GOOGLE_CATALOG,
-  ...JOBS_CATALOG,
   ...BANKING_CATALOG,
   ...PHONE_CATALOG,
   ...HEALTH_CATALOG,
@@ -75,10 +73,9 @@ const CATALOG: Record<string, ActionDescriptor> = {
 // throws here, at module load.
 (() => {
   const perDomainTotal =
-    Object.keys(WAZ_CATALOG).length +
+    Object.keys(LABZ_CATALOG).length +
     Object.keys(WEATHER_CATALOG).length +
     Object.keys(GOOGLE_CATALOG).length +
-    Object.keys(JOBS_CATALOG).length +
     Object.keys(BANKING_CATALOG).length +
     Object.keys(PHONE_CATALOG).length +
     Object.keys(HEALTH_CATALOG).length +
@@ -115,10 +112,8 @@ export function describeAction(actionClass: string): ActionDescriptor {
  *   - Subsystem principals follow the same rules as the user; they
  *     cannot bypass approval just because they are internal.
  *
- * Each authorized integration has its own ADR carve-out — e.g.
- * `jobs.application.apply` is treated as low-risk under ADR-0010 even
- * though it produces external state, because the operator's apply
- * click IS the consent record.
+ * Each authorized integration has its own ADR. External state
+ * mutations keep their documented approval gates.
  */
 export function authorize(
   principal: Principal,
@@ -154,8 +149,8 @@ export function authorize(
  * `onNonAllow`:
  *   - `"forbidden-on-deny"` — throw `ForbiddenError` only when
  *     `decision === "deny"`. `require-approval` flows through
- *     silently because the service handles approvals downstream
- *     (banking, gmail-send, jobs).
+   *     silently because the service handles approvals downstream
+   *     (banking, gmail-send).
  *   - `"forbidden-on-non-allow"` — throw `ForbiddenError` whenever
  *     `decision !== "allow"` (health, social, phone).
  *   - `"service-unavailable-on-non-allow"` — throw
@@ -164,7 +159,7 @@ export function authorize(
  *
  * `messageStyle`:
  *   - `"plain"` — `Action "<actionClass>" denied: <reason>`
- *     (banking, gmail-send, jobs).
+ *     (banking, gmail-send).
  *   - `"reason-with-details"` — pass `outcome.reason` (or a fallback)
  *     as the message and include `{ actionClass, decision }` as the
  *     error details (health, social, phone, weather).
@@ -176,7 +171,7 @@ export function assertAllow(
   actionClass: string,
   opts: AssertAllowOptions,
 ): void {
-  const outcome = authorize({ kind: "user", id: "wasif" }, actionClass);
+  const outcome = authorize({ kind: "user", id: "labeeb" }, actionClass);
 
   // "forbidden-on-deny" only fires on hard deny; require-approval is
   // tolerated (the caller handles approval downstream).

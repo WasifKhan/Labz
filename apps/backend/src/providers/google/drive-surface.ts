@@ -1,4 +1,4 @@
-import type { DriveFileSnippet } from "@waz/contracts";
+import type { DriveFileSnippet } from "@labz/contracts";
 
 import { OAuthUpstreamError } from "./oauth-client.js";
 import {
@@ -231,7 +231,7 @@ function buildMultipartBody(
   content: Buffer,
   contentMimeType: string,
 ): { body: Buffer; boundary: string } {
-  const boundary = `waz-drive-${Math.random().toString(36).slice(2)}-${Date.now()}`;
+  const boundary = `labz-drive-${Math.random().toString(36).slice(2)}-${Date.now()}`;
   const metaPart = Buffer.from(
     `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n`,
     "utf8",

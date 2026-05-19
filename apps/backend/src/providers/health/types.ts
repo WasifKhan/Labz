@@ -6,7 +6,7 @@ import type {
   HeartRateMetric,
   SleepSummary,
   WorkoutSummary,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 /**
  * Common interface implemented by every health provider (Apple

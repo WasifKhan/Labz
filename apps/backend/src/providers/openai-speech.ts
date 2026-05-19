@@ -5,7 +5,7 @@ import { ServiceUnavailableError, UpstreamError } from "../errors.js";
 /**
  * OpenAI speech (TTS) provider — server-side only.
  *
- * Authorized scope (ADR-0020): the Waz voice agent at
+ * Authorized scope (ADR-0020): the Labz voice agent at
  * POST /api/voice/speak. Distinct from `OpenAiProvider`
  * (chat completions, ADR-0003 / ADR-0011). No other code path may
  * instantiate this provider; cross-module imports of the OpenAI SDK

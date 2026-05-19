@@ -1,16 +1,16 @@
 import { useEffect, useRef } from "react";
 
 import { displayClaudeBulletsOnly } from "../../../lib/util";
-import { WazPresence } from "../../presence";
+import { LabzPresence } from "../../presence";
 import { useCommand } from "../../command/context";
 
 /**
  * Idle surface for the Focus Panel.
  *
- * Waz lives in the persistent header above this panel, so the idle
+ * Labz lives in the persistent header above this panel, so the idle
  * body shows either the current-session conversation or, before any
  * messages exist, a large calm presence orb. No helper text, no "ask
- * Waz anything" microcopy — Wasif knows what the panel is.
+ * Labz anything" microcopy — Labeeb knows what the panel is.
  */
 export function IdleFocus() {
   const { sessionMessages } = useCommand();
@@ -51,7 +51,7 @@ export function IdleFocus() {
   }
   return (
     <div className="focus-idle" aria-hidden="true">
-      <WazPresence state="idle" size={360} />
+      <LabzPresence state="idle" size={360} />
     </div>
   );
 }

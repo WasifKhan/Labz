@@ -9,16 +9,16 @@ import {
 } from "react";
 
 export type AppThemeMode = "dark" | "light";
-export type WazBallThemeId = "cyan" | "violet" | "amber" | "emerald";
+export type LabzBallThemeId = "cyan" | "violet" | "amber" | "emerald";
 
-export interface WazBallTheme {
-  id: WazBallThemeId;
+export interface LabzBallTheme {
+  id: LabzBallThemeId;
   label: string;
-  dark: WazBallVisualTokens;
-  light: WazBallVisualTokens;
+  dark: LabzBallVisualTokens;
+  light: LabzBallVisualTokens;
 }
 
-export interface WazBallVisualTokens {
+export interface LabzBallVisualTokens {
   core: string;
   coreDeep: string;
   coreSoft: string;
@@ -36,21 +36,21 @@ interface AppearanceContextValue {
   mode: AppThemeMode;
   setMode: (mode: AppThemeMode) => void;
   toggleMode: () => void;
-  wazBallTheme: WazBallThemeId;
-  setWazBallTheme: (theme: WazBallThemeId) => void;
+  labzBallTheme: LabzBallThemeId;
+  setLabzBallTheme: (theme: LabzBallThemeId) => void;
   orbitSpeed: number;
   setOrbitSpeed: (speed: number) => void;
 }
 
-const STORAGE_KEY = "waz.appearance.v1";
+const STORAGE_KEY = "labz.appearance.v1";
 const DEFAULT_MODE: AppThemeMode = "dark";
-const DEFAULT_WAZBALL_THEME: WazBallThemeId = "cyan";
+const DEFAULT_LABZBALL_THEME: LabzBallThemeId = "cyan";
 const DEFAULT_ORBIT_SPEED = 1;
 export const ORBIT_SPEED_MIN = 0.55;
 export const ORBIT_SPEED_MAX = 1.85;
 export const ORBIT_SPEED_STEP = 0.05;
 
-export const WAZBALL_THEMES: WazBallTheme[] = [
+export const LABZBALL_THEMES: LabzBallTheme[] = [
   {
     id: "cyan",
     label: "Cyan",
@@ -178,15 +178,15 @@ const AppearanceContext = createContext<AppearanceContextValue | null>(null);
 export function AppearanceProvider({ children }: { children: ReactNode }) {
   const initial = useMemo(readStoredAppearance, []);
   const [mode, setModeState] = useState<AppThemeMode>(initial.mode);
-  const [wazBallTheme, setWazBallThemeState] = useState<WazBallThemeId>(
-    initial.wazBallTheme,
+  const [labzBallTheme, setLabzBallThemeState] = useState<LabzBallThemeId>(
+    initial.labzBallTheme,
   );
   const [orbitSpeed, setOrbitSpeedState] = useState(initial.orbitSpeed);
 
   useEffect(() => {
-    applyAppearance(mode, wazBallTheme, orbitSpeed);
-    writeStoredAppearance({ mode, wazBallTheme, orbitSpeed });
-  }, [mode, wazBallTheme, orbitSpeed]);
+    applyAppearance(mode, labzBallTheme, orbitSpeed);
+    writeStoredAppearance({ mode, labzBallTheme, orbitSpeed });
+  }, [mode, labzBallTheme, orbitSpeed]);
 
   const setMode = useCallback((next: AppThemeMode) => {
     setModeState(isAppThemeMode(next) ? next : DEFAULT_MODE);
@@ -196,8 +196,8 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     setModeState((prev) => (prev === "dark" ? "light" : "dark"));
   }, []);
 
-  const setWazBallTheme = useCallback((next: WazBallThemeId) => {
-    setWazBallThemeState(isWazBallThemeId(next) ? next : DEFAULT_WAZBALL_THEME);
+  const setLabzBallTheme = useCallback((next: LabzBallThemeId) => {
+    setLabzBallThemeState(isLabzBallThemeId(next) ? next : DEFAULT_LABZBALL_THEME);
   }, []);
 
   const setOrbitSpeed = useCallback((next: number) => {
@@ -209,12 +209,12 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
       mode,
       setMode,
       toggleMode,
-      wazBallTheme,
-      setWazBallTheme,
+      labzBallTheme,
+      setLabzBallTheme,
       orbitSpeed,
       setOrbitSpeed,
     }),
-    [mode, setMode, toggleMode, wazBallTheme, setWazBallTheme, orbitSpeed, setOrbitSpeed],
+    [mode, setMode, toggleMode, labzBallTheme, setLabzBallTheme, orbitSpeed, setOrbitSpeed],
   );
 
   return (
@@ -234,40 +234,40 @@ export function useAppearance(): AppearanceContextValue {
 
 function applyAppearance(
   mode: AppThemeMode,
-  wazBallTheme: WazBallThemeId,
+  labzBallTheme: LabzBallThemeId,
   orbitSpeed: number,
 ): void {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
-  const tokens = themeById(wazBallTheme)[mode];
+  const tokens = themeById(labzBallTheme)[mode];
 
   root.dataset.appTheme = mode;
-  root.dataset.wazballTheme = wazBallTheme;
+  root.dataset.labzballTheme = labzBallTheme;
   root.style.colorScheme = mode;
-  root.style.setProperty("--wazball-core", tokens.core);
-  root.style.setProperty("--wazball-core-deep", tokens.coreDeep);
-  root.style.setProperty("--wazball-core-soft", tokens.coreSoft);
-  root.style.setProperty("--wazball-face", tokens.face);
-  root.style.setProperty("--wazball-ring", tokens.ring);
-  root.style.setProperty("--wazball-ring-2", tokens.ring2);
-  root.style.setProperty("--wazball-shard", tokens.shard);
-  root.style.setProperty("--wazball-shard-2", tokens.shard2);
-  root.style.setProperty("--wazball-glow", tokens.glow);
-  root.style.setProperty("--wazball-glow-2", tokens.glow2);
-  root.style.setProperty("--wazball-shadow", tokens.shadow);
-  root.style.setProperty("--wazball-orbit-speed", String(orbitSpeed));
-  root.style.setProperty("--wazball-orbit-scale", String(1 / orbitSpeed));
+  root.style.setProperty("--labzball-core", tokens.core);
+  root.style.setProperty("--labzball-core-deep", tokens.coreDeep);
+  root.style.setProperty("--labzball-core-soft", tokens.coreSoft);
+  root.style.setProperty("--labzball-face", tokens.face);
+  root.style.setProperty("--labzball-ring", tokens.ring);
+  root.style.setProperty("--labzball-ring-2", tokens.ring2);
+  root.style.setProperty("--labzball-shard", tokens.shard);
+  root.style.setProperty("--labzball-shard-2", tokens.shard2);
+  root.style.setProperty("--labzball-glow", tokens.glow);
+  root.style.setProperty("--labzball-glow-2", tokens.glow2);
+  root.style.setProperty("--labzball-shadow", tokens.shadow);
+  root.style.setProperty("--labzball-orbit-speed", String(orbitSpeed));
+  root.style.setProperty("--labzball-orbit-scale", String(1 / orbitSpeed));
 }
 
 function readStoredAppearance(): {
   mode: AppThemeMode;
-  wazBallTheme: WazBallThemeId;
+  labzBallTheme: LabzBallThemeId;
   orbitSpeed: number;
 } {
   if (typeof localStorage === "undefined") {
     return {
       mode: DEFAULT_MODE,
-      wazBallTheme: DEFAULT_WAZBALL_THEME,
+      labzBallTheme: DEFAULT_LABZBALL_THEME,
       orbitSpeed: DEFAULT_ORBIT_SPEED,
     };
   }
@@ -275,20 +275,20 @@ function readStoredAppearance(): {
     const raw = localStorage.getItem(STORAGE_KEY);
     const parsed = raw ? JSON.parse(raw) as Partial<{
       mode: string;
-      wazBallTheme: string;
+      labzBallTheme: string;
       orbitSpeed: number;
     }> : {};
     return {
       mode: isAppThemeMode(parsed.mode) ? parsed.mode : DEFAULT_MODE,
-      wazBallTheme: isWazBallThemeId(parsed.wazBallTheme)
-        ? parsed.wazBallTheme
-        : DEFAULT_WAZBALL_THEME,
+      labzBallTheme: isLabzBallThemeId(parsed.labzBallTheme)
+        ? parsed.labzBallTheme
+        : DEFAULT_LABZBALL_THEME,
       orbitSpeed: clampOrbitSpeed(parsed.orbitSpeed ?? DEFAULT_ORBIT_SPEED),
     };
   } catch {
     return {
       mode: DEFAULT_MODE,
-      wazBallTheme: DEFAULT_WAZBALL_THEME,
+      labzBallTheme: DEFAULT_LABZBALL_THEME,
       orbitSpeed: DEFAULT_ORBIT_SPEED,
     };
   }
@@ -296,19 +296,19 @@ function readStoredAppearance(): {
 
 function writeStoredAppearance(next: {
   mode: AppThemeMode;
-  wazBallTheme: WazBallThemeId;
+  labzBallTheme: LabzBallThemeId;
   orbitSpeed: number;
 }): void {
   if (typeof localStorage === "undefined") return;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   } catch {
-    // Appearance is local UI state; storage failures should not block Waz.
+    // Appearance is local UI state; storage failures should not block Labz.
   }
 }
 
-function themeById(id: WazBallThemeId): WazBallTheme {
-  return WAZBALL_THEMES.find((theme) => theme.id === id) ?? WAZBALL_THEMES[0]!;
+function themeById(id: LabzBallThemeId): LabzBallTheme {
+  return LABZBALL_THEMES.find((theme) => theme.id === id) ?? LABZBALL_THEMES[0]!;
 }
 
 function clampOrbitSpeed(value: number): number {
@@ -320,6 +320,6 @@ function isAppThemeMode(value: unknown): value is AppThemeMode {
   return value === "dark" || value === "light";
 }
 
-function isWazBallThemeId(value: unknown): value is WazBallThemeId {
-  return WAZBALL_THEMES.some((theme) => theme.id === value);
+function isLabzBallThemeId(value: unknown): value is LabzBallThemeId {
+  return LABZBALL_THEMES.some((theme) => theme.id === value);
 }

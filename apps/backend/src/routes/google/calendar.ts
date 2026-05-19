@@ -12,7 +12,7 @@ import type {
   CalendarEventModifyRequest,
   CalendarSnippetsResponse,
   GoogleMutationExecuteRequest,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import {
   jsonObject,

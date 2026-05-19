@@ -164,7 +164,7 @@ describe("PeopleMemoryService — roster block ('our' identity language)", () =>
 
   it("uses shared 'our' identity language and forbids 'your friend' / 'my friend'", () => {
     assert.match(block, /SHARED "our" identity language/);
-    assert.match(block, /Never "your friend", "my friend", or "Wasif's friend"/);
+    assert.match(block, /Never "your friend", "my friend", or "Labeeb's friend"/);
   });
 
   it("lists every seeded profile by canonical name", () => {
@@ -237,8 +237,8 @@ describe("PeopleMemoryService — startup availability", () => {
       );
       assert.doesNotMatch(
         haystack,
-        /\bWasif's friend\b/i,
-        `${profile.id} must not use 'Wasif's friend' phrasing`,
+        /\bLabeeb's friend\b/i,
+        `${profile.id} must not use 'Labeeb's friend' phrasing`,
       );
     }
   });
@@ -293,8 +293,8 @@ describe("PeopleMemoryService — registry shape invariants", () => {
 });
 
 describe("PeopleMemoryService — listForApi (GET /api/people, ADR-0034)", () => {
-  it("registers waz.people.read as a low-risk action", () => {
-    const a = describeAction("waz.people.read");
+  it("registers labz.people.read as a low-risk action", () => {
+    const a = describeAction("labz.people.read");
     assert.equal(a.riskClass, "low");
     assert.equal(a.requiresFreshApproval, false);
   });
@@ -327,14 +327,14 @@ describe("PeopleMemoryService — listForApi (GET /api/people, ADR-0034)", () =>
     );
   });
 
-  it("appends exactly one waz.people.read audit entry per call", () => {
+  it("appends exactly one labz.people.read audit entry per call", () => {
     const audit = new InMemoryAuditLog(64);
     const svc = new PeopleMemoryService({ audit });
     const before = audit.list({ limit: 64 }).entries.length;
     svc.listForApi();
     svc.listForApi();
     const after = audit.list({ limit: 64 }).entries;
-    const peopleEntries = after.filter((e) => e.actionClass === "waz.people.read");
+    const peopleEntries = after.filter((e) => e.actionClass === "labz.people.read");
     assert.equal(peopleEntries.length - before, 2);
   });
 
@@ -345,7 +345,7 @@ describe("PeopleMemoryService — listForApi (GET /api/people, ADR-0034)", () =>
     const rayan = out.people.find((p) => p.id === "rayan")!;
     assert.ok(
       rayan.safety.some((s) => /favou?rite cousin/i.test(s) && /asks directly/i.test(s)),
-      "Rayan summary must keep the 'only mention favourite cousin when Wasif asks directly' guardrail",
+      "Rayan summary must keep the 'only mention favourite cousin when Labeeb asks directly' guardrail",
     );
   });
 });

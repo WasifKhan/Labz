@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-05-14
-- **Owner:** Wasif
+- **Owner:** Labeeb
 - **Extends:** [ADR-0004](./0004-google-oauth-foundation.md) (Google read-only foundation), [ADR-0009](./0009-google-comprehensive-mutation.md) §1 (`drive` scope), [ADR-0011](./0011-llm-gmail-draft-suggest.md) (text-preview precedent)
 
 ## Context
@@ -19,18 +19,18 @@ PDF first-page) is a future ADR — content fetch for those types
 crosses different privacy/risk surface area." This is that ADR.
 
 The motivation is concrete: the new GoogleWorkspace / Focus Panel
-shows file details for any Drive file Wasif picks. For text files the
+shows file details for any Drive file Labeeb picks. For text files the
 preview pane is rich and useful. For an image or PDF — typically the
 most interesting files in a real Drive — the panel currently shows
-metadata only with a "Open in Drive" link, which kicks Wasif out of
-Waz to view the actual content. That's the wrong shape: Waz is the
+metadata only with a "Open in Drive" link, which kicks Labeeb out of
+Labz to view the actual content. That's the wrong shape: Labz is the
 viewing surface, not a redirector.
 
 The risk surface is real:
 - **Content-Type confusion / XSS.** Naively serving bytes with the
   upstream's `Content-Type` lets an attacker host `text/html` or
-  `image/svg+xml` (which can carry JS) in Wasif's own Drive and have
-  the Waz frontend execute it in the app's origin.
+  `image/svg+xml` (which can carry JS) in Labeeb's own Drive and have
+  the Labz frontend execute it in the app's origin.
 - **Size.** A 200 MB raw camera image streamed inline is a self-DoS.
 - **Audit visibility.** Streaming endpoints can drift from audit-log
   discipline if bytes leak into the log channel.
@@ -149,14 +149,14 @@ Docs updated alongside this ADR:
   for a new dependency. Rejected for symmetry with the
   no-new-dependency rule.
 - **Trust upstream Content-Type.** Rejected; `image/svg+xml` is a
-  trivial XSS vector hosted on a file Wasif controls.
+  trivial XSS vector hosted on a file Labeeb controls.
 - **Authorise via the existing `google.drive.file.preview`.** That
   class is explicitly text-only in ADR-0011; conflating the two
   hides the additional risk surface (binary streaming + defanged
   MIME). Rejected; a separate action class is the right shape.
 - **Stream via the `webViewLink` redirect.** The browser would need
   to round-trip through Google's auth — and that path uses cookies
-  Waz cannot supply. Rejected.
+  Labz cannot supply. Rejected.
 
 ## Open follow-ups
 
@@ -167,5 +167,5 @@ Docs updated alongside this ADR:
   strip GPS / device metadata before serving image bytes. The
   current authorization is "show what's in Drive verbatim".
 - **Per-file revocation.** A `noPreview` flag on a Drive file would
-  let Wasif opt specific files out of any backend preview. Today
+  let Labeeb opt specific files out of any backend preview. Today
   the only revocation is "remove the file from Drive".

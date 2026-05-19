@@ -3,7 +3,7 @@ import type {
   DriveFileDetailResponse,
   DriveFilePreview,
   DriveFilePreviewResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { UpstreamError } from "../../../errors.js";
 import {

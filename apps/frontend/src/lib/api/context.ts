@@ -1,4 +1,4 @@
-import type { StartupContextResponse } from "@waz/contracts";
+import type { StartupContextResponse } from "@labz/contracts";
 
 import { request } from "./_client";
 

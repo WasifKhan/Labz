@@ -1,6 +1,6 @@
-# Waz — Documentation Index
+# Labz — Documentation Index
 
-This directory is Waz's **durable operating memory**. Files here describe
+This directory is Labz's **durable operating memory**. Files here describe
 stable decisions, contracts, and policies that every Claude session and
 every future implementer must respect. See the root
 [`CLAUDE.md`](../CLAUDE.md) for the global rules and the scoped
@@ -11,7 +11,7 @@ every future implementer must respect. See the root
 - [`architecture/`](./architecture/) — System overview, conceptual diagrams,
   agent roster, data flow at a high level.
 - [`agents/`](./agents/) — Specifications for each conceptual **runtime**
-  agent in the Waz system. Scoped [`CLAUDE.md`](./agents/CLAUDE.md) applies.
+  agent in the Labz system. Scoped [`CLAUDE.md`](./agents/CLAUDE.md) applies.
 - [`security/`](./security/) — Threat model, secrets handling, privacy and
   retention policy, audit logging. Scoped
   [`CLAUDE.md`](./security/CLAUDE.md) applies.
@@ -30,10 +30,10 @@ every future implementer must respect. See the root
   changes a "should we" question into a "we did".
 - [`product/`](./product/) — Product vision and UX design notes.
 - [`agentic-workflow/`](./agentic-workflow/) — How Claude Code develops
-  Waz: development-agent roster, slash-command reference, and the
+  Labz: development-agent roster, slash-command reference, and the
   understand → /start → /plan → /implement → /validate → /review →
   /update-memory loop. Distinct from `agents/` (which specifies the
-  runtime agents Waz itself runs).
+  runtime agents Labz itself runs).
 - [`context/`](./context/) — Living context (open questions; future
   glossary).
 

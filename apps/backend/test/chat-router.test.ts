@@ -7,7 +7,7 @@ import { join } from "node:path";
 import type {
   CalendarSnippetsResponse,
   CalendarEventSnippet,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import type { AppConfig } from "../src/config.js";
 import { openDatabase, type DatabaseHandle } from "../src/db/index.js";
@@ -22,19 +22,19 @@ import { describeAction } from "../src/services/permissions.js";
  * Tests for the two-pass chat router (no ADR yet — see CLAUDE.md
  * §15; ADR pending). Covers:
  *
- *   - permissions catalog has waz.chat.route at low risk
+ *   - permissions catalog has labz.chat.route at low risk
  *   - identity resolution: "self" → config.applicant.email
  *   - literal email pass-through and rejection of nonsense to-field
  *   - calendar.upcoming: returns focus card from GoogleService snippets
  *   - calendar.upcoming: degrades when calendar is disconnected
  *   - memory.search: scope filter (diary / long_term / belief_system)
  *   - classifier robustness: malformed JSON → intent=none, no throw
- *   - audit: every router call emits one waz.chat.route entry
+ *   - audit: every router call emits one labz.chat.route entry
  *   - hard rule: the user prompt body never lands in the audit detail
  */
 
 function baseConfig(overrides: Partial<AppConfig> = {}): AppConfig {
-  const dir = mkdtempSync(join(tmpdir(), "waz-chat-router-"));
+  const dir = mkdtempSync(join(tmpdir(), "labz-chat-router-"));
   return {
     nodeEnv: "test",
     host: "127.0.0.1",
@@ -91,15 +91,14 @@ function baseConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       },
     },
     applicant: {
-      firstName: "Wasif",
+      firstName: "Labeeb",
       lastName: "Tester",
-      email: "wasif.k1112@gmail.com",
+      email: "labeeb.k1112@gmail.com",
       phone: null,
       location: null,
       linkedinUrl: null,
       portfolioUrl: null,
       githubUrl: null,
-      resumeNameHint: "resume",
     },
     ...overrides,
   };
@@ -137,8 +136,8 @@ function stubGoogle(
 }
 
 describe("ChatRouter — permissions catalog", () => {
-  it("waz.chat.route is low-risk, no fresh approval", () => {
-    const a = describeAction("waz.chat.route");
+  it("labz.chat.route is low-risk, no fresh approval", () => {
+    const a = describeAction("labz.chat.route");
     assert.equal(a.riskClass, "low");
     assert.equal(a.requiresFreshApproval, false);
   });
@@ -179,7 +178,7 @@ describe("ChatRouter — gmail.compose identity resolution", () => {
     assert.ok(out.focus, "expected a focus card");
     assert.equal(out.focus?.kind, "gmail-compose");
     if (out.focus?.kind === "gmail-compose") {
-      assert.equal(out.focus.to, "wasif.k1112@gmail.com");
+      assert.equal(out.focus.to, "labeeb.k1112@gmail.com");
       assert.equal(out.focus.subject, "Hello");
       assert.equal(out.focus.body, "Hello");
     }
@@ -210,8 +209,8 @@ describe("ChatRouter — gmail.compose identity resolution", () => {
     }
   });
 
-  it("each identity alias ('me', 'us', 'Waz', 'AI Wasif') resolves to applicant.email", async () => {
-    for (const alias of ["me", "us", "myself", "yourself", "Wasif", "AI Wasif", "Waz"]) {
+  it("each identity alias ('me', 'us', 'Labz', 'AI Labeeb') resolves to applicant.email", async () => {
+    for (const alias of ["me", "us", "myself", "yourself", "Labeeb", "AI Labeeb", "Labz"]) {
       const provider = new ScriptedLlmProvider(
         JSON.stringify({
           intent: "gmail.compose",
@@ -228,7 +227,7 @@ describe("ChatRouter — gmail.compose identity resolution", () => {
       const out = await router.route({ prompt: `send ${alias} an email`, model: "m", timeoutMs: 1_000 });
       assert.equal(out.focus?.kind, "gmail-compose", `alias=${alias}`);
       if (out.focus?.kind === "gmail-compose") {
-        assert.equal(out.focus.to, "wasif.k1112@gmail.com", `alias=${alias}`);
+        assert.equal(out.focus.to, "labeeb.k1112@gmail.com", `alias=${alias}`);
       }
     }
   });
@@ -392,7 +391,7 @@ describe("ChatRouter — memory.search scope filtering", () => {
     });
     store.upsert({
       kind: "project",
-      content: "Long-term goal: ship Waz to a hosted instance by end of year.",
+      content: "Long-term goal: ship Labz to a hosted instance by end of year.",
       source: "drive",
       sourceLabel: "Drive / Long Term / goals.md",
       salience: 100,
@@ -537,7 +536,7 @@ describe("ChatRouter — audit hygiene", () => {
     store = new MemoryStoreService(db, audit);
   });
 
-  it("emits exactly one waz.chat.route entry per call and never stores the prompt body", async () => {
+  it("emits exactly one labz.chat.route entry per call and never stores the prompt body", async () => {
     const provider = new ScriptedLlmProvider(JSON.stringify({ intent: "none" }));
     const router = new ChatRouterService({
       config: baseConfig(),
@@ -550,8 +549,8 @@ describe("ChatRouter — audit hygiene", () => {
     const secretPrompt = "this prompt body must never appear in audit";
     await router.route({ prompt: secretPrompt, model: "m", timeoutMs: 1_000 });
     const after = audit.list({ limit: 1_000 }).entries;
-    const routeEntries = after.filter((e) => e.actionClass === "waz.chat.route");
-    assert.equal(routeEntries.length - beforeCount, 1, "expected exactly one new waz.chat.route entry");
+    const routeEntries = after.filter((e) => e.actionClass === "labz.chat.route");
+    assert.equal(routeEntries.length - beforeCount, 1, "expected exactly one new labz.chat.route entry");
     const detail = (routeEntries[0]?.detail ?? {}) as Record<string, unknown>;
     assert.equal(typeof detail.promptChars, "number");
     assert.equal(detail.promptChars, secretPrompt.length);

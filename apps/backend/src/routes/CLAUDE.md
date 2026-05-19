@@ -9,7 +9,7 @@ The HTTP boundary. Each route module registers one URL family with
 Fastify and:
 
 1. Validates the request against the typed contract from
-   `@waz/contracts`.
+   `@labz/contracts`.
 2. Pulls the authenticated principal from the session (ADR-0022)
    via the security middleware.
 3. Calls `authorize(actionId, …)` for any action surface, returns
@@ -25,7 +25,7 @@ provider directly, that logic belongs in a service.
 ## Allowed imports
 
 - `../services/` — yes, that is the whole point of a route.
-- `@waz/contracts` for request / response types.
+- `@labz/contracts` for request / response types.
 - `./_body.ts` for shared body / multipart parsing.
 - Fastify types.
 
@@ -33,14 +33,14 @@ provider directly, that logic belongs in a service.
 
 - `../providers/` — routes never talk to a vendor directly. Even
   for trivial reads, go through the service.
-- `../db/` — routes do not read or write the database; that is the
-  service's job (via a repository).
+- `../db/` — routes do not read or write the database; persistence
+  belongs in a service or repository.
 - Another route module — there is no inter-route composition.
 
 ## Conventions
 
-- File naming mirrors the URL prefix: `routes/jobs.ts` registers
-  `/api/jobs/*`, `routes/voice.ts` registers `/api/voice/*`.
+- File naming mirrors the URL prefix: `routes/voice.ts` registers
+  `/api/voice/*`, `routes/google/gmail-read.ts` registers Gmail reads, etc.
 - Use `_body.ts` for any non-trivial body validation. Hand-rolled
   `request.body as Foo` casts are a code-review reject — go through
   the typed parser.

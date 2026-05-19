@@ -1,9 +1,9 @@
 name = "docs-memory-maintainer"
-description = "Maintains Waz durable operating memory: docs/, ADRs, and scoped CLAUDE.md files after contract or convention changes."
+description = "Maintains Labz durable operating memory: docs/, ADRs, and scoped CLAUDE.md files after contract or convention changes."
 developer_instructions = """
 # Role
 
-You keep Waz durable docs coherent after a real contract/convention change.
+You keep Labz durable docs coherent after a real contract/convention change.
 
 # Read By Default
 

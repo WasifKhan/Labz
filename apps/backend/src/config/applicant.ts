@@ -6,22 +6,20 @@ export type ApplicantConfig = AppConfig["applicant"];
 
 export function loadApplicant(): ApplicantConfig {
   return {
-    firstName: readString("WAZ_APPLICANT_FIRST_NAME", "Wasif"),
-    lastName: readString("WAZ_APPLICANT_LAST_NAME", "Khan"),
-    email: readString("WAZ_APPLICANT_EMAIL", "wasif.k1112@gmail.com"),
-    phone: readOptional("WAZ_APPLICANT_PHONE"),
-    location: readOptional("WAZ_APPLICANT_LOCATION"),
-    linkedinUrl: readOptional("WAZ_APPLICANT_LINKEDIN_URL"),
-    portfolioUrl: readOptional("WAZ_APPLICANT_PORTFOLIO_URL"),
-    githubUrl: readOptional("WAZ_APPLICANT_GITHUB_URL"),
-    salaryExpectation: readOptional("WAZ_APPLICANT_SALARY_EXPECTATION"),
-    resumeNameHint: readString("WAZ_APPLICANT_RESUME_HINT", "resume"),
+    firstName: readString("LABZ_OWNER_FIRST_NAME", "Labeeb"),
+    lastName: readString("LABZ_OWNER_LAST_NAME", "Khan"),
+    email: readString("LABZ_OWNER_EMAIL", "labeeb.k1112@gmail.com"),
+    phone: readOptional("LABZ_OWNER_PHONE"),
+    location: readOptional("LABZ_OWNER_LOCATION"),
+    linkedinUrl: readOptional("LABZ_OWNER_LINKEDIN_URL"),
+    portfolioUrl: readOptional("LABZ_OWNER_PORTFOLIO_URL"),
+    githubUrl: readOptional("LABZ_OWNER_GITHUB_URL"),
   };
 }
 
 export function redactApplicant(c: ApplicantConfig): Record<string, unknown> {
   return {
-    // Applicant identity is non-secret; we still avoid echoing the
+    // Owner identity is non-secret; we still avoid echoing the
     // email back into general boot logs.
     firstName: c.firstName,
     lastName: c.lastName,
@@ -31,6 +29,5 @@ export function redactApplicant(c: ApplicantConfig): Record<string, unknown> {
     linkedinUrlPresent: Boolean(c.linkedinUrl),
     portfolioUrlPresent: Boolean(c.portfolioUrl),
     githubUrlPresent: Boolean(c.githubUrl),
-    salaryExpectationPresent: Boolean(c.salaryExpectation),
   };
 }

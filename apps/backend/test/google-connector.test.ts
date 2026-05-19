@@ -86,7 +86,7 @@ describe("validateScopeString (ADR-0009 §1 allowlist)", () => {
 describe("FileTokenStore", () => {
   let dir: string;
   before(() => {
-    dir = mkdtempSync(join(tmpdir(), "waz-tokens-"));
+    dir = mkdtempSync(join(tmpdir(), "labz-tokens-"));
   });
   after(() => {
     rmSync(dir, { recursive: true, force: true });
@@ -431,7 +431,7 @@ describe("CalendarClient (mocked fetch)", () => {
                 end: { dateTime: "2026-05-14T13:00:00Z" },
                 location: "café",
                 attendees: [
-                  { email: "wasif@tilt.app", self: true },
+                  { email: "labeeb@tilt.app", self: true },
                   { email: "external@example.test" },
                 ],
               },

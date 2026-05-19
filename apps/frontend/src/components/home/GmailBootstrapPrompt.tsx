@@ -1,15 +1,13 @@
 import { useEffect, useState } from "react";
-import type { GoogleStatusResponse } from "@waz/contracts";
+import type { GoogleStatusResponse } from "@labz/contracts";
 
 import { api, errorMessage, type Loadable } from "../../lib/api";
 
 /**
- * Persistent Gmail-bootstrap prompt (ADR-0018). Renders directly under
- * the top bar whenever Google is configured but not connected. The
- * apply flow's confirmation channel depends on Gmail; with no Gmail
- * the runner returns `unverified` for every apply. Once OAuth lands,
- * the backend persists tokens to `GOOGLE_TOKEN_PATH` so this prompt
- * disappears for subsequent sessions.
+ * Persistent Gmail-bootstrap prompt. Renders directly under the top
+ * bar whenever Google is configured but not connected. Once OAuth
+ * lands, the backend persists tokens to `GOOGLE_TOKEN_PATH` so this
+ * prompt disappears for subsequent sessions.
  */
 export function GmailBootstrapPrompt({
   gstatus,
@@ -46,7 +44,7 @@ export function GmailBootstrapPrompt({
     return (
       <div className="config-banner config-banner-warn" role="alert">
         <strong>Gmail is not configured.</strong>{" "}
-        Confirmation emails for job applications cannot be verified.
+        Gmail, Calendar, Drive, and memory-backed context need Google OAuth.
         Set <code>GOOGLE_CLIENT_ID</code> and{" "}
         <code>GOOGLE_CLIENT_SECRET</code> in <code>.env</code>, then
         restart the backend to enable OAuth.
@@ -55,9 +53,9 @@ export function GmailBootstrapPrompt({
   }
   return (
     <div className="config-banner config-banner-warn" role="alert">
-      <strong>Connect Gmail to verify application confirmations.</strong>{" "}
-      Job applies will run, but Waz cannot confirm a real submission
-      until Gmail is connected.{" "}
+      <strong>Connect Google Workspace.</strong>{" "}
+      Labz can run locally without it, but Gmail, Calendar, Drive, and
+      memory-backed context stay unavailable until Google is connected.{" "}
       {authUrl ? (
         <a className="config-banner-link" href={authUrl}>
           Connect Gmail

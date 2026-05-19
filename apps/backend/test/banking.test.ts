@@ -47,7 +47,7 @@ function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       clientSecret: null,
       redirectUri: "http://localhost:4000/api/google/auth/callback",
       bootstrapRefreshToken: null,
-      tokenPath: "/tmp/waz-test-google-tokens.json",
+      tokenPath: "/tmp/labz-test-google-tokens.json",
       successRedirectUrl: "http://localhost:5173/?google=connected",
       failureRedirectUrl: "http://localhost:5173/?google=error",
     },
@@ -87,7 +87,6 @@ function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       linkedinUrl: null,
       portfolioUrl: null,
       githubUrl: null,
-      resumeNameHint: "resume",
     },
     ...overrides,
   };

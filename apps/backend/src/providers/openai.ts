@@ -7,8 +7,8 @@ import { ServiceUnavailableError, UpstreamError } from "../errors.js";
  *
  * Authorized scopes: foundation-test chat at POST /api/chat (ADR-0003),
  * Gmail draft suggestions (ADR-0011), chat routing (ADR pending), memory
- * summarization/extraction paths already listed in backend CLAUDE.md, and
- * job relevance reranking (ADR-0037). No code path may instantiate this
+ * summarization/extraction paths already listed in backend CLAUDE.md.
+ * No code path may instantiate this
  * provider outside server composition.
  *
  * The provider exposes a narrow LlmProvider interface so a future

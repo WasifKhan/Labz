@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type {
   ConversationDetailResponse,
   ConversationListResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { NotFoundError } from "../errors.js";
 
@@ -11,7 +11,7 @@ import { NotFoundError } from "../errors.js";
  *
  * These endpoints are read-only and exist so the eventual memory
  * dashboard can browse the persistent log. The frontend doesn't
- * call them on every render — only when Wasif explicitly opens
+ * call them on every render — only when Labeeb explicitly opens
  * the history.
  */
 export async function registerConversationRoutes(app: FastifyInstance): Promise<void> {

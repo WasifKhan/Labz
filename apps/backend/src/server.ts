@@ -74,7 +74,7 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
   await app.register(sensible);
 
   // CORS — merge the legacy BACKEND_CORS_ORIGINS list with the
-  // auth-block's `WAZ_APP_ORIGIN` / `WAZ_ALLOWED_ORIGINS`. Wildcard
+  // auth-block's `LABZ_APP_ORIGIN` / `LABZ_ALLOWED_ORIGINS`. Wildcard
   // is never used in production: an empty allowlist effectively
   // disables cross-origin browser access. Same-origin requests
   // (when the frontend is served from the same host as the API) are
@@ -166,17 +166,7 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
     contextBootstrap: memory.contextBootstrap,
   });
 
-  // 11. Jobs + captcha solver.
-  const { jobs } = bootstrap.buildJobs({
-    config,
-    audit,
-    approvals,
-    db,
-    google,
-    llm: providers.llm,
-  });
-
-  // 12. Banking / phone / voice / weather / health / social / orchestration.
+  // 11. Banking / phone / voice / weather / health / social / orchestration.
   const banking = bootstrap.buildBanking({ config, audit });
   const phone = bootstrap.buildPhone({ config, audit });
   const voice = bootstrap.buildVoice({ config, speech: providers.speech, audit });
@@ -188,7 +178,6 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
       config,
       audit,
       google,
-      jobs,
       banking,
     });
 
@@ -209,7 +198,6 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
     gmailDraftSuggest: chatBundle.gmailDraftSuggest,
     health,
     integrations,
-    jobs,
     memoryRollup: memory.memoryRollup,
     memoryStore: memory.memoryStore,
     orchestration,
@@ -251,7 +239,7 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<Fastif
 
 /**
  * Merge the legacy `BACKEND_CORS_ORIGINS` list with the auth-block's
- * `WAZ_APP_ORIGIN` / `WAZ_ALLOWED_ORIGINS`. Removes duplicates,
+ * `LABZ_APP_ORIGIN` / `LABZ_ALLOWED_ORIGINS`. Removes duplicates,
  * strips trailing slashes. Never returns "*".
  */
 function mergeCorsOrigins(
@@ -279,7 +267,7 @@ async function main() {
 
   try {
     await app.listen({ host: config.host, port: config.port });
-    app.log.info(`Waz backend listening on http://${config.host}:${config.port}`);
+    app.log.info(`Labz backend listening on http://${config.host}:${config.port}`);
   } catch (err) {
     app.log.error(err);
     process.exit(1);

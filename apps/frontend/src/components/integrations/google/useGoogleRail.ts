@@ -4,7 +4,7 @@ import type {
   DriveSnippetsResponse,
   GmailSnippetsResponse,
   GoogleStatusResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { api, errorMessage, type Loadable } from "../../../lib/api";
 import { useInboxRefresh } from "./inboxRefresh";

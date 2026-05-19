@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
-import type { AuditEntry } from "@waz/contracts";
+import type { AuditEntry } from "@labz/contracts";
 
 import { buildServer } from "../src/server.js";
 import type { AppConfig } from "../src/config.js";
@@ -28,7 +28,7 @@ import type { AppConfig } from "../src/config.js";
  */
 
 function freshTokenDir(): string {
-  return mkdtempSync(join(tmpdir(), "waz-mark-read-"));
+  return mkdtempSync(join(tmpdir(), "labz-mark-read-"));
 }
 
 function baseConfig(tokenPath: string): AppConfig {
@@ -96,7 +96,6 @@ function baseConfig(tokenPath: string): AppConfig {
       linkedinUrl: null,
       portfolioUrl: null,
       githubUrl: null,
-      resumeNameHint: "resume",
     },
   };
 }
@@ -142,7 +141,7 @@ function installFetchRecorder(opts: {
     if (/openidconnect|userinfo|oauth2\/v\d/.test(url)) {
       return Promise.resolve(
         new Response(
-          JSON.stringify({ email: "wasif@tilt.app", name: "Wasif", sub: "uid-1" }),
+          JSON.stringify({ email: "labeeb@tilt.app", name: "Labeeb", sub: "uid-1" }),
           { status: 200, headers: { "content-type": "application/json" } },
         ),
       );

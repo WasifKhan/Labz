@@ -16,7 +16,7 @@ import { GmailClient } from "../src/providers/google/surfaces.js";
  */
 
 function baseConfig(overrides: Partial<AppConfig> = {}): AppConfig {
-  const dir = mkdtempSync(join(tmpdir(), "waz-google-"));
+  const dir = mkdtempSync(join(tmpdir(), "labz-google-"));
   return {
     nodeEnv: "test",
     host: "127.0.0.1",
@@ -81,7 +81,6 @@ function baseConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       linkedinUrl: null,
       portfolioUrl: null,
       githubUrl: null,
-      resumeNameHint: "resume",
     },
     ...overrides,
   };
@@ -114,7 +113,7 @@ describe("GmailClient.getMessageDetail — body + headers + attachments", () => 
       mimeType: "multipart/mixed",
       headers: [
         { name: "From", value: '"Alice" <alice@example.test>' },
-        { name: "To", value: '"Wasif" <wasif@tilt.app>, b@example.test' },
+        { name: "To", value: '"Labeeb" <labeeb@tilt.app>, b@example.test' },
         { name: "Cc", value: "carol@example.test" },
         { name: "Subject", value: "subject one" },
         { name: "Date", value: "Tue, 14 May 2024 10:00:00 +0000" },
@@ -173,7 +172,7 @@ describe("GmailClient.getMessageDetail — body + headers + attachments", () => 
     assert.equal(detail!.from.address, "alice@example.test");
     assert.equal(detail!.from.name, "Alice");
     assert.equal(detail!.to.length, 2);
-    assert.equal(detail!.to[0]?.address, "wasif@tilt.app");
+    assert.equal(detail!.to[0]?.address, "labeeb@tilt.app");
     assert.equal(detail!.cc[0]?.address, "carol@example.test");
     assert.equal(detail!.subject, "subject one");
     assert.equal(detail!.bodyText, "Hello, this is the plain body!");
@@ -222,7 +221,7 @@ describe("GmailClient.sendPlainText — reply threading", () => {
     }) as unknown as typeof fetch;
     const client = new GmailClient({ fetchImpl: wrapped });
     const result = await client.sendPlainText("at", {
-      from: "wasif@tilt.app",
+      from: "labeeb@tilt.app",
       to: "alice@example.test",
       subject: "Re: subject one",
       text: "Sounds good.",
@@ -259,7 +258,7 @@ describe("GmailClient.sendPlainText — reply threading", () => {
     }) as unknown as typeof fetch;
     const client = new GmailClient({ fetchImpl: wrapped });
     await client.sendPlainText("at", {
-      from: "wasif@tilt.app",
+      from: "labeeb@tilt.app",
       to: "alice@example.test",
       subject: "Hi",
       text: "first contact",
@@ -281,7 +280,7 @@ describe("Detail routes — disconnected envelope when no tokens", () => {
   let app: FastifyInstance;
   let dir: string;
   before(async () => {
-    dir = mkdtempSync(join(tmpdir(), "waz-detail-"));
+    dir = mkdtempSync(join(tmpdir(), "labz-detail-"));
     app = await buildServer({
       config: baseConfig({
         google: {
@@ -429,7 +428,7 @@ describe("Gmail recent — unread query forwards through the route", () => {
   let app: FastifyInstance;
   let dir: string;
   before(async () => {
-    dir = mkdtempSync(join(tmpdir(), "waz-unread-route-"));
+    dir = mkdtempSync(join(tmpdir(), "labz-unread-route-"));
     app = await buildServer({
       config: baseConfig({
         google: {

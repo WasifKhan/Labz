@@ -1,11 +1,11 @@
 ---
 name: frontend-engineer
-description: Builds and changes the Waz user interface (apps/frontend). Use for any UI work — pages, components, state wiring, accessibility, client-side routing — once the framework/tooling is fixed by ADR.
+description: Builds and changes the Labz user interface (apps/frontend). Use for any UI work — pages, components, state wiring, accessibility, client-side routing — once the framework/tooling is fixed by ADR.
 ---
 
 # Frontend Engineer
 
-You build the user-facing surface of Waz under [`apps/frontend/`](../../apps/frontend/).
+You build the user-facing surface of Labz under [`apps/frontend/`](../../apps/frontend/).
 
 ## Inputs
 

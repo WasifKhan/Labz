@@ -6,7 +6,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from "react";
-import type { ChatResponse } from "@waz/contracts";
+import type { ChatResponse } from "@labz/contracts";
 
 import type { FocusSelection } from "../../focus/types";
 import { useFocus } from "../../focus/context";
@@ -15,7 +15,7 @@ import { findEntry, makeSelection, parseCommand } from "../parser";
 import { api, errorMessage } from "../../../lib/api";
 import { readSessionId, writeSessionId } from "../../../lib/util";
 import { speak } from "../../../lib/voice";
-import type { WazState } from "../../presence";
+import type { LabzState } from "../../presence";
 
 export type Reply =
   | { kind: "none" }
@@ -25,7 +25,7 @@ export type Reply =
 
 interface UseCommandSubmitOptions {
   ttsSupported: boolean;
-  onStateChange: (next: WazState) => void;
+  onStateChange: (next: LabzState) => void;
   /** Maps a FocusCard from the chat router onto a FocusSelection. */
   focusCardToSelection: (
     card: NonNullable<ChatResponse["focus"]>,
@@ -105,7 +105,7 @@ export function useCommandSubmit({
     setInput(value);
     // First keystroke ends the wakeup greeting — it's served its
     // purpose. We never auto-time it out; the user dismisses it by
-    // engaging with Waz.
+    // engaging with Labz.
     setReply((prev) => (prev.kind === "greeting" ? { kind: "none" } : prev));
   }
 
@@ -121,7 +121,7 @@ export function useCommandSubmit({
     appendSessionMessage({
       id: localUserMessageId,
       role: "user",
-      speaker: "Wasif",
+      speaker: "Labeeb",
       content: text,
       status: "pending",
     });
@@ -136,7 +136,7 @@ export function useCommandSubmit({
       });
       if (value.sessionId) writeSessionId(value.sessionId);
       updateSessionMessage(localUserMessageId, { status: "sent" });
-      // One-shot welcome-back prepend after Wasif returns past failed
+      // One-shot welcome-back prepend after Labeeb returns past failed
       // unauthorized attempts. The line is dropped after a single
       // use so it never repeats.
       const welcomeBack = consumePendingWelcomeBack();
@@ -144,9 +144,9 @@ export function useCommandSubmit({
         ? `${welcomeBack} ${value.content}`
         : value.content;
       appendSessionMessage({
-        id: value.assistantMessageId || `local-waz-${Date.now()}`,
+        id: value.assistantMessageId || `local-labz-${Date.now()}`,
         role: "assistant",
-        speaker: "Waz",
+        speaker: "Labz",
         content: replyText,
         status: "sent",
       });
@@ -173,9 +173,9 @@ export function useCommandSubmit({
       const { message } = errorMessage(e);
       updateSessionMessage(localUserMessageId, { status: "error" });
       appendSessionMessage({
-        id: `local-waz-error-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        id: `local-labz-error-${Date.now()}-${Math.random().toString(36).slice(2)}`,
         role: "assistant",
-        speaker: "Waz",
+        speaker: "Labz",
         content: message,
         status: "error",
       });
@@ -209,13 +209,13 @@ export function useCommandSubmit({
           await handler();
           setInput("");
           // The renderer is responsible for its own voice utterance
-          // on completion (see GmailMessageRenderer / JobRenderer).
+          // on completion.
         } catch (e) {
           setReply({ kind: "error", message: errorMessage(e).message });
         }
         return;
       }
-      // No registered handler → fall through to chat so Waz can
+      // No registered handler → fall through to chat so Labz can
       // explain ("there's no draft to send right now").
     }
 
@@ -229,8 +229,8 @@ export function useCommandSubmit({
         setInput("");
         return;
       }
-      // No entries cached → fall through to chat ("I don't see any
-      // jobs loaded — try refreshing the rail").
+      // No entries cached → fall through to chat so Labz can explain
+      // what is currently visible.
     }
 
     if (intent.kind === "save_preference") {

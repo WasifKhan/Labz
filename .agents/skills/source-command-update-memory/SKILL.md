@@ -1,6 +1,6 @@
 ---
 name: "source-command-update-memory"
-description: "Update Waz durable operating memory after a contract, ADR, spec, risk, integration, or convention change."
+description: "Update Labz durable operating memory after a contract, ADR, spec, risk, integration, or convention change."
 ---
 
 # source-command-update-memory
@@ -17,7 +17,7 @@ Use this skill when the user asks to run the migrated source command
 3. Choose the correct surface:
    - `docs/` and ADRs for product/architecture contracts.
    - Scoped `CLAUDE.md` for directory conventions.
-   - `~/.claude/projects/-Users-wasif-Waz/memory/` for active-state
+   - `~/.claude/projects/-Users-labeeb-Labz/memory/` for active-state
      preferences or recent accepted decisions.
-4. Do not add Waz-specific facts to global Codex memory.
+4. Do not add Labz-specific facts to global Codex memory.
 5. Report files updated and coherence issues found.

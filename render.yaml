@@ -1,4 +1,4 @@
-# Waz backend — Render (https://render.com) deployment manifest.
+# Labz backend — Render (https://render.com) deployment manifest.
 #
 # Why Render: the backend is a long-running Fastify process with
 # better-sqlite3 (persistent FS), a 0600 token-store file, and an
@@ -11,15 +11,15 @@
 #      flagged `sync: false` below).
 #   2. Attach the persistent disk (auto-provisioned by this manifest)
 #      at /app/apps/backend/data — already wired below.
-#   3. Update `WAZ_APP_ORIGIN` / `AUTH_LOGIN_CALLBACK_URL` once the
-#      final domain (e.g. https://waz.ai) is decided.
+#   3. Update `LABZ_APP_ORIGIN` / `AUTH_LOGIN_CALLBACK_URL` once the
+#      final domain (e.g. https://labz.ai) is decided.
 #   4. Add the production callback URL
 #      (`https://<api-domain>/api/auth/google/callback`) to the
 #      Google OAuth client.
 
 services:
   - type: web
-    name: waz-backend
+    name: labz-backend
     runtime: docker
     rootDir: .
     dockerfilePath: ./apps/backend/Dockerfile
@@ -31,7 +31,7 @@ services:
     disk:
       # `data/` holds the SQLite DB, the google-tokens.json file,
       # and any other durable state. Must persist across deploys.
-      name: waz-backend-data
+      name: labz-backend-data
       mountPath: /app/apps/backend/data
       sizeGB: 1
     envVars:
@@ -41,13 +41,13 @@ services:
         value: 0.0.0.0
       - key: BACKEND_PORT
         value: 4000
-      - key: WAZ_VERSION
+      - key: LABZ_VERSION
         sync: false
 
       # --- App-level sign-in (ADR-0022) ---
       # Refused at boot if missing in production.
-      - key: WAZ_ALLOWED_EMAIL
-        value: wasif.k1112@gmail.com
+      - key: LABZ_ALLOWED_EMAIL
+        value: labeeb.k1112@gmail.com
       - key: AUTH_GOOGLE_CLIENT_ID
         sync: false
       - key: AUTH_GOOGLE_CLIENT_SECRET
@@ -61,9 +61,9 @@ services:
       - key: AUTH_COOKIE_SAMESITE
         value: "lax"
       # Set both of these once the final domain is decided. Examples:
-      #   WAZ_APP_ORIGIN=https://waz.ai
-      #   AUTH_LOGIN_CALLBACK_URL=https://api.waz.ai/api/auth/google/callback
-      - key: WAZ_APP_ORIGIN
+      #   LABZ_APP_ORIGIN=https://labz.ai
+      #   AUTH_LOGIN_CALLBACK_URL=https://api.labz.ai/api/auth/google/callback
+      - key: LABZ_APP_ORIGIN
         sync: false
       - key: AUTH_LOGIN_CALLBACK_URL
         sync: false
@@ -74,14 +74,14 @@ services:
       - key: AUTH_LOGIN_PAGE_URL
         sync: false
       # If the frontend and backend share a parent domain (e.g.
-      # `waz.ai` and `api.waz.ai`), set this to `.waz.ai` so the
+      # `labz.ai` and `api.labz.ai`), set this to `.labz.ai` so the
       # session cookie is sent from the SPA. Leave unset for cross-
       # site (different parent domains) — cookies will then be
       # host-only on the backend and must use SameSite=None +
       # Secure, which the SPA's `credentials: "include"` requires.
       - key: AUTH_COOKIE_DOMAIN
         sync: false
-      - key: WAZ_ALLOWED_ORIGINS
+      - key: LABZ_ALLOWED_ORIGINS
         sync: false
 
       # --- Existing Google API OAuth (Gmail / Drive / Calendar) ---
@@ -99,5 +99,5 @@ services:
         sync: false
 
       # --- DB ---
-      - key: WAZ_SQLITE_PATH
-        value: /app/apps/backend/data/waz.sqlite
+      - key: LABZ_SQLITE_PATH
+        value: /app/apps/backend/data/labz.sqlite

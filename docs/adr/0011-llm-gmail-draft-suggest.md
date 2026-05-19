@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-05-14
-- **Owner:** Wasif
+- **Owner:** Labeeb
 - **Extends:** [ADR-0003](./0003-openai-foundation-test.md) (LlmProvider seam), [ADR-0006](./0006-gmail-send-authorized.md) (Gmail send approval gate), [ADR-0009](./0009-google-comprehensive-mutation.md) §3 (approval-payload discipline)
 
 ## Context
@@ -19,11 +19,11 @@ first cut used a deterministic, template-only draft so we could ship
 without crossing the §2 boundary. That template is safe — it never
 fabricates content — but it is also obviously a placeholder: it
 greets the sender, inserts `[Your reply here]`, and quotes the
-original. Wasif still writes the whole reply.
+original. Labeeb still writes the whole reply.
 
-The product intent recorded in the workspace task is to have Waz
+The product intent recorded in the workspace task is to have Labz
 produce a useful first draft from the original message and the
-configured Wasif identity, while never sending it automatically and
+configured Labeeb identity, while never sending it automatically and
 never silently logging the body.
 
 This ADR is the LLM-routing ADR §2 calls for, narrowly authorising
@@ -41,7 +41,7 @@ This ADR is the LLM-routing ADR §2 calls for, narrowly authorising
    after this one still requires a fresh ADR.
 
 2. **Reads original message context server-side.** The route takes a
-   Gmail message id (and an optional `userHint` string from Wasif),
+   Gmail message id (and an optional `userHint` string from Labeeb),
    loads the message via the existing `gmail.modify` scope, and
    passes a minimised representation (sender display name, subject,
    plain-text body, threading hints) into the LLM call. The browser
@@ -61,7 +61,7 @@ This ADR is the LLM-routing ADR §2 calls for, narrowly authorising
      the model.
    - The model output never reaches Gmail without an additional,
      fresh per-action approval at send time (ADR-0006).
-   - The data class read into the prompt is *Wasif's own inbox*,
+   - The data class read into the prompt is *Labeeb's own inbox*,
      and the route is authenticated by the same single-user
      posture the rest of the backend assumes.
    - The model is instructed to leave bracketed placeholders when
@@ -83,14 +83,14 @@ This ADR is the LLM-routing ADR §2 calls for, narrowly authorising
 6. **Conservative system prompt.** The system prompt lives at
    `apps/backend/src/services/gmail-draft.system-prompt.ts`
    (checked in, reviewable). It tells the model:
-   - It is acting as Wasif and drafting a reply Wasif will review
+   - It is acting as Labeeb and drafting a reply Labeeb will review
      before sending.
    - It must not invent commitments, dates, prices, names of
-     people Wasif has not mentioned, or links.
+     people Labeeb has not mentioned, or links.
    - When the right reply depends on unknown information, it must
      leave a bracketed placeholder (e.g. `[confirm the date]`).
    - The output is plain text — no HTML, no markdown headings,
-     no signature blocks unless Wasif's identity provides one.
+     no signature blocks unless Labeeb's identity provides one.
    - It must not fabricate quoted sections of the original.
 
 7. **Graceful degradation.** If `OPENAI_API_KEY` is missing, the

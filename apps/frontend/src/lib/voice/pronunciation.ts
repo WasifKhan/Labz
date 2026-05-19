@@ -1,15 +1,15 @@
 // Pronunciation hints for spoken output only. These helpers must not
 // mutate rendered text; they only shape what TTS engines receive.
 
-const WASIF_SPOKEN_FORM = "Wa-sif";
-const WASIF_NAME_RE = /\bWasif\b/gi;
+const LABEEB_SPOKEN_FORM = "La-beeb";
+const LABEEB_NAME_RE = /\bLabeeb\b/gi;
 
 export function applyPronunciationHintsForSpeech(text: string): string {
-  return text.replace(WASIF_NAME_RE, (match, offset: number, full: string) => {
+  return text.replace(LABEEB_NAME_RE, (match, offset: number, full: string) => {
     if (tokenAround(full, offset, offset + match.length).includes("@")) {
       return match;
     }
-    return WASIF_SPOKEN_FORM;
+    return LABEEB_SPOKEN_FORM;
   });
 }
 

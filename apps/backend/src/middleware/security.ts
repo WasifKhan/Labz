@@ -11,7 +11,7 @@ import type { SessionPayload } from "../services/auth/session.js";
  *   1. Hardened response headers — HSTS, CSP frame-ancestors,
  *      X-Content-Type-Options, Referrer-Policy, Permissions-Policy.
  *   2. The application-session gate. Anything not in PUBLIC_PATHS
- *      requires a valid `waz_session` cookie. Unauthenticated
+ *      requires a valid `labz_session` cookie. Unauthenticated
  *      requests return 401 with a typed envelope so the SPA can
  *      redirect to /login.
  *
@@ -33,7 +33,7 @@ const PUBLIC_PATHS = new Set<string>([
 
 declare module "fastify" {
   interface FastifyRequest {
-    principal?: SessionPayload | { email: string; sub: "wasif"; bypass: true };
+    principal?: SessionPayload | { email: string; sub: "labeeb"; bypass: true };
   }
 }
 
@@ -86,7 +86,7 @@ export async function registerSecurityHooks(
 
     if (isLocalDevelopmentRequest(req, config)) {
       req.principal = {
-        sub: "wasif",
+        sub: "labeeb",
         email: localBypassEmail(config),
         bypass: true,
       };
@@ -106,7 +106,7 @@ export async function registerSecurityHooks(
         });
       }
       req.principal = {
-        sub: "wasif",
+        sub: "labeeb",
         email: localBypassEmail(config),
         bypass: true,
       };
@@ -121,7 +121,7 @@ export async function registerSecurityHooks(
         "auth not configured (development) — gate open. Configure AUTH_* env vars to enable.",
       );
       req.principal = {
-        sub: "wasif",
+        sub: "labeeb",
         email: localBypassEmail(config),
         bypass: true,
       };
@@ -149,7 +149,7 @@ function stripQuery(url: string): string {
 }
 
 export function localBypassEmail(config: AppConfig): string {
-  return config.auth?.allowedEmail ?? "wasif.k1112@gmail.com";
+  return config.auth?.allowedEmail ?? "labeeb.k1112@gmail.com";
 }
 
 export function isLocalDevelopmentRequest(
@@ -206,7 +206,7 @@ function isLoopbackHost(host: string): boolean {
 }
 
 /**
- * ADR-0030 §9.1 — refuse to boot with `WAZ_GMAIL_ATTACHMENTS_LIVE=true`
+ * ADR-0030 §9.1 — refuse to boot with `LABZ_GMAIL_ATTACHMENTS_LIVE=true`
  * on a misconfigured system. The check is conservative: when the
  * feature flag is off we never refuse to start.
  *
@@ -237,7 +237,7 @@ export function assertGmailAttachmentInvariants(
   const scopes = deps.currentScopes ?? [];
   if (deps.currentScopes !== null && !scopes.includes(GOOGLE_SCOPE_GMAIL_MODIFY)) {
     errors.push(
-      `Stored Google token does not grant ${GOOGLE_SCOPE_GMAIL_MODIFY}; re-run consent before enabling WAZ_GMAIL_ATTACHMENTS_LIVE.`,
+      `Stored Google token does not grant ${GOOGLE_SCOPE_GMAIL_MODIFY}; re-run consent before enabling LABZ_GMAIL_ATTACHMENTS_LIVE.`,
     );
   }
   if (!deps.auditHealthy) {
@@ -247,13 +247,13 @@ export function assertGmailAttachmentInvariants(
   const heapBytes = nodeMaxOldSpaceBytes();
   if (heapBytes !== null && heapBytes < 512 * 1024 * 1024) {
     errors.push(
-      `Node --max-old-space-size is ${Math.round(heapBytes / (1024 * 1024))} MB; ADR-0030 §4 requires >= 512 MB when WAZ_GMAIL_ATTACHMENTS_LIVE=true.`,
+      `Node --max-old-space-size is ${Math.round(heapBytes / (1024 * 1024))} MB; ADR-0030 §4 requires >= 512 MB when LABZ_GMAIL_ATTACHMENTS_LIVE=true.`,
     );
   }
 
   if (errors.length > 0) {
     throw new Error(
-      `Refused to start with WAZ_GMAIL_ATTACHMENTS_LIVE=true:\n  - ${errors.join("\n  - ")}`,
+      `Refused to start with LABZ_GMAIL_ATTACHMENTS_LIVE=true:\n  - ${errors.join("\n  - ")}`,
     );
   }
 }
@@ -291,12 +291,15 @@ export function assertProductionAuthInvariants(config: AppConfig): void {
   const errors: string[] = [];
   if (!a) {
     throw new Error(
-      "Production deploy refused: no `auth` config. Set AUTH_GOOGLE_CLIENT_ID, AUTH_GOOGLE_CLIENT_SECRET, AUTH_SESSION_SECRET, WAZ_ALLOWED_EMAIL.",
+      "Production deploy refused: no `auth` config. Set AUTH_PROVIDER=google, AUTH_GOOGLE_CLIENT_ID, AUTH_GOOGLE_CLIENT_SECRET, AUTH_SESSION_SECRET, LABZ_ALLOWED_EMAIL.",
     );
+  }
+  if ((a.provider ?? "google") !== "google") {
+    errors.push("AUTH_PROVIDER=google is required in production.");
   }
   if (a.devBypass) {
     errors.push(
-      "WAZ_ENABLE_DEV_AUTH_BYPASS=true is refused in production — unset it.",
+      "LABZ_ENABLE_DEV_AUTH_BYPASS=true is refused in production — unset it.",
     );
   }
   if (!a.loginClientId) errors.push("AUTH_GOOGLE_CLIENT_ID is required.");
@@ -304,10 +307,10 @@ export function assertProductionAuthInvariants(config: AppConfig): void {
   if (!a.sessionSecret || a.sessionSecret.length < 32) {
     errors.push("AUTH_SESSION_SECRET must be at least 32 characters.");
   }
-  if (!a.allowedEmail) errors.push("WAZ_ALLOWED_EMAIL is required.");
+  if (!a.allowedEmail) errors.push("LABZ_ALLOWED_EMAIL is required.");
   if (!a.appOrigin && a.allowedOrigins.length === 0) {
     errors.push(
-      "WAZ_APP_ORIGIN (or WAZ_ALLOWED_ORIGINS) is required so CORS + cookie redirects can validate the frontend origin.",
+      "LABZ_APP_ORIGIN (or LABZ_ALLOWED_ORIGINS) is required so CORS + cookie redirects can validate the frontend origin.",
     );
   }
   if (!a.cookieSecure) {

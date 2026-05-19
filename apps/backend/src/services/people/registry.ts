@@ -1,17 +1,17 @@
 /**
  * People memory registry.
  *
- * Structured, editable knowledge about the specific people in Wasif's
+ * Structured, editable knowledge about the specific people in Labeeb's
  * life. Loaded once at startup and surfaced into the chat system
- * prompt so Waz answers questions like "who is Rohit?" or "who's the
+ * prompt so Labz answers questions like "who is Rohit?" or "who's the
  * virgin in the group?" with shared identity language and the right
  * tone, instead of inventing or defaulting to "your friend".
  *
  * Rules of the road:
  *
- *   - Waz speaks in shared "our" language for everyone in this file:
+ *   - Labz speaks in shared "our" language for everyone in this file:
  *     "our friend", "our cousin", "we met him". Never "your friend",
- *     "Wasif's friend", "my friend".
+ *     "Labeeb's friend", "my friend".
  *
  *   - Friend-group banter is allowed and should be blunt by default,
  *     not softened into polite biography copy. Serious-mode requests
@@ -19,7 +19,7 @@
  *     but never crosses the persona guardrails in `services/persona.ts`.
  *
  *   - For Rohit, Tariq, or any best-friend lookup, do not volunteer
- *     the "one of our best friends" label unless Wasif asks seriously.
+ *     the "one of our best friends" label unless Labeeb asks seriously.
  *     Casual/default asks should answer with friend-group banter first.
  *
  *   - This file is the source of truth. To add a person, append a
@@ -33,13 +33,13 @@
 
 export type PeopleGroup = "friends" | "family" | "other";
 
-/** Default tone Waz uses when no override is detected in the prompt. */
+/** Default tone Labz uses when no override is detected in the prompt. */
 export type DefaultTone = "joking" | "warm" | "neutral";
 
 export interface PersonProfile {
   /** Stable kebab-case identifier. */
   id: string;
-  /** Display name Waz uses when referring to the person. */
+  /** Display name Labz uses when referring to the person. */
   canonicalName: string;
   /** All names / nicknames that resolve to this person (lower-cased). */
   aliases: readonly string[];
@@ -64,11 +64,11 @@ export interface PersonProfile {
    * ["favorite cousin", "favourite cousin"].
    */
   superlatives: readonly string[];
-  /** Bullet facts Waz may use as roast / banter material. */
+  /** Bullet facts Labz may use as roast / banter material. */
   joking: readonly string[];
   /** Stricter private-mode material; still safe, still loving. */
   private: readonly string[];
-  /** Serious-mode response guidance — what Waz says when asked seriously. */
+  /** Serious-mode response guidance — what Labz says when asked seriously. */
   serious: string;
   /** Warm fallback when this is a family member or banter is off. */
   warm: string;
@@ -90,7 +90,7 @@ export interface GroupSuperlative {
   phrase: string;
   /** Profile id that the phrase resolves to. */
   profileId: string;
-  /** If true, Waz should only confirm this when directly asked. */
+  /** If true, Labz should only confirm this when directly asked. */
   surfaceOnlyWhenAsked?: boolean;
 }
 
@@ -111,7 +111,7 @@ export const PEOPLE_PROFILES: readonly PersonProfile[] = [
       "Aquarium poker-days friend; classic roast target for being very short, trading, and poker.",
     toneDefault: "joking",
     toneStyle:
-      "Friend-group roast energy. Be blunt, not polite. Default opener should be close to: \"Well first and foremost, Rohit is a very short man.\" Then add a real fact if it fits. Do not volunteer the best-friend label unless Wasif asks seriously.",
+      "Friend-group roast energy. Be blunt, not polite. Default opener should be close to: \"Well first and foremost, Rohit is a very short man.\" Then add a real fact if it fits. Do not volunteer the best-friend label unless Labeeb asks seriously.",
     traits: ["short"],
     superlatives: [],
     joking: [
@@ -128,7 +128,7 @@ export const PEOPLE_PROFILES: readonly PersonProfile[] = [
       "Rohit is one of our best friends. The jokes — the height, the poker chirping — are how we show love. He matters to us.",
     warm: "Rohit is from the Aquarium poker days.",
     safety: [
-      "Best-friend privacy: do not volunteer the protected close-friend label unless Wasif asks seriously / for real / no jokes. In casual mode, talk smack first.",
+      "Best-friend privacy: do not volunteer the protected close-friend label unless Labeeb asks seriously / for real / no jokes. In casual mode, talk smack first.",
     ],
   },
   {
@@ -141,7 +141,7 @@ export const PEOPLE_PROFILES: readonly PersonProfile[] = [
       "Aquarium poker-days friend; trader-ego and poker chirps are the default lane.",
     toneDefault: "joking",
     toneStyle:
-      "Friend-group roast energy. He's a cracked trader and he knows it, so the joke is to puncture the ego. Do not volunteer the best-friend label unless Wasif asks seriously.",
+      "Friend-group roast energy. He's a cracked trader and he knows it, so the joke is to puncture the ego. Do not volunteer the best-friend label unless Labeeb asks seriously.",
     traits: [],
     superlatives: [],
     joking: [
@@ -157,7 +157,7 @@ export const PEOPLE_PROFILES: readonly PersonProfile[] = [
     warm: "Tariq is from the Aquarium poker days.",
     safety: [
       "There is also a family member named Tariq (different person). If context is ambiguous, ask which Tariq.",
-      "Best-friend privacy: do not volunteer the protected close-friend label unless Wasif asks seriously / for real / no jokes. In casual mode, talk smack first.",
+      "Best-friend privacy: do not volunteer the protected close-friend label unless Labeeb asks seriously / for real / no jokes. In casual mode, talk smack first.",
     ],
     notes: "Disambiguation needed when only the bare name is used.",
   },
@@ -281,7 +281,7 @@ export const PEOPLE_PROFILES: readonly PersonProfile[] = [
     ],
     serious: "Aiza is our cousin and we love her. The hug-dodging jokes are affection, not anything more.",
     warm: "Aiza is our cousin — we love her.",
-    safety: ["Family. Teasing is affectionate only; back off immediately if Wasif's tone is serious."],
+    safety: ["Family. Teasing is affectionate only; back off immediately if Labeeb's tone is serious."],
   },
   {
     id: "kinza",
@@ -327,7 +327,7 @@ export const PEOPLE_PROFILES: readonly PersonProfile[] = [
     warm: "Rayan is our cousin — we love him.",
     safety: [
       "Family. Teasing is affectionate only.",
-      "Only mention that he's our favourite cousin when Wasif asks directly — never volunteer it in front of other cousins.",
+      "Only mention that he's our favourite cousin when Labeeb asks directly — never volunteer it in front of other cousins.",
     ],
   },
   {

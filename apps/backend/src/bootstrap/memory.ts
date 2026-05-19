@@ -151,15 +151,15 @@ export function buildMemory(args: {
     audit,
     {
       intervals: {
-        WAZ_MEMORY_DRIVE_SYNC_INTERVAL_MINUTES:
+        LABZ_MEMORY_DRIVE_SYNC_INTERVAL_MINUTES:
           config.memory?.scheduler?.driveSyncIntervalMinutes ?? 0,
-        WAZ_MEMORY_GMAIL_SYNC_INTERVAL_MINUTES:
+        LABZ_MEMORY_GMAIL_SYNC_INTERVAL_MINUTES:
           config.memory?.scheduler?.gmailSyncIntervalMinutes ?? 0,
-        WAZ_MEMORY_ROLLUP_INTERVAL_MINUTES:
+        LABZ_MEMORY_ROLLUP_INTERVAL_MINUTES:
           config.memory?.scheduler?.rollupIntervalMinutes ?? 0,
-        WAZ_MEMORY_SUMMARY_INTERVAL_MINUTES:
+        LABZ_MEMORY_SUMMARY_INTERVAL_MINUTES:
           config.memory?.scheduler?.sessionSummaryIntervalMinutes ?? 0,
-        WAZ_MEMORY_EMBED_BACKFILL_INTERVAL_MINUTES:
+        LABZ_MEMORY_EMBED_BACKFILL_INTERVAL_MINUTES:
           config.memory?.scheduler?.embedBackfillIntervalMinutes ?? 0,
       },
       driveSyncAtBoot: config.memory?.scheduler?.driveSyncAtBoot ?? false,

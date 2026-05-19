@@ -117,7 +117,7 @@ export function buildMultipartMime(args: MimeBuilderArgs): string {
  */
 function generateBoundary(): string {
   const raw = randomBytes(18).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-  return `waz-mime-${raw}`;
+  return `labz-mime-${raw}`;
 }
 
 function sanitizeHeader(value: string): string {

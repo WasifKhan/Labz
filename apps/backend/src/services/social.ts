@@ -14,7 +14,7 @@ import type {
   SocialProviderStatusResponse,
   SocialSummary,
   SocialSummaryResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import type { AppConfig } from "../config.js";
 import { AppError, ForbiddenError } from "../errors.js";
@@ -164,7 +164,7 @@ export class SocialService {
       });
     }
     auditAction(this.audit, {
-      actor: "user:wasif",
+      actor: "user:labeeb",
       actionClass: "social.summary.read",
       target: "social:*",
       outcome: "success",
@@ -266,7 +266,7 @@ export class SocialService {
     };
     this.drafts.set(draft.id, draft);
     const entry = auditAction(this.audit, {
-      actor: "user:wasif",
+      actor: "user:labeeb",
       actionClass: "social.draft.create",
       target: `social:${platform}`,
       outcome: "success",
@@ -321,7 +321,7 @@ export class SocialService {
       this.drafts.set(draft.id, updated);
     }
     const entry = auditAction(this.audit, {
-      actor: "user:wasif",
+      actor: "user:labeeb",
       actionClass: "social.publish",
       target: `social:${draft.platform}`,
       outcome:

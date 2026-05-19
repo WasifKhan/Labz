@@ -28,7 +28,7 @@ import { describeAction } from "../src/services/permissions.js";
  */
 
 function baseConfig(overrides: Partial<AppConfig> = {}): AppConfig {
-  const dir = mkdtempSync(join(tmpdir(), "waz-adr0011-"));
+  const dir = mkdtempSync(join(tmpdir(), "labz-adr0011-"));
   return {
     nodeEnv: "test",
     host: "127.0.0.1",
@@ -85,15 +85,14 @@ function baseConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       },
     },
     applicant: {
-      firstName: "Wasif",
+      firstName: "Labeeb",
       lastName: "Tester",
-      email: "wasif@tilt.app",
+      email: "labeeb@tilt.app",
       phone: null,
       location: null,
       linkedinUrl: null,
       portfolioUrl: null,
       githubUrl: null,
-      resumeNameHint: "resume",
     },
     ...overrides,
   };
@@ -116,16 +115,16 @@ describe("Action catalogue — ADR-0011 entries", () => {
 describe("Draft system prompt (prompts/gmail-draft)", () => {
   it("addresses the user by display name and includes the original body", () => {
     const prompt = buildDraftSystemPrompt({
-      displayName: "Wasif",
-      primaryEmail: "wasif@tilt.app",
+      displayName: "Labeeb",
+      primaryEmail: "labeeb@tilt.app",
       senderName: "Alice",
       senderAddress: "alice@example.test",
       subject: "Lunch?",
       originalBody: "Want to grab lunch on Friday?",
       userHint: "",
     });
-    assert.match(prompt, /You are Waz — AI Wasif/);
-    assert.match(prompt, /real Wasif will review before sending/);
+    assert.match(prompt, /You are Labz — AI Labeeb/);
+    assert.match(prompt, /real Labeeb will review before sending/);
     assert.match(prompt, /Subject: Lunch\?/);
     assert.match(prompt, /lunch on Friday/);
     assert.match(prompt, /placeholder/i);
@@ -134,7 +133,7 @@ describe("Draft system prompt (prompts/gmail-draft)", () => {
 
   it("includes the user hint when provided", () => {
     const prompt = buildDraftSystemPrompt({
-      displayName: "Wasif",
+      displayName: "Labeeb",
       primaryEmail: null,
       senderName: "Bob",
       senderAddress: "bob@x.test",
@@ -190,7 +189,7 @@ describe("Draft-suggest route — disconnected / unconfigured paths", () => {
   let app: FastifyInstance;
   let dir: string;
   before(async () => {
-    dir = mkdtempSync(join(tmpdir(), "waz-suggest-"));
+    dir = mkdtempSync(join(tmpdir(), "labz-suggest-"));
     app = await buildServer({
       config: baseConfig({
         google: {
@@ -238,7 +237,7 @@ describe("Drive preview route — disconnected envelope", () => {
   let app: FastifyInstance;
   let dir: string;
   before(async () => {
-    dir = mkdtempSync(join(tmpdir(), "waz-preview-"));
+    dir = mkdtempSync(join(tmpdir(), "labz-preview-"));
     app = await buildServer({
       config: baseConfig({
         google: {
@@ -370,7 +369,7 @@ describe("GmailDraftSuggestService — service-tier", () => {
               mimeType: "text/plain",
               headers: [
                 { name: "From", value: '"Alice" <alice@example.test>' },
-                { name: "To", value: "wasif@tilt.app" },
+                { name: "To", value: "labeeb@tilt.app" },
                 { name: "Subject", value: "Lunch?" },
                 { name: "Date", value: "Tue, 14 May 2024 10:00:00 +0000" },
               ],
@@ -397,7 +396,7 @@ describe("GmailDraftSuggestService — service-tier", () => {
         clientSecret: "csec",
         redirectUri: "http://localhost:4000/api/google/auth/callback",
         bootstrapRefreshToken: null,
-        tokenPath: join(mkdtempSync(join(tmpdir(), "waz-svc-")), "tokens.json"),
+        tokenPath: join(mkdtempSync(join(tmpdir(), "labz-svc-")), "tokens.json"),
         successRedirectUrl: "http://localhost:5173/?google=connected",
         failureRedirectUrl: "http://localhost:5173/?google=error",
       },
@@ -425,7 +424,7 @@ describe("GmailDraftSuggestService — service-tier", () => {
   it("returns a generated body and records body length only in the audit entry", async () => {
     const provider = new MockLlmProvider({
       configured: true,
-      response: "Sure — Friday works. [confirm time]\n\nThanks,\nWasif",
+      response: "Sure — Friday works. [confirm time]\n\nThanks,\nLabeeb",
     });
     const { svc, audit } = await build(provider);
     const res = await svc.suggest({ messageId: "m-1" });

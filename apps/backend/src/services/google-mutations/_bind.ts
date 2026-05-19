@@ -1,4 +1,4 @@
-import type { GmailAttachmentPreviewEntry } from "@waz/contracts";
+import type { GmailAttachmentPreviewEntry } from "@labz/contracts";
 
 import { AttachmentStageError } from "./attachment-stage.js";
 import type { GoogleMutationsBase } from "./_base.js";
@@ -10,7 +10,7 @@ import type { GoogleMutationsBase } from "./_base.js";
  * (`prepareSend` and `prepareDraftCreate`) both delegate here so the
  * live-gate / disabled check stays in exactly one place.
  *
- * Wasif's 2026-05-17 decision: `attachmentStage.bind(` must appear in
+ * Labeeb's 2026-05-17 decision: `attachmentStage.bind(` must appear in
  * EXACTLY one file in `apps/backend/src/`. That file is this one.
  * The 2 internal call sites (the two existing call sites that
  * formerly lived inline in `gmail-send.ts`) are now a single
@@ -33,7 +33,7 @@ export function bindAttachmentHandles(
   if (!self.deps.attachmentsLive || !self.deps.attachmentStage) {
     throw new AttachmentStageError(
       "attachments_not_authorized",
-      "Gmail attachments are not authorized in this deployment (WAZ_GMAIL_ATTACHMENTS_LIVE=false).",
+      "Gmail attachments are not authorized in this deployment (LABZ_GMAIL_ATTACHMENTS_LIVE=false).",
     );
   }
   return self.deps.attachmentStage.bind(handleIds);

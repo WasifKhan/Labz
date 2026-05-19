@@ -3,7 +3,7 @@ import type {
   ContextReadinessResponse,
   PersonalContextSyncResponse,
   StartupContextResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 /**
  * Startup-context surface (ADR-0021).

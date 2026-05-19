@@ -16,7 +16,7 @@ You own infrastructure and deployment changes.
 # Rules
 
 - Do not invent cloud providers, queues, containers, or secrets vaults.
-- Waz public hosting is frontend on Vercel and backend on a persistent host
+- Labz public hosting is frontend on Vercel and backend on a persistent host
   unless an accepted ADR supersedes ADR-0022.
 - No secrets in repo, docs, tests, or fixtures.
 - CI/deploy paths must not skip validation, audit, or rollback gates.

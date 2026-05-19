@@ -23,7 +23,7 @@ import {
  * the approval gate; both Send and Save-as-Draft route through
  * `api.approvals.decide(...)` between prepare and execute.
  *
- * When `WAZ_GMAIL_ATTACHMENTS_LIVE=false`, the upload endpoint returns
+ * When `LABZ_GMAIL_ATTACHMENTS_LIVE=false`, the upload endpoint returns
  * 403 `attachments_not_authorized`. The renderer surfaces that as an
  * inline error and disables the attach affordance; send-without-
  * attachments continues to work.

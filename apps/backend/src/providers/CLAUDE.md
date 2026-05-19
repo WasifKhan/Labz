@@ -6,8 +6,8 @@ root [`../../../../CLAUDE.md`](../../../../CLAUDE.md). Read those first.
 ## Contract
 
 The integration-gateway layer. Each `*Provider` adapts exactly one
-external vendor (Google, OpenAI, ElevenLabs, Plaid, Twilio, Greenhouse,
-Lever, Ashby, …) behind a typed interface defined in the same folder.
+external vendor (Google, OpenAI, ElevenLabs, Plaid, Twilio, …) behind
+a typed interface defined in the same folder.
 A provider does HTTP + retry + auth-handshake + error-mapping + DTO
 translation — and nothing else. It is the only place in the codebase
 allowed to instantiate vendor SDKs or hit external hosts.
@@ -20,7 +20,7 @@ new vendor or a new consumer of an existing one requires an ADR.
 
 - Other providers in the same vendor folder (e.g. `google/oauth.ts`
   is consumed by `google/gmail-read.ts`).
-- Typed contracts and shared error types from `@waz/contracts`.
+- Typed contracts and shared error types from `@labz/contracts`.
 - The future `lib/http/` shared fetch + retry seam.
 
 ## Forbidden imports
@@ -35,7 +35,7 @@ new vendor or a new consumer of an existing one requires an ADR.
 ## Conventions
 
 - One folder per vendor when surface area is non-trivial
-  (`providers/google/`, `providers/jobs/`, `providers/banking/`,
+  (`providers/google/`, `providers/banking/`,
   `providers/phone/`, `providers/social/`, `providers/health/`).
   A single-file provider is fine for narrow surfaces
   (`openai.ts`, `openai-speech.ts`, `openai-embeddings.ts`,
@@ -43,12 +43,11 @@ new vendor or a new consumer of an existing one requires an ADR.
 - Class name is `FooProvider` and the file implements (or
   re-exports the implementor of) a sibling `FooProvider` interface
   — `LlmProvider`, `SpeechProvider`, `EmbeddingProvider`,
-  `BankingProvider`, `PhoneProvider`, `JobProvider`,
+  `BankingProvider`, `PhoneProvider`,
   `SocialProvider`, `HealthProvider`.
 - Vendor-shaped DTOs stay inside the provider folder. Public
-  methods return contract-shaped objects from `@waz/contracts`.
-- Intra-folder privates use the `_underscore.ts` prefix
-  (`providers/jobs/_fetch.ts`).
+  methods return contract-shaped objects from `@labz/contracts`.
+- Intra-folder privates use the `_underscore.ts` prefix.
 - Errors thrown across the seam are typed (`OAuthUpstreamError`,
   domain-specific provider errors). Never throw raw `Error` for an
   upstream failure a service is expected to recover from.

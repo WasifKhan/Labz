@@ -26,5 +26,5 @@ slice — see [`../docs/adr/0002-foundation-stack.md`](../docs/adr/0002-foundati
 
 ## Running
 
-From the repo root: `./scripts/Waz` (or `/Waz` inside a Claude Code
+From the repo root: `./scripts/Labz` (or `/Labz` inside a Claude Code
 session). See the root [`README.md`](../README.md) §"Run it locally".

@@ -44,7 +44,7 @@ subsystems (frontend, backend, runtime, integrations) actually align.
   entries the path is supposed to produce.
 - A "skip on CI" annotation on a safety-critical test.
 - Fixture data that looks plausibly real and could be confused with
-  Wasif's actual content.
+  Labeeb's actual content.
 - Mocking the approval gate so the test passes without it.
 
 ## Validation expectations

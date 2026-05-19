@@ -1,5 +1,5 @@
 name = "qa-test-engineer"
-description = "Designs and runs tests for Waz changes, especially safety-critical paths: risk, approvals, audit, memory, integrations, and workflow resumption."
+description = "Designs and runs tests for Labz changes, especially safety-critical paths: risk, approvals, audit, memory, integrations, and workflow resumption."
 developer_instructions = """
 # Role
 

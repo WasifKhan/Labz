@@ -2,15 +2,15 @@
 
 - **Status:** Accepted
 - **Date:** 2026-05-16
-- **Owner:** Wasif
+- **Owner:** Labeeb
 
 ## Context
 
-Waz's home page needs a compact real-time weather surface near the
+Labz's home page needs a compact real-time weather surface near the
 existing clock. The frontend cannot call third-party services directly,
-and Waz's integration rules require every external data source to be
+and Labz's integration rules require every external data source to be
 explicit. This use case is ambient, read-only, and location-fixed to
-Toronto, Ontario for the initial slice. It does not require Wasif's live
+Toronto, Ontario for the initial slice. It does not require Labeeb's live
 location, an account, OAuth scopes, or an API key.
 
 Open-Meteo's forecast API supports current conditions, hourly forecast
@@ -19,7 +19,7 @@ and no-key access for this class of use.
 
 ## Decision
 
-Waz will serve home-header weather through the backend at
+Labz will serve home-header weather through the backend at
 `GET /api/weather/current`. The initial provider is Open-Meteo, queried
 server-side for Toronto, Ontario using fixed coordinates and
 `timezone=America/Toronto`.
@@ -33,7 +33,7 @@ data when refresh fails.
 
 No provider key is committed or required. If a future provider requires a
 secret, it must use server-side env/secret management and the frontend
-must continue to receive only the first-party Waz contract.
+must continue to receive only the first-party Labz contract.
 
 ## Consequences
 
@@ -44,7 +44,7 @@ must continue to receive only the first-party Waz contract.
 - The backend action catalog gains `weather.current.read` as a low-risk,
   reversible read.
 - Provider availability is best-effort. A slow or unavailable upstream
-  must not block Waz's home page.
+  must not block Labz's home page.
 - The first slice supports only the `toronto` location id. Adding more
   locations is a backend contract extension, not a hard-coded frontend
   change.

@@ -11,7 +11,7 @@ const draftActive: ActiveContextDescriptor = {
   hasDraft: true,
   draftBody: "Hi Cheshta, thanks for reaching out…",
   recipientAddress: "cheshta@example.com",
-  subject: "Re: Job opportunity",
+  subject: "Re: Catch-up",
   threadId: "t-1",
   onModify: noopModify,
 };
@@ -20,14 +20,6 @@ const draftActiveNoDraft: ActiveContextDescriptor = {
   hasDraft: false,
   draftBody: "",
 };
-const jobActive: ActiveContextDescriptor = {
-  kind: "job",
-  canonicalId: "cj-1",
-  title: "Senior ML Engineer",
-  company: "Ministry of Ontario",
-  supports: ["apply"],
-};
-
 describe("parseCommand — empty + clear", () => {
   it("returns noop on empty input", () => {
     expect(parseCommand("", null)).toEqual({ kind: "noop" });
@@ -39,13 +31,12 @@ describe("parseCommand — empty + clear", () => {
     expect(parseCommand("home", null)).toEqual({ kind: "clear" });
     expect(parseCommand("clear", null)).toEqual({ kind: "clear" });
     expect(parseCommand("done", null)).toEqual({ kind: "clear" });
-    expect(parseCommand("back to Waz", null)).toEqual({ kind: "clear" });
+    expect(parseCommand("back to Labz", null)).toEqual({ kind: "clear" });
   });
 });
 
 describe("parseCommand — action verbs (require active focus)", () => {
   const focus: FocusSelection = { kind: "gmail-message", id: "m1" };
-  const jobFocus: FocusSelection = { kind: "job", id: "cj-1" };
 
   it("'send the email' → send action when an email is focused", () => {
     expect(parseCommand("send the email", focus)).toEqual({
@@ -69,17 +60,6 @@ describe("parseCommand — action verbs (require active focus)", () => {
     });
   });
 
-  it("'apply to this job' → apply action when a job is focused", () => {
-    expect(parseCommand("apply to this job", jobFocus)).toEqual({
-      kind: "action",
-      action: "apply",
-    });
-    expect(parseCommand("Apply now", jobFocus)).toEqual({
-      kind: "action",
-      action: "apply",
-    });
-  });
-
   it("'discard' / 'cancel' → cancel action", () => {
     expect(parseCommand("cancel", focus)).toEqual({
       kind: "action",
@@ -95,10 +75,6 @@ describe("parseCommand — action verbs (require active focus)", () => {
     expect(parseCommand("send the email", null)).toEqual({
       kind: "chat",
       text: "send the email",
-    });
-    expect(parseCommand("apply now", null)).toEqual({
-      kind: "chat",
-      text: "apply now",
     });
   });
 });
@@ -117,14 +93,6 @@ describe("parseCommand — open <kind>", () => {
       kind: "open",
       focusKind: "gmail-message",
       query: "X",
-    });
-  });
-
-  it("'show the job details' → job open with empty query (first in list)", () => {
-    expect(parseCommand("show the job details", null)).toEqual({
-      kind: "open",
-      focusKind: "job",
-      query: "details",
     });
   });
 
@@ -203,86 +171,11 @@ describe("parseCommand — modify_active (ADR-0015)", () => {
   });
 });
 
-describe("parseCommand — save_preference (ADR-0015)", () => {
-  const focus: FocusSelection = { kind: "gmail-message", id: "m1" };
-
-  it("extracts a compensation floor from 'remember I only want roles above 250K CAD'", () => {
-    const out = parseCommand(
-      "remember I only want roles above 250K CAD",
-      focus,
-      draftActive,
-    );
-    expect(out.kind).toBe("save_preference");
-    if (out.kind !== "save_preference") return;
-    expect(out.preference.key).toBe("jobs.compensation.floor");
-    expect(out.preference.value).toEqual({
-      amount: 250_000,
-      currency: "CAD",
-      basis: "annual",
-    });
-    expect(out.preference.note).toMatch(/250,000 CAD/);
-    expect(out.alsoModifyActive).toBe(true);
-  });
-
-  it("extracts a USD compensation floor from 'at least $300,000 USD'", () => {
-    const out = parseCommand(
-      "I'm only interested in roles paying at least $300000 USD",
-      focus,
-      draftActive,
-    );
-    expect(out.kind).toBe("save_preference");
-    if (out.kind !== "save_preference") return;
-    expect(out.preference.value).toEqual({
-      amount: 300_000,
-      currency: "USD",
-      basis: "annual",
-    });
-  });
-
-  it("does not save a preference when there's no active modifiable context AND the phrase wasn't explicit", () => {
-    // Without an active modifiable context the preference still
-    // extracts, but `alsoModifyActive` is false — the dispatcher
-    // won't try to forward to a non-existent onModify.
-    const out = parseCommand(
-      "save: I only want roles above 250K CAD",
-      focus,
-      null,
-    );
-    expect(out.kind).toBe("save_preference");
-    if (out.kind !== "save_preference") return;
-    expect(out.alsoModifyActive).toBe(false);
-  });
-
-  it("does not fire on numbers that aren't comp floors", () => {
-    expect(
-      parseCommand("schedule a 30 minute call with John", focus, draftActive),
-    ).toMatchObject({ kind: "modify_active" });
-  });
-});
-
 describe("parseCommand — action with no active draft still falls through to modify", () => {
   it("'make this warmer' on a non-drafted message routes to modify_active (renderer starts a draft)", () => {
     const focus: FocusSelection = { kind: "gmail-message", id: "m1" };
     const out = parseCommand("make this warmer", focus, draftActiveNoDraft);
     expect(out).toEqual({ kind: "modify_active", hint: "make this warmer" });
-  });
-});
-
-describe("parseCommand — jobs active context is non-modifiable today", () => {
-  it("free-text falls to chat when the job descriptor has no onModify", () => {
-    const focus: FocusSelection = { kind: "job", id: "cj-1" };
-    expect(parseCommand("tell me more about this role", focus, jobActive)).toEqual({
-      kind: "chat",
-      text: "tell me more about this role",
-    });
-  });
-
-  it("bare apply still fires", () => {
-    const focus: FocusSelection = { kind: "job", id: "cj-1" };
-    expect(parseCommand("apply to this job", focus, jobActive)).toEqual({
-      kind: "action",
-      action: "apply",
-    });
   });
 });
 
@@ -333,7 +226,6 @@ describe("makeSelection", () => {
       kind: "drive-file",
       id: "f1",
     });
-    expect(makeSelection("job", "cj-1")).toEqual({ kind: "job", id: "cj-1" });
     expect(makeSelection("bank-account", "a1")).toEqual({
       kind: "bank-account",
       id: "a1",

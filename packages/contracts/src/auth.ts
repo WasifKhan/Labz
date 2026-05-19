@@ -1,7 +1,7 @@
 // ---------- Application sign-in / session (ADR-0022) -------------------
 //
-// Waz is single-user. Sign-in is Google OAuth, restricted to a single
-// allowlisted email (`wasif.k1112@gmail.com` in production). No
+// Labz is single-user. Sign-in is Google OAuth, restricted to a single
+// allowlisted email (`labeeb.k1112@gmail.com` in production). No
 // usernames, no passwords, no anonymous mode. See ADR-0022.
 
 export interface AuthSessionResponse {

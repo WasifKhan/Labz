@@ -1,4 +1,4 @@
-import type { DriveTruthSyncResponse } from "@waz/contracts";
+import type { DriveTruthSyncResponse } from "@labz/contracts";
 
 import type { AppConfig } from "../../config.js";
 
@@ -19,14 +19,14 @@ import { auditAction } from "../permissions.js";
  * Prioritized Google Drive memory sync (ADR-0028).
  *
  * The service reads Drive metadata with parent ids, selects only the
- * hardcoded high-signal paths Wasif approved, then indexes those files
+ * hardcoded high-signal paths Labeeb approved, then indexes those files
  * into durable memory. Diary, Belief System, and Long Term are the core
  * tier: they keep full text chunks at salience 100 and, when an LLM is
  * configured, an additional dense digest for startup/retrieval.
  *
  * Hard rules:
  *   - Read-only against Drive. The integration scope is the same one
- *     Wasif granted for the Drive panel.
+ *     Labeeb granted for the Drive panel.
  *   - Files outside the ADR-0028 priority set are ignored.
  *   - Change detection uses `(file.id, file.modifiedTime)` from Drive
  *     metadata. Unchanged files are skipped.
@@ -197,7 +197,7 @@ export class DriveTruthSyncService {
   ) {}
 
   async sync(): Promise<DriveTruthSyncResponse> {
-    this.allow("waz.memory.drive-sync");
+    this.allow("labz.memory.drive-sync");
     let recordsTouched = 0;
     const folderResults: DriveTruthSyncResponse["folders"] = [];
     const corpus = await this.syncDriveCorpus();
@@ -206,7 +206,7 @@ export class DriveTruthSyncService {
     const generatedAt = new Date().toISOString();
     auditAction(this.audit, {
       actor: ACTOR,
-      actionClass: "waz.memory.drive-sync",
+      actionClass: "labz.memory.drive-sync",
       target: "drive:memory",
       outcome: "success",
       detail: {
@@ -380,7 +380,7 @@ export class DriveTruthSyncService {
           kind: f.kind,
           folderId: "",
           state: "not-configured",
-          reason: `WAZ_DRIVE_${envSuffixFor(f.kind)}_FOLDER_ID is not set; this folder is skipped.`,
+          reason: `LABZ_DRIVE_${envSuffixFor(f.kind)}_FOLDER_ID is not set; this folder is skipped.`,
           processed: 0,
           skipped: 0,
           errors: 0,
@@ -627,7 +627,7 @@ export class DriveTruthSyncService {
   ): Promise<string | null> {
     if (!this.llm?.isConfigured()) return null;
     const systemPrompt = [
-      "You are building Waz's core durable memory for Wasif.",
+      "You are building Labz's core durable memory for Labeeb.",
       "The source is one of the highest-priority personal context documents: Diary, Belief System, or Long Term.",
       "Create a dense memory map that preserves nuanced facts, beliefs, tensions, goals, relationships, timelines, recurring patterns, and cross-references.",
       "Use compact bullets. Quote exact phrases only when they carry meaning. Never invent details not present in the source.",
@@ -665,7 +665,7 @@ export class DriveTruthSyncService {
     body: string,
   ): Promise<string> {
     const systemPrompt = [
-      "You compress Wasif's personal-context documents into durable memory for Waz — AI Wasif.",
+      "You compress Labeeb's personal-context documents into durable memory for Labz — AI Labeeb.",
       f.promptHint,
       "Return ONE paragraph, at most 4 sentences, in plain prose.",
       "Quote concrete facts and standing preferences verbatim where possible.",
@@ -698,7 +698,7 @@ export class DriveTruthSyncService {
 export function driveSyncMemoryTask(service: DriveTruthSyncService): MemoryTask {
   return {
     name: "drive-sync",
-    intervalEnvKey: "WAZ_MEMORY_DRIVE_SYNC_INTERVAL_MINUTES",
+    intervalEnvKey: "LABZ_MEMORY_DRIVE_SYNC_INTERVAL_MINUTES",
     async run(): Promise<MemoryTaskOutcome> {
       const out = await service.sync();
       return {

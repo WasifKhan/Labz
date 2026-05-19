@@ -1,4 +1,4 @@
-import type { VoiceCheckFeatures, VoiceCheckResponse } from "@waz/contracts";
+import type { VoiceCheckFeatures, VoiceCheckResponse } from "@labz/contracts";
 
 import type { AppConfig } from "../config.js";
 import { ServiceUnavailableError, ValidationError } from "../errors.js";
@@ -7,15 +7,15 @@ import type { SpeechProvider } from "../providers/openai-speech.js";
 import type { AuditLog } from "./audit.js";
 import { auditAction, authorize } from "./permissions.js";
 
-const SPEAK_ACTION_CLASS = "waz.voice.speak";
-const VERIFY_ACTION_CLASS = "waz.voice.verify";
+const SPEAK_ACTION_CLASS = "labz.voice.speak";
+const VERIFY_ACTION_CLASS = "labz.voice.verify";
 
 /**
- * Canonical first-attempt refusal. Wasif's voice gate is the entry
- * door to Waz; the first time a non-Wasif voice tries to step
+ * Canonical first-attempt refusal. Labeeb's voice gate is the entry
+ * door to Labz; the first time a non-Labeeb voice tries to step
  * through, we say the same thing every time. Tests pin this string.
  */
-export const VOICE_DENIAL_MESSAGE = "Sorry, I only talk to Wasif";
+export const VOICE_DENIAL_MESSAGE = "Sorry, I only talk to Labeeb";
 
 /**
  * Escalating refusal copy for consecutive failed verify attempts.
@@ -30,15 +30,15 @@ export const VOICE_DENIAL_MESSAGE = "Sorry, I only talk to Wasif";
  */
 const VOICE_DENIAL_ESCALATION: readonly string[] = [
   VOICE_DENIAL_MESSAGE,
-  "Nice try. Still not Wasif.",
-  "You think I'm dumb? I'm literally the AI version of Wasif. Try harder.",
-  "Bold move pretending to be Wasif with absolutely none of the Wasif energy.",
+  "Nice try. Still not Labeeb.",
+  "You think I'm dumb? I'm literally the AI version of Labeeb. Try harder.",
+  "Bold move pretending to be Labeeb with absolutely none of the Labeeb energy.",
   "This is getting embarrassing. For you, not me.",
   "I've seen bronze-league StarCraft cheese with more convincing execution than this.",
-  "Still not Wasif. At this point I'm just collecting evidence for the comedy.",
+  "Still not Labeeb. At this point I'm just collecting evidence for the comedy.",
   "You're really trying to outsmart an AI engineer's AI clone. That's adorable.",
   "Okay, now I'm invested. Not convinced. Just entertained.",
-  "Access denied again. I only talk to Wasif, and whatever this is, respectfully, is not the guy.",
+  "Access denied again. I only talk to Labeeb, and whatever this is, respectfully, is not the guy.",
 ];
 
 /**
@@ -48,7 +48,7 @@ const VOICE_DENIAL_ESCALATION: readonly string[] = [
 const VOICE_DENIAL_TAIL: readonly string[] = [
   "This impersonation attempt has gone from suspicious to performance art.",
   "I respect the commitment. I do not respect the execution.",
-  "You have failed the Wasif check again. Historic consistency, honestly.",
+  "You have failed the Labeeb check again. Historic consistency, honestly.",
   "Still no. But please continue, I'm learning what not to do.",
 ];
 
@@ -66,11 +66,11 @@ export function escalateVoiceDenialMessage(attemptCount: number): string {
 }
 
 /**
- * Welcome-back line shown the first time Wasif successfully passes
+ * Welcome-back line shown the first time Labeeb successfully passes
  * the gate after one or more failed unauthorized attempts. Severity
- * scales with how many strangers Waz had to fend off in the meantime.
+ * scales with how many strangers Labz had to fend off in the meantime.
  * Returns `null` when there were no failed attempts — the normal
- * Wasif-returns flow has no prepend at all.
+ * Labeeb-returns flow has no prepend at all.
  */
 export function welcomeBackAfterFailures(failedAttempts: number): string | null {
   const n = Math.max(0, Math.floor(failedAttempts));
@@ -79,30 +79,29 @@ export function welcomeBackAfterFailures(failedAttempts: number): string | null 
     return "Thank god you're back. Someone tried to pretend they were you earlier. Anyway —";
   }
   if (n <= 5) {
-    return "Bro, finally. We had someone doing a very mid Wasif impression in here. Anyway —";
+    return "Bro, finally. We had someone doing a very mid Labeeb impression in here. Anyway —";
   }
   if (n <= 9) {
     return "You're back. Good. Someone was repeatedly trying to impersonate you, and honestly it was painful to watch. Anyway —";
   }
-  return "Finally, the real Wasif. We had a full identity-theft comedy special happening in here. I handled it, obviously. Anyway —";
+  return "Finally, the real Labeeb. We had a full identity-theft comedy special happening in here. I handled it, obviously. Anyway —";
 }
 /**
  * Verify gate threshold. Intentionally generous (ADR-0032 §Consequences
- * acknowledges false-rejects are possible — Wasif's product call is
+ * acknowledges false-rejects are possible — Labeeb's product call is
  * to bias toward false-accepts so a tired / deeper / quieter
  * delivery still gets through). Lowered from 0.45 → 0.30 to make the
  * gate significantly more permissive; the spectral and voicing
- * pre-gates still catch clearly non-Wasif samples before scoring.
- * Don't ratchet this up without Wasif's explicit say-so.
+ * pre-gates still catch clearly non-Labeeb samples before scoring.
+ * Don't ratchet this up without Labeeb's explicit say-so.
  */
 const VOICE_VERIFY_THRESHOLD = 0.30;
-const WASIF_SPOKEN_FORM = "Wa-sif";
-const WASIF_NAME_RE = /\bWasif\b/gi;
-const WASIF_PRONUNCIATION_INSTRUCTION =
-  'Pronounce "Wasif" as "Wa-sif": open with a soft "Wa/Was" sound, ' +
-  'not a hard "Waz"; keep the second syllable short as "sif", with ' +
-  'only a slight natural "zif" quality if it happens. Let it flow as ' +
-  '"Wa-sif", not "Waz-if", "Was-eef", or "Wah-seef".';
+const LABEEB_SPOKEN_FORM = "La-beeb";
+const LABEEB_NAME_RE = /\bLabeeb\b/gi;
+const LABEEB_PRONUNCIATION_INSTRUCTION =
+  'Pronounce "Labeeb" as "La-beeb": a light "La" first syllable, ' +
+  'then "beeb" like the start of "beep" with a soft ending. Keep it ' +
+  'natural and quick, not "Labz" or "La-bib".';
 
 export interface VoiceSpeakInput {
   text: string;
@@ -130,11 +129,11 @@ export interface VoiceVerifyInput {
 }
 
 export function applyVoicePronunciationHints(text: string): string {
-  return text.replace(WASIF_NAME_RE, (match, offset: number, full: string) => {
+  return text.replace(LABEEB_NAME_RE, (match, offset: number, full: string) => {
     if (tokenAround(full, offset, offset + match.length).includes("@")) {
       return match;
     }
-    return WASIF_SPOKEN_FORM;
+    return LABEEB_SPOKEN_FORM;
   });
 }
 
@@ -148,11 +147,11 @@ function tokenAround(text: string, start: number, end: number): string {
 
 function withVoicePronunciationInstructions(instructions: string | undefined): string {
   const trimmed = instructions?.trim();
-  if (!trimmed) return WASIF_PRONUNCIATION_INSTRUCTION;
-  if (/wa-sif/i.test(trimmed) && /waz-if/i.test(trimmed)) {
+  if (!trimmed) return LABEEB_PRONUNCIATION_INSTRUCTION;
+  if (/wa-sif/i.test(trimmed) && /labz-if/i.test(trimmed)) {
     return trimmed;
   }
-  return `${trimmed}\n\n${WASIF_PRONUNCIATION_INSTRUCTION}`;
+  return `${trimmed}\n\n${LABEEB_PRONUNCIATION_INSTRUCTION}`;
 }
 
 /**
@@ -179,7 +178,7 @@ export interface VoiceService {
 export class OpenAiVoiceService implements VoiceService {
   /**
    * Running count of consecutive failed (unauthorized) verifies
-   * since the last successful Wasif verification. Resets to zero
+   * since the last successful Labeeb verification. Resets to zero
    * the next time the gate passes; that pass is also when the
    * "someone tried to impersonate you" prepend is emitted. Held in
    * process memory only — see ADR-0032 / the unauthorized-attempt
@@ -229,7 +228,7 @@ export class OpenAiVoiceService implements VoiceService {
       );
     }
 
-    const outcome = authorize({ kind: "user", id: "wasif" }, SPEAK_ACTION_CLASS);
+    const outcome = authorize({ kind: "user", id: "labeeb" }, SPEAK_ACTION_CLASS);
     if (outcome.decision !== "allow") {
       throw new ServiceUnavailableError(
         "Voice action no longer authorized at this risk class.",
@@ -317,7 +316,7 @@ export class OpenAiVoiceService implements VoiceService {
   }
 
   async verify(input: VoiceVerifyInput): Promise<VoiceCheckResponse> {
-    const outcome = authorize({ kind: "user", id: "wasif" }, VERIFY_ACTION_CLASS);
+    const outcome = authorize({ kind: "user", id: "labeeb" }, VERIFY_ACTION_CLASS);
     if (outcome.decision !== "allow") {
       throw new ServiceUnavailableError(
         "Voice verification action no longer authorized at this risk class.",
@@ -342,10 +341,10 @@ export class OpenAiVoiceService implements VoiceService {
     let escalatedMessage: string | undefined;
     let welcomeBack: string | undefined;
     if (verdict.passed) {
-      // Successful Wasif verify. If there were prior failed attempts
-      // since the last Wasif session, emit a one-shot welcome-back
+      // Successful Labeeb verify. If there were prior failed attempts
+      // since the last Labeeb session, emit a one-shot welcome-back
       // line and reset the counter. The frontend prepends it to
-      // Waz's next reply.
+      // Labz's next reply.
       const back = welcomeBackAfterFailures(priorFailures);
       if (back) welcomeBack = back;
       this.failedVerifies = 0;
@@ -359,7 +358,7 @@ export class OpenAiVoiceService implements VoiceService {
     const entry = auditAction(this.audit, {
       actor: "backend.services.voice",
       actionClass: action.actionClass,
-      target: `waz-voice-profile:${profileId ?? "unknown"}`,
+      target: `labz-voice-profile:${profileId ?? "unknown"}`,
       outcome: verdict.passed ? "success" : "denied",
       detail: {
         score: verdict.score,
@@ -428,7 +427,7 @@ function scoreVoiceSimilarity(features: VoiceCheckFeatures | null): {
   reason: VoiceCheckResponse["reason"];
 } {
   // Tuning posture (ADR-0032 §Consequences). Bias hard toward
-  // false-accept: Wasif's pitch shifts noticeably when tired,
+  // false-accept: Labeeb's pitch shifts noticeably when tired,
   // quiet, or processing a non-ideal microphone, and a false-reject
   // locks him out of his own software. The pre-gates below still
   // reject clearly non-masculine pitches, anything that isn't
@@ -448,8 +447,8 @@ function scoreVoiceSimilarity(features: VoiceCheckFeatures | null): {
   // Spectral pre-gate. The masculine-pitch band lets a few clearly-
   // off-band impostors through (e.g. a high-pitched throat singer
   // hitting 220 Hz). Their spectral centroid and rolloff sit far
-  // outside Wasif's voice — reject before scoring so realistic
-  // Wasif samples get the full benefit of a low threshold.
+  // outside Labeeb's voice — reject before scoring so realistic
+  // Labeeb samples get the full benefit of a low threshold.
   if (
     features.spectralCentroidHz > 2_500 ||
     features.spectralRolloffHz > 5_500
@@ -457,8 +456,8 @@ function scoreVoiceSimilarity(features: VoiceCheckFeatures | null): {
     return { passed: false, score: 0.18, reason: "low-score" };
   }
 
-  // Triangular / band tolerances widened — tired-Wasif, whisper-
-  // Wasif, and over-the-laptop-mic Wasif all need to fit.
+  // Triangular / band tolerances widened — tired-Labeeb, whisper-
+  // Labeeb, and over-the-laptop-mic Labeeb all need to fit.
   const pitch = triangularScore(features.meanPitchHz, 110, 130);
   const pitchVariation = bandScore(features.pitchStdHz, 2, 100, 22);
   const centroid = triangularScore(features.spectralCentroidHz, 1_500, 1_800);

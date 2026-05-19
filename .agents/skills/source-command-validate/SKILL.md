@@ -1,6 +1,6 @@
 ---
 name: "source-command-validate"
-description: "Run Waz validation after implementation: tests, type checks, builds, browser checks, and safety assertions."
+description: "Run Labz validation after implementation: tests, type checks, builds, browser checks, and safety assertions."
 ---
 
 # source-command-validate

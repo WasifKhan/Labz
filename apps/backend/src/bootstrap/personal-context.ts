@@ -6,7 +6,6 @@ import type { AuditLog } from "../services/audit.js";
 import type { BankingService } from "../services/banking.js";
 import type { GoogleService } from "../services/google/index.js";
 import { IntegrationsRegistry } from "../services/integrations.js";
-import type { JobsService } from "../services/jobs.js";
 import {
   buildOrchestration,
   type OrchestrationService,
@@ -46,10 +45,9 @@ export function buildOrchestrationLayer(args: {
   config: AppConfig;
   audit: AuditLog;
   google: GoogleService;
-  jobs: JobsService;
   banking: BankingService;
 }): BuiltOrchestration {
-  const { app, config, audit, google, jobs, banking } = args;
+  const { app, config, audit, google, banking } = args;
   const weather = new WeatherService(config, audit, {
     logger: {
       info: (obj, msg) => app.log.info(obj, msg),
@@ -57,7 +55,7 @@ export function buildOrchestrationLayer(args: {
       error: (obj, msg) => app.log.error(obj, msg),
     },
   });
-  const integrations = new IntegrationsRegistry(config, google, jobs, banking);
+  const integrations = new IntegrationsRegistry(config, google, banking);
   const orchestration = buildOrchestration();
   return { weather, integrations, orchestration };
 }

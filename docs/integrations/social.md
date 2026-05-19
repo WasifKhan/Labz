@@ -2,7 +2,7 @@
 
 Read + draft + publish surfaces for Instagram, X, and YouTube via
 each platform's **official API**. Publishing is split from drafting:
-a draft is authored locally; a publish only runs when Wasif clicks
+a draft is authored locally; a publish only runs when Labeeb clicks
 Publish in the Focus Panel.
 
 This file is a **provider seam description**, not an ADR. Live
@@ -64,8 +64,8 @@ Routes live in `routes/social.ts`:
 
 | Env var                        | Notes                                                                                  |
 |--------------------------------|----------------------------------------------------------------------------------------|
-| `WAZ_SOCIAL_MOCK_PROVIDERS`    | comma-separated subset of `{instagram,x,youtube}` to run in mock mode regardless of creds |
-| `WAZ_SOCIAL_TIMEOUT_MS`        | default 10000                                                                          |
+| `LABZ_SOCIAL_MOCK_PROVIDERS`    | comma-separated subset of `{instagram,x,youtube}` to run in mock mode regardless of creds |
+| `LABZ_SOCIAL_TIMEOUT_MS`        | default 10000                                                                          |
 | `INSTAGRAM_CLIENT_ID`          |                                                                                        |
 | `INSTAGRAM_CLIENT_SECRET`      | **secret**                                                                             |
 | `INSTAGRAM_ACCESS_TOKEN`       | **secret**                                                                             |

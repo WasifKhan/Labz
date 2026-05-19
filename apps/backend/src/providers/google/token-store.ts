@@ -8,7 +8,7 @@ import { dirname } from "node:path";
  * single JSON file at `path`, written with mode `0600`. The `data/`
  * tree is git-ignored.
  *
- * This is acceptable on Wasif's laptop only. Any non-local
+ * This is acceptable on Labeeb's laptop only. Any non-local
  * environment must wait on the secrets-backend ADR (deferred-item
  * #6 in ADR-0001).
  *

@@ -3,7 +3,7 @@ import type {
   HealthPermissionState,
   HealthSummary,
   WorkoutSummary,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import type {
   ActivityWithDaily,
@@ -21,7 +21,7 @@ import type {
  */
 export class MockHealthProvider implements HealthProvider {
   readonly id = "mock" as const;
-  readonly displayName = "Waz Mock Health";
+  readonly displayName = "Labz Mock Health";
 
   constructor(_cfg: HealthProviderBaseConfig) {}
 

@@ -3,7 +3,7 @@
  *
  * Read-only view over the static {@link PeopleMemoryService} registry
  * served by `GET /api/people`. The endpoint exposes the canonical
- * relational metadata Wasif may want to inspect in the Focus Panel;
+ * relational metadata Labeeb may want to inspect in the Focus Panel;
  * it intentionally does NOT expose the per-person `joking`,
  * `private`, or `serious` packets — those are chat-system-prompt
  * material only.
@@ -27,8 +27,8 @@ export interface PersonSummary {
   /** Trait keywords that allow indirect resolution. */
   traits: string[];
   /**
-   * When true, Waz only volunteers this person's defining fact when
-   * Wasif asks directly (e.g. Rayan being the favourite cousin).
+   * When true, Labz only volunteers this person's defining fact when
+   * Labeeb asks directly (e.g. Rayan being the favourite cousin).
    */
   surfaceOnlyWhenAsked: boolean;
   /** Per-person safety notes layered on top of the persona guardrails. */

@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import type { LayerStatus, StatusResponse } from "@waz/contracts";
+import type { LayerStatus, StatusResponse } from "@labz/contracts";
 
 export async function registerStatusRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Reply: StatusResponse }>("/api/status", async () => {
@@ -10,11 +10,16 @@ export async function registerStatusRoutes(app: FastifyInstance): Promise<void> 
 
     const auth: LayerStatus = {
       name: "auth",
-      status: "stub",
-      notes:
-        "Backend-side session/authz adapter. Delegates to the runtime's " +
-        "Identity / Permissioning agent (not implemented). The static " +
-        "permission catalog in services/permissions.ts gates every action.",
+      status: config.auth.configured
+        ? "configured"
+        : config.nodeEnv === "production"
+          ? "not-configured"
+          : "stub",
+      notes: config.auth.configured
+        ? `Auth provider ${config.auth.provider} configured for ${config.auth.allowedEmail}.`
+        : config.nodeEnv === "production"
+          ? "Auth is required in production. Set AUTH_PROVIDER=google plus AUTH_GOOGLE_CLIENT_ID, AUTH_GOOGLE_CLIENT_SECRET, AUTH_SESSION_SECRET, and LABZ_ALLOWED_EMAIL."
+          : "Local development auth is open for loopback requests. Set AUTH_PROVIDER=google plus AUTH_* values to test login.",
     };
     const persistence: LayerStatus = {
       name: "persistence",
@@ -27,8 +32,8 @@ export async function registerStatusRoutes(app: FastifyInstance): Promise<void> 
       name: "llm",
       status: config.llm.openaiConfigured ? "configured" : "not-configured",
       notes: config.llm.openaiConfigured
-        ? `OpenAI configured. Authorized for /api/chat only (ADR-0003). Model: ${config.llm.openaiModel}.`
-        : "OPENAI_API_KEY not set. /api/chat returns 503.",
+        ? `Prompt provider ${config.llm.promptProvider}. OpenAI configured for /api/chat. Model: ${config.llm.openaiModel}. TTS provider: ${config.llm.ttsProvider}.`
+        : "OPENAI_API_KEY not set. /api/chat and OpenAI-backed voice return 503.",
     };
     const audit: LayerStatus = {
       name: "audit",
@@ -55,7 +60,7 @@ export async function registerStatusRoutes(app: FastifyInstance): Promise<void> 
       .map((s) => s.id);
 
     return {
-      service: "waz-backend",
+      service: "labz-backend",
       environment: config.nodeEnv,
       layers: {
         auth,

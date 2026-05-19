@@ -58,7 +58,7 @@ export interface SeedTokensOptions {
 export function seedConnectedTokens(
   options: SeedTokensOptions = {},
 ): SeededTokens {
-  const dir = mkdtempSync(join(tmpdir(), "waz-test-google-"));
+  const dir = mkdtempSync(join(tmpdir(), "labz-test-google-"));
   const tokenPath = join(dir, "tokens.json");
   const payload = {
     accessToken: options.accessToken ?? "fake-access-token",
@@ -86,7 +86,7 @@ export function seedConnectedTokens(
  * `disconnected` state but still needs a writable `tokenPath`.
  */
 export function freshTokenDir(): { dir: string; cleanup: () => void } {
-  const dir = mkdtempSync(join(tmpdir(), "waz-test-google-empty-"));
+  const dir = mkdtempSync(join(tmpdir(), "labz-test-google-empty-"));
   return {
     dir,
     cleanup: () => {

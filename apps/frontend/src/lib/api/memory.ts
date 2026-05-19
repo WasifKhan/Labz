@@ -4,7 +4,7 @@ import type {
   MemoryListResponse,
   MemoryUpsertRequest,
   MemoryUpsertResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { request } from "./_client";
 

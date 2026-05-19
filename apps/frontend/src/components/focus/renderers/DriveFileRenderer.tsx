@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type {
   DriveFileDetail,
   DriveFilePreview,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { api, errorMessage, type Loadable } from "../../../lib/api";
 import { formatBytes } from "../../../lib/util";
@@ -200,7 +200,7 @@ function PreviewPanel({
             src={inlineUrl}
             title={`Preview of ${fileName}`}
             // No `allow` attribute: the inline frame must not request
-            // the camera, microphone, etc. on Wasif's behalf.
+            // the camera, microphone, etc. on Labeeb's behalf.
           />
         ) : (
           // Images render inside an <img> so the browser respects the

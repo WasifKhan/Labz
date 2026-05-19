@@ -2,7 +2,7 @@ import type {
   DriveFileDetailResponse,
   DriveFilePreviewResponse,
   DriveSnippetsResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { GoogleCalendarReadService } from "./calendar-read.js";
 import {

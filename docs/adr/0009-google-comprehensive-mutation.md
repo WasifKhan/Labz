@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-05-14
-- **Owner:** Wasif
+- **Owner:** Labeeb
 
 ## Context
 
@@ -17,15 +17,15 @@ actual content the operator is about to commit** (ADR-0006 §3).
 
 The product aspiration in the root [`CLAUDE.md` §1](../../CLAUDE.md)
 is a "persistent, multi-agent personal AI operating system" that can
-actually take action on Wasif's behalf. The narrow surfaces in
-ADR-0004 and ADR-0006 do not get us there: Waz can read Wasif's
+actually take action on Labeeb's behalf. The narrow surfaces in
+ADR-0004 and ADR-0006 do not get us there: Labz can read Labeeb's
 inbox, calendar, drive, docs, and contacts, and it can send a single
 plain-text email — but it cannot reply with a label change, cannot
 create or move a calendar event, cannot edit a Doc, cannot rename or
 delete a file, cannot update a contact. Every other useful surface
 sits behind §12 of the root `CLAUDE.md`.
 
-The live state today reinforces the need: Wasif's existing
+The live state today reinforces the need: Labeeb's existing
 `GOOGLE_REFRESH_TOKEN` in his local `.env` was minted against the
 wider scope set (`gmail.modify`, full `calendar`, full `drive`) before
 this ADR was written. At bootstrap that token is **rejected** by
@@ -94,7 +94,7 @@ and is classified per
 | `google.gmail.send.execute`                                     | **high**   | irreversible                    | **yes**        | Unchanged from ADR-0006. Coexists under `gmail.modify` but classification does not change. |
 | `google.calendar.event.create`                                  | medium | reversible                          | no             | Create a new event on a calendar owned by the connected account.            |
 | `google.calendar.event.modify` (attendees = {self})             | medium | reversible                          | no             | Modify time, location, description, or self-only attendee on an event.      |
-| `google.calendar.event.modify` (any non-Wasif attendee)         | **high**   | reversible-but-visible          | **yes**        | Any modify that touches an event with attendees other than Wasif. External invitees see the edit; that is the reason for the tier split. |
+| `google.calendar.event.modify` (any non-Labeeb attendee)         | **high**   | reversible-but-visible          | **yes**        | Any modify that touches an event with attendees other than Labeeb. External invitees see the edit; that is the reason for the tier split. |
 | `google.calendar.event.delete`                                  | **high**   | irreversible                    | **yes**        | Permanent delete; cancellation notices may go out.                          |
 | `google.drive.file.create`                                      | medium | reversible                          | no             | Create a new Drive file owned by the connected account.                     |
 | `google.drive.file.update-content`                              | medium | reversible (revision history)       | no             | Replace or append file content; prior revision recoverable.                 |
@@ -143,7 +143,7 @@ ADR-0006 §3 generalized to every mutating action class in this ADR:
 
 Standing approvals are forbidden for any class flagged "fresh
 approval: yes". Approvals for med-risk classes may be standing if and
-only if Wasif issues a time-bounded, scope-bounded standing approval
+only if Labeeb issues a time-bounded, scope-bounded standing approval
 per root [`CLAUDE.md` §5.2](../../CLAUDE.md) and §5.4. This ADR does
 not pre-grant any standing approval.
 
@@ -160,7 +160,7 @@ the approval-gate posture in §3 above. Items not listed remain
 | Deleting email                                                       | Lifted for `google.gmail.message.trash` (medium, reversible, no fresh approval) and `google.gmail.message.delete` (high, irreversible, fresh approval).                                         |
 | Deleting files                                                       | Lifted for `google.drive.file.delete` (high, irreversible, fresh approval).                                                                                                                    |
 | Deleting calendar events                                             | Lifted for `google.calendar.event.delete` (high, irreversible, fresh approval).                                                                                                                |
-| Modifying calendar commitments                                       | Lifted for `google.calendar.event.modify`, with the attendee-tier split in §2: self-only modifications are medium; any modification on an event with non-Wasif attendees is high + fresh.       |
+| Modifying calendar commitments                                       | Lifted for `google.calendar.event.modify`, with the attendee-tier split in §2: self-only modifications are medium; any modification on an event with non-Labeeb attendees is high + fresh.       |
 | Sharing personal information with any external service               | Lifted **only** for `google.drive.permission.modify` (high + fresh). No other action class in this ADR shares data with external parties. ACL changes are the sole authorized sharing surface. |
 | Posting publicly or replying publicly on any platform                | **Not lifted.** §12-blocked.                                                                                                                                                                   |
 | Applying to jobs                                                     | **Not lifted.** §12-blocked.                                                                                                                                                                   |
@@ -178,8 +178,8 @@ action class in §2. Each mutation emits a five-event chain:
 
 ```
 <action_class>.prepare           (attempt, validation outcome)
-waz.approvals.issued             (approval id, action class, target)
-waz.approvals.granted | denied   (approver identity, timestamp)
+labz.approvals.issued             (approval id, action class, target)
+labz.approvals.granted | denied   (approver identity, timestamp)
 <action_class>.execute           (attempt)
 <action_class>.execute           (outcome: success / failure, provider id)
 ```
@@ -221,7 +221,7 @@ above.
 
 Unchanged from [ADR-0004 §4–§5](./0004-google-oauth-foundation.md).
 The foundation-slice file-based store (`data/google-tokens.json`,
-mode `0600`, gitignored) remains acceptable on Wasif's laptop only.
+mode `0600`, gitignored) remains acceptable on Labeeb's laptop only.
 The secrets-backend ADR ([ADR-0001](./0001-decisions-deferred.md)
 item #6) remains a hard release blocker for any non-local
 environment. The `GOOGLE_REFRESH_TOKEN` env-var bootstrap path from
@@ -229,11 +229,11 @@ ADR-0004 §5 continues to work; once this ADR is `Accepted` and the
 allowlist in
 [`apps/backend/src/providers/google/scopes.ts`](../../apps/backend/src/providers/google/scopes.ts)
 is updated to match §1, the wider-scoped refresh token already in
-Wasif's `.env` will be accepted by the scope check at bootstrap.
+Labeeb's `.env` will be accepted by the scope check at bootstrap.
 
 ### 7. Current state recorded
 
-At the time this ADR is drafted, Wasif's local `.env` contains a
+At the time this ADR is drafted, Labeeb's local `.env` contains a
 refresh token minted against `gmail.modify`, full `calendar`, and
 full `drive`. Bootstrap rejects it with `OAuthScopeWidenedError`.
 That rejection is the safety property in root
@@ -258,7 +258,7 @@ unblocks.
 - Modifying Docs documents, with revision-history as the rollback
   surface.
 - Creating, modifying, and (fresh-approval) deleting Contacts.
-- The wider-scoped refresh token already in Wasif's `.env` becomes
+- The wider-scoped refresh token already in Labeeb's `.env` becomes
   acceptable to the bootstrap allowlist (per §7).
 - A coherent approval-gate UX exercise: every mutation surface
   follows the same `prepare → approval → execute` shape, with the
@@ -275,7 +275,7 @@ unblocks.
 - Batch or scheduled mutations of any kind. Auto-running background
   workers that take external actions remain root
   [`CLAUDE.md` §12](../../CLAUDE.md)-blocked.
-- Multi-account support. One Google account per Waz instance is
+- Multi-account support. One Google account per Labz instance is
   still the model.
 - Google Maps and the location-history APIs. ADR-0004 §2's deferral
   is preserved.
@@ -388,16 +388,16 @@ not treat any of these as edited by this ADR:
   the document fragmentation.
 - **Stay read-only and route writes through user actions in
   third-party UIs.** Rejected: this defeats the operating-system
-  aspiration in root [`CLAUDE.md` §1](../../CLAUDE.md). If Waz can
+  aspiration in root [`CLAUDE.md` §1](../../CLAUDE.md). If Labz can
   only suggest, the approval-gate machinery is a UI affordance, not
   an actual action surface. Recorded for posterity in case a future
   decision retreats this far.
-- **Use Workspace domain-wide delegation.** Rejected: Waz is a
+- **Use Workspace domain-wide delegation.** Rejected: Labz is a
   single-user system per
-  [ADR-0007](./0007-wasif-first-identity.md). DWD is a Workspace
+  [ADR-0007](./0007-labeeb-first-identity.md). DWD is a Workspace
   admin construct designed for service accounts acting across a
   domain; using it would massively widen the threat model (any
-  user in the domain becomes impersonatable by Waz) with zero
+  user in the domain becomes impersonatable by Labz) with zero
   benefit. The user-consent OAuth flow from ADR-0004 §6 stays.
 - **Audit-log the full diff bodies for Docs / Calendar / Drive
   modifies.** Rejected for the reason in §5: the audit-log
@@ -417,7 +417,7 @@ not treat any of these as edited by this ADR:
 
 ## Open follow-ups
 
-- Accept this ADR (Wasif's explicit decision; status remains
+- Accept this ADR (Labeeb's explicit decision; status remains
   `Proposed` until then).
 - Land the downstream doc and code updates listed under "Docs
   updated as part of this ADR" — each gated by the usual

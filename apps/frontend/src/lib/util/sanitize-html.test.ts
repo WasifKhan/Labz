@@ -126,11 +126,11 @@ describe("decodeHtmlEntities", () => {
     expect(decodeHtmlEntities("&#x41;&#x42;")).toBe("AB");
   });
 
-  it("matches the Greenhouse double-encoded shape", () => {
-    const greenhouse =
+  it("matches a provider double-encoded shape", () => {
+    const encodedHtml =
       `&lt;div class=&quot;content-intro&quot;&gt;` +
       `&lt;h2&gt;&lt;strong&gt;About Anthropic&lt;/strong&gt;&lt;/h2&gt;`;
-    const decoded = decodeHtmlEntities(greenhouse);
+    const decoded = decodeHtmlEntities(encodedHtml);
     expect(decoded).toContain('<h2><strong>About Anthropic</strong></h2>');
     expect(decoded).toContain('class="content-intro"');
     // And the result, fed back through the sanitizer, renders cleanly.

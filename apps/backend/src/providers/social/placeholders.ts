@@ -5,7 +5,7 @@ import type {
   SocialMessage,
   SocialPlatform,
   SocialPost,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import type {
   OAuthSocialProviderConfig,
@@ -16,7 +16,7 @@ import type {
 /**
  * Real-provider placeholders for Instagram, X, and YouTube. Each
  * satisfies the `SocialProvider` interface so the service layer can
- * swap to them once Wasif authorises the integration. Until then:
+ * swap to them once Labeeb authorises the integration. Until then:
  *
  *   - `describeState` reports the missing-credential state with the
  *     env var to set.

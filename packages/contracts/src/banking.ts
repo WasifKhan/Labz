@@ -14,7 +14,7 @@ export type BankingConfigurationState =
   | "ready"; // credentials present and at least one access token loaded
 
 /**
- * Account subtype categories Waz cares about for the home-page card.
+ * Account subtype categories Labz cares about for the home-page card.
  * Provider-specific subtypes (e.g. Plaid's "checking", "savings",
  * "credit card") are mapped onto these.
  */
@@ -31,7 +31,7 @@ export interface BankAccount {
   provider: BankingProviderId;
   /** Provider-side id. Treated as sensitive (used to fetch balances). */
   providerAccountId: string;
-  /** Stable Waz-side id; opaque to clients. */
+  /** Stable Labz-side id; opaque to clients. */
   id: string;
   /** Institution display name (e.g. "CIBC"). */
   institutionName: string;
@@ -39,7 +39,7 @@ export interface BankAccount {
   accountName: string;
   /** Provider-reported account type (e.g. "depository", "credit"). */
   accountType: string;
-  /** Provider-reported subtype mapped onto Waz's kind. */
+  /** Provider-reported subtype mapped onto Labz's kind. */
   kind: BankAccountKind;
   /** Last 4 digits if provider exposed them; never the full PAN/account. */
   mask: string | null;

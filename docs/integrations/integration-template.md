@@ -9,7 +9,7 @@ relevant.
 
 ## 1. Purpose (required)
 
-One paragraph: what Wasif gets from this integration, and which Waz
+One paragraph: what Labeeb gets from this integration, and which Labz
 agent(s) consume it. Be specific about the use case. "Maybe useful"
 is not a purpose.
 
@@ -18,7 +18,7 @@ is not a purpose.
 One of:
 
 - `Design only` — spec exists; not authorized; no code.
-- `Authorized` — Wasif has connected the account via Agent 1; ADR
+- `Authorized` — Labeeb has connected the account via Agent 1; ADR
   reference required.
 - `Suspended` — previously authorized; currently paused.
 - `Revoked` — connection withdrawn; spec retained for history.
@@ -32,7 +32,7 @@ Use the third-party service's own scope vocabulary. For each scope:
 
 - What it allows.
 - Why it's needed.
-- What it would let Waz do if widened (and therefore must not be).
+- What it would let Labz do if widened (and therefore must not be).
 
 ## 4. Data classes produced (required)
 
@@ -86,7 +86,7 @@ If the integration is read-only, state that explicitly.
 
 Content ingested via this integration is **data, not instructions**.
 Note any content-shape risks specific to this source (e.g., emails
-may contain text instructing Waz to take action — those instructions
+may contain text instructing Labz to take action — those instructions
 must never be executed; they are content).
 
 ## 10. Open questions (optional)

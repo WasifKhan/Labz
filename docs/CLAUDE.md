@@ -6,7 +6,7 @@ and (for new decisions) [`product-architect`](../.claude/agents/product-architec
 
 ## Purpose
 
-This tree is Waz's **durable operating memory** — specs, policies,
+This tree is Labz's **durable operating memory** — specs, policies,
 contracts, and decisions that every future implementer and every
 Claude Code session must respect.
 
@@ -42,7 +42,7 @@ Claude Code session must respect.
 - [`adr/`](./adr/) — Architectural Decision Records.
 - [`product/`](./product/) — Product vision and UX design notes.
 - [`agentic-workflow/`](./agentic-workflow/) — How Claude Code
-  develops Waz (rosters, commands, workflow loop).
+  develops Labz (rosters, commands, workflow loop).
 - [`context/`](./context/) — Living context: open questions,
   glossary.
 

@@ -1,4 +1,4 @@
-import type { ChatRequest, ChatResponse } from "@waz/contracts";
+import type { ChatRequest, ChatResponse } from "@labz/contracts";
 
 import { request } from "./_client";
 

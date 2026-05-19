@@ -10,7 +10,7 @@ import type {
   SocialMessagesResponse,
   SocialProviderStatusResponse,
   SocialSummaryResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 /**
  * Social media routes. Reads are GET; draft creation and publishing

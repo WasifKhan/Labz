@@ -5,7 +5,7 @@ import type {
   GmailSnippetsResponse,
   GoogleStatusResponse,
   IntegrationDescriptor,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { api, errorMessage, type Loadable } from "../../../lib/api";
 import { formatRelative } from "../../../lib/util";

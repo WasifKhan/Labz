@@ -2,11 +2,11 @@
 
 - **Status:** Accepted
 - **Date:** 2026-05-13
-- **Owner:** Wasif
+- **Owner:** Labeeb
 
 ## Context
 
-Waz is being initialized as a Claude-ready repository for a
+Labz is being initialized as a Claude-ready repository for a
 multi-agent personal AI operating system. The product concept,
 agentic architecture, security/permissioning rules, memory model,
 risk model, and approval workflow have been written down as durable
@@ -27,7 +27,7 @@ is written:
 3. Deployment target (local-first, cloud, hybrid).
 4. Notification / approval surface (mobile push, dedicated app,
    email, terminal, mixed).
-5. Identity model beyond single-user (Wasif). Multi-device is a
+5. Identity model beyond single-user (Labeeb). Multi-device is a
    separate question.
 6. Secrets backend.
 7. Background-execution runtime and scheduler.
@@ -54,7 +54,7 @@ requires its own ADR before becoming `Authorized` (see
 ## Alternatives considered
 
 - **Pick everything up-front.** Rejected: premature commitment to a
-  stack would either constrain Wasif's later choices or be quietly
+  stack would either constrain Labeeb's later choices or be quietly
   ignored once real implementation began.
 - **Leave the deferrals undocumented.** Rejected: future Claude
   sessions need an explicit list of "do not invent" items, not

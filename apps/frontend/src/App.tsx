@@ -7,11 +7,11 @@ import { StartupVoiceGate } from "./components/startup";
 import { useAuth } from "./lib/hooks";
 import { LoginScreen } from "./components/auth/LoginScreen";
 import { AccessDeniedScreen } from "./components/auth/AccessDeniedScreen";
-import { WazHome } from "./components/home/WazHome";
+import { LabzHome } from "./components/home/LabzHome";
 
 // ---- ADR-0022: auth gate ----
 //
-// Public-but-private hosting: the Waz home page is mounted only
+// Public-but-private hosting: the Labz home page is mounted only
 // when the request carries a valid session cookie. `/login` and
 // `/access-denied` are the two public paths. Unauthenticated
 // requests anywhere else fall back to the login screen.
@@ -27,14 +27,14 @@ export function App(): JSX.Element {
   const reason = params.get("reason");
 
   if (auth.status === "loading") {
-    return <div className="auth-loading">Loading Waz…</div>;
+    return <div className="auth-loading">Loading Labz…</div>;
   }
 
   if (auth.status === "error") {
     return (
-      <main className="auth-screen" aria-label="Waz backend unreachable">
+      <main className="auth-screen" aria-label="Labz backend unreachable">
         <div className="auth-card">
-          <div className="auth-brand" aria-hidden="true">Waz</div>
+          <div className="auth-brand" aria-hidden="true">Labz</div>
           <h1 className="auth-title">Backend unreachable</h1>
           <p className="auth-sub">{auth.message}</p>
           <button
@@ -72,7 +72,7 @@ export function App(): JSX.Element {
 
   return (
     <StartupVoiceGate>
-      <WazHome />
+      <LabzHome />
     </StartupVoiceGate>
   );
 }

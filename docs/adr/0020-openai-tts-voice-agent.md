@@ -1,15 +1,15 @@
-# ADR-0020 — OpenAI TTS as Waz's neural-TTS provider
+# ADR-0020 — OpenAI TTS as Labz's neural-TTS provider
 
 - **Status:** Superseded by [ADR-0029](./0029-elevenlabs-default-tts.md) (2026-05-16)
 - **Date:** 2026-05-15
-- **Owner:** product-architect (authorized in-session by Wasif)
+- **Owner:** product-architect (authorized in-session by Labeeb)
 
 > **Superseded.** The provider / model / voice defaults in this ADR
-> are no longer authoritative — Waz's default neural-TTS path is
+> are no longer authoritative — Labz's default neural-TTS path is
 > [ADR-0029](./0029-elevenlabs-default-tts.md) (ElevenLabs via
 > auto-detect, OpenAI as the explicit fallback). Everything else in
 > this ADR — route shape (`POST /api/voice/speak`), audit posture,
-> risk class (`waz.voice.speak`), startup readiness gate,
+> risk class (`labz.voice.speak`), startup readiness gate,
 > no-cloned-voice rule, no-background-TTS rule — carries forward
 > unchanged. Read this ADR for the *why* behind the voice surface;
 > read ADR-0029 for what runs today.
@@ -18,7 +18,7 @@
 
 Web Speech (the browser's built-in `SpeechSynthesis` API) is the only
 TTS adapter active in `apps/frontend/src/lib/voice/`. After two
-profile tuning passes Wasif's reaction was unambiguous:
+profile tuning passes Labeeb's reaction was unambiguous:
 
 1. The Web Speech voices read British by default on macOS / iOS.
    Fixed in `voice/profile.ts` + the `webSpeech.ts` locale filter.
@@ -30,7 +30,7 @@ profile tuning passes Wasif's reaction was unambiguous:
 The `ServerTtsAdapter` placeholder has been in the tree since the
 initial voice slice landed; the file header explicitly says: "A
 higher-quality, consistent voice would route through the backend: a
-typed contract in `@waz/contracts` (`POST /api/voice/speak` → audio
+typed contract in `@labz/contracts` (`POST /api/voice/speak` → audio
 stream), an integration spec under `docs/integrations/`, and an ADR
 pinning the provider." This ADR is that ADR.
 
@@ -46,7 +46,7 @@ this ADR is required.
 
 ## Decision
 
-Authorize a third OpenAI consumer: the Waz voice agent. Concretely:
+Authorize a third OpenAI consumer: the Labz voice agent. Concretely:
 
 1. **New backend endpoint** `POST /api/voice/speak` in
    `apps/backend/src/routes/voice.ts`, served by
@@ -61,7 +61,7 @@ Authorize a third OpenAI consumer: the Waz voice agent. Concretely:
    `VoiceProfile.stylePrompt` is wired into it verbatim. Model is
    overridable via `OPENAI_TTS_MODEL`.
 
-3. **Default voice: `ballad`** (changed from `ash` after Wasif's
+3. **Default voice: `ballad`** (changed from `ash` after Labeeb's
    feedback that `ash` reads "clear assistant" rather than chill).
    `ballad` is OpenAI's warmer, storyteller-style masculine voice and
    pairs better with the `chill-toronto` persona's unhurried,
@@ -73,12 +73,12 @@ Authorize a third OpenAI consumer: the Waz voice agent. Concretely:
    only the public OpenAI catalog. Root §6 (anti-invention) and §5.3
    (no impersonation) hold.
 
-4. **Risk-classification.** A new action `waz.voice.speak` is added
+4. **Risk-classification.** A new action `labz.voice.speak` is added
    to `services/permissions.ts`, classified **low / reversible /
    no-fresh-approval**. TTS reads a string and returns audio bytes;
    it modifies no external state, sends no message, and creates no
    user-visible side effect outside the local browser audio output.
-   This matches the existing `waz.chat.test` classification.
+   This matches the existing `labz.chat.test` classification.
 
 5. **Audit.** Every call appends an audit entry (`actor =
    backend.services.voice`, `target =
@@ -105,7 +105,7 @@ Authorize a third OpenAI consumer: the Waz voice agent. Concretely:
    state for permission-needed, audio-blocked/user-gesture-required,
    provider-failure, playback-failure, no-adapter, or unknown-failure.
    On autoplay block, the server adapter keeps the already-fetched
-   audio so the "Enable Waz voice" click can retry playback from the
+   audio so the "Enable Labz voice" click can retry playback from the
    browser's user activation instead of starting over after the
    activation window has expired.
 
@@ -123,7 +123,7 @@ Authorize a third OpenAI consumer: the Waz voice agent. Concretely:
 
 ## Consequences
 
-- Wasif's voice spend now includes per-call TTS usage on top of
+- Labeeb's voice spend now includes per-call TTS usage on top of
   chat. Both are billed under the same key.
 - `apps/backend/CLAUDE.md` §2 must be updated to enumerate
   `/api/voice/speak` as the third authorized OpenAI consumer.
@@ -138,12 +138,12 @@ Authorize a third OpenAI consumer: the Waz voice agent. Concretely:
   rather than gating this change.
 - The frontend `VoiceProfile.stylePrompt` is now load-bearing — it
   drives every utterance's delivery direction. Future tuning of
-  Waz's voice character happens in the profile, not in code that
+  Labz's voice character happens in the profile, not in code that
   consumes it.
-- The persona is named `waz.chill-toronto.v1` and is now mirrored
+- The persona is named `labz.chill-toronto.v1` and is now mirrored
   on the backend (`apps/backend/src/services/persona.ts`) so the
   *written* tone (chill Toronto friend, light banter, anti-corporate
-  openers) is injected into Waz's chat system prompt. The two ids
+  openers) is injected into Labz's chat system prompt. The two ids
   move together: a character change bumps both the persona module
   and the frontend `VoiceProfile.id`.
 - Web Speech remains shipped (locale filter + hint list intact) for
@@ -151,7 +151,7 @@ Authorize a third OpenAI consumer: the Waz voice agent. Concretely:
   `OPENAI_API_KEY` is unset.
 - Startup voice is no longer best-effort. Post-startup acknowledgements
   still must not throw into chat or renderer action paths, but initial
-  load blocks at the voice recovery UI until Waz can actually play
+  load blocks at the voice recovery UI until Labz can actually play
   speech or the blocker is clearly surfaced.
 
 ## Alternatives considered
@@ -166,7 +166,7 @@ Authorize a third OpenAI consumer: the Waz voice agent. Concretely:
 - **Keep tuning Web Speech.** Already done twice; the platform's
   newsreader bias is the ceiling, not the tuning.
 - **Custom-cloned voice (any provider).** Rejected outright by §5.3
-  and §6 — Waz does not impersonate any specific person, and no
+  and §6 — Labz does not impersonate any specific person, and no
   cloned voice is or will be supported. Public-figure references
   (Drake / Toronto cadence) remain stylistic shorthand only and do
   not appear in any code, doc, or audit field.

@@ -3,15 +3,15 @@
 - **Status:** Accepted
 - **Date:** 2026-05-15
 - **Owner:** product-architect
-- **Supersedes / extends:** [ADR-0021](./0021-persistent-memory-and-wasif-transparency.md) §"Open follow-ups"
+- **Supersedes / extends:** [ADR-0021](./0021-persistent-memory-and-labeeb-transparency.md) §"Open follow-ups"
 
 ## Context
 
-[ADR-0021](./0021-persistent-memory-and-wasif-transparency.md) lands
+[ADR-0021](./0021-persistent-memory-and-labeeb-transparency.md) lands
 the persistent memory subsystem with deliberately simple retrieval:
 case-insensitive substring scoring + recency + salience. That works
 when the user's query and the stored record share literal words, and
-falls apart the moment Wasif paraphrases ("how's the job hunt going?"
+falls apart the moment Labeeb paraphrases ("how's the job hunt going?"
 should match `"jobs.target.role"` even though no word overlaps).
 
 The ADR-0021 acceptance condition explicitly named embeddings as an
@@ -31,7 +31,7 @@ The dimensions we need to fix:
 
 ## Decision
 
-Waz adds a server-side embedding-based semantic retrieval layer on
+Labz adds a server-side embedding-based semantic retrieval layer on
 top of the existing `MemoryStoreService.retrieve()` seam.
 
 ### 1. Embedding provider
@@ -114,9 +114,9 @@ Three new action classes, all low-risk + no fresh approval:
 
 | Class                          | Purpose                                                    |
 |--------------------------------|------------------------------------------------------------|
-| `waz.memory.embed.write`       | Persist or overwrite a record's embedding row.             |
-| `waz.memory.embed.read`        | Read embeddings (used internally by retrieve).             |
-| `waz.memory.embed.backfill`    | One-shot backfill across the corpus.                       |
+| `labz.memory.embed.write`       | Persist or overwrite a record's embedding row.             |
+| `labz.memory.embed.read`        | Read embeddings (used internally by retrieve).             |
+| `labz.memory.embed.backfill`    | One-shot backfill across the corpus.                       |
 
 Audit entries record record-id, model, dim, byte count — never the
 vector or the source content. No new sensitive data class is
@@ -127,12 +127,12 @@ introduced; embeddings derive from data already governed by the
 
 | Env var                                  | Default                       | Purpose                                              |
 |------------------------------------------|-------------------------------|------------------------------------------------------|
-| `WAZ_MEMORY_EMBEDDINGS`                  | `"true"`                      | Master toggle. `"false"` keeps lexical-only retrieval. |
+| `LABZ_MEMORY_EMBEDDINGS`                  | `"true"`                      | Master toggle. `"false"` keeps lexical-only retrieval. |
 | `OPENAI_EMBEDDING_MODEL`                 | `text-embedding-3-small`      | OpenAI model id.                                       |
 | `OPENAI_EMBEDDING_DIM`                   | `1536`                        | Sanity-check; mismatched dims refuse to store.        |
 | `OPENAI_EMBEDDING_TIMEOUT_MS`            | `15000`                       | Per-batch timeout.                                     |
-| `WAZ_MEMORY_EMBED_BATCH_SIZE`            | `16`                          | Max texts per OpenAI call.                             |
-| `WAZ_MEMORY_RETRIEVE_COSINE_WEIGHT`      | `50`                          | Embedding-similarity weight in the blended score.     |
+| `LABZ_MEMORY_EMBED_BATCH_SIZE`            | `16`                          | Max texts per OpenAI call.                             |
+| `LABZ_MEMORY_RETRIEVE_COSINE_WEIGHT`      | `50`                          | Embedding-similarity weight in the blended score.     |
 
 ## Consequences
 

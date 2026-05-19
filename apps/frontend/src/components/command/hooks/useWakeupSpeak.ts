@@ -28,7 +28,7 @@ interface UseWakeupSpeakOptions {
   ttsSupported: boolean;
   /**
    * Called once when the greeting first becomes non-null to install
-   * it in the header's reply slot. The caller (WazHeader) is
+   * it in the header's reply slot. The caller (LabzHeader) is
    * responsible for actually rendering the greeting line.
    */
   onShowGreeting: (text: string) => void;
@@ -50,7 +50,7 @@ interface UseWakeupSpeakOptions {
  * here silently rejects. Defer the utterance to the first
  * interaction (pointer / key / touch) so the line is actually
  * heard. The voice-status subscription separately surfaces a
- * "Tap to enable Waz voice" button if autoplay is observed as
+ * "Tap to enable Labz voice" button if autoplay is observed as
  * blocked, giving the user an explicit recovery path.
  */
 export function useWakeupSpeak({

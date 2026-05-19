@@ -7,7 +7,7 @@
 Actions that are:
 
 - **Read-only** with respect to external systems, OR
-- Confined to Waz's internal state, AND
+- Confined to Labz's internal state, AND
 - Fully reversible or no-effect, AND
 - Not involving Sensitive-class data.
 
@@ -16,7 +16,7 @@ Examples (illustrative; none authorized to run yet):
 - Summarize an authorized inbox view.
 - Organize internal task records.
 - Generate a draft that is never sent.
-- Produce a daily briefing for Wasif.
+- Produce a daily briefing for Labeeb.
 
 **Policy:** May execute without per-action approval. Always audit-logged.
 
@@ -26,18 +26,18 @@ Actions that:
 
 - Change personal state but are **reversible** or **low-impact**, OR
 - Involve Personal- or Communications-class data, OR
-- Modify Waz's own operational configuration in ways that affect
+- Modify Labz's own operational configuration in ways that affect
   future behavior.
 
 Examples:
 
 - Move an email to a folder.
-- Reschedule a calendar event between Wasif's own slots.
-- Star or save a job listing for review.
-- Adjust a notification preference within a category Wasif has
+- Reschedule a calendar event between Labeeb's own slots.
+- Save an article or reference for later review.
+- Adjust a notification preference within a category Labeeb has
   enabled.
 
-**Policy:** Approval required, **unless** Wasif has issued a current,
+**Policy:** Approval required, **unless** Labeeb has issued a current,
 scope-matching standing approval for the action class. Always
 audit-logged. Standing approvals are time-bounded and revocable.
 
@@ -62,15 +62,10 @@ Actions that are any of:
 Caching is not permitted. Standing approvals do not cover this class.
 Always audit-logged with full context.
 
-**Named carve-out — `jobs.application.*`
-([ADR-0010](../adr/0010-one-click-job-apply.md)).** The
-`jobs.application.apply` and `jobs.application.submit` action
-classes are reclassified to **low-risk** and do **not** require a
-fresh approval. The substantive safety guarantee for the apply flow
-is the §12 code-level deferral of the real third-party POST, not the
-approval gate. Every other historically-high-risk action class
-retains its fresh-approval requirement. The carve-out is named and
-scoped — it does **not** generalise.
+Labz has no job-application, ATS submission, or CAPTCHA-solver
+carve-out. Future browser automation or external submission work
+must receive a Labz-specific ADR and risk classification before code
+is added.
 
 ## 2. How to classify
 
@@ -82,7 +77,7 @@ scoped — it does **not** generalise.
    high-impact irreversibility, high.
 4. **Could a mistake be visible to other people?** (publish,
    communicate, apply, post) — high.
-5. **Could a mistake cost money or commit Wasif to something?** —
+5. **Could a mistake cost money or commit Labeeb to something?** —
    high.
 6. **Could the same action, repeated by mistake, cause harm?** —
    raise the class.
@@ -101,15 +96,12 @@ classification that turns out to be wrong is a safety incident.
 | Reschedule a personal calendar block (no attendees)   | Medium   |
 | Send the drafted email                                | High     |
 | Reply publicly to a social media post                 | High     |
-| Apply to a job posting (one-click; ADR-0010 carve-out) | **Low**  |
-| Real third-party POST against an ATS submit endpoint  | Blocked  |
-| Auto-solve a CAPTCHA inside a jobs.application.apply (ADR-0019 Band A) | **Medium** (consent inherited from parent) |
 | Delete an email or thread                             | High     |
 | Reschedule a meeting that has external attendees      | High     |
 | Read full inbox content beyond what a workflow needs  | High     |
 | Save an article reference to a personal reading list  | Low      |
 | Change a connected account's notification settings    | High     |
-| Buy something on Wasif's behalf                       | High     |
+| Buy something on Labeeb's behalf                       | High     |
 
 (This table is intentionally short — it sets defaults. Real
 classifications live in each integration spec.)
@@ -138,7 +130,7 @@ the Task Execution agent's authorized-classes list at
 | `google.gmail.send.execute` *(from ADR-0006)*         | High     | Irreversible                        | **Yes**        |
 | `google.calendar.event.create`                        | Medium   | Reversible                          | No             |
 | `google.calendar.event.modify` (attendees `= {self}`) | Medium   | Reversible                          | No             |
-| `google.calendar.event.modify.shared` (any non-Wasif attendee) | High | Reversible-but-visible        | **Yes**        |
+| `google.calendar.event.modify.shared` (any non-Labeeb attendee) | High | Reversible-but-visible        | **Yes**        |
 | `google.calendar.event.delete`                        | High     | Irreversible                        | **Yes**        |
 | `google.drive.file.create`                            | Medium   | Reversible                          | No             |
 | `google.drive.file.update-content`                    | Medium   | Reversible (revision history)       | No             |
@@ -155,7 +147,7 @@ the Task Execution agent's authorized-classes list at
 
 Authorized by
 [`../adr/0030-gmail-attachments.md`](../adr/0030-gmail-attachments.md).
-The upload endpoint terminates inside the Waz backend and never
+The upload endpoint terminates inside the Labz backend and never
 touches Google; it stages user-supplied bytes in process memory
 under an opaque per-session handle that the send /
 draft-create prepare legs later reference by id. The action class
@@ -184,35 +176,10 @@ existing fresh-approval posture unchanged; the approval payload
 now additionally includes each attachment's `filename`,
 `contentType`, `size`, and `sha256Prefix`.
 
-### CAPTCHA-solver action class (ADR-0019 Band A)
+### CAPTCHA-solver action classes
 
-Authorized by
-[`../adr/0019-automated-captcha-resolution.md`](../adr/0019-automated-captcha-resolution.md)
-under **Band A** (`jobs.application.*` only). Bands B and C remain
-unaccepted. The solver fires only as a sub-step of an already-
-authorized apply attempt; consent is inherited from the parent
-action and a fresh approval is **not** requested. The medium-risk
-classification reflects the third-party state change a solve
-produces (a token is issued against Wasif's solver account) plus
-the audit shape spelled out in
-[`../security/audit-logging.md`](../security/audit-logging.md).
-
-| Action class         | Class  | Reversibility | Fresh approval |
-|----------------------|--------|---------------|----------------|
-| `waz.captcha.solve`  | Medium | Irreversible  | No (inherited) |
-
-Guardrails encoded in code (`apps/backend/src/services/captcha/solver.ts`):
-
-- Refuses any `parentActionClass` outside `{"jobs.application.apply",
-  "jobs.application.submit"}`.
-- Refuses any `(parentActionClass, challengeType)` pair not in
-  `CAPTCHA_SOLVER_ALLOWLIST`.
-- Refuses when `CAPTCHA_SOLVER_LIVE=false`, the provider is
-  misconfigured, or the API key is blank.
-- Local rate-limit floor: 3 solves / rolling 60 s, 50 solves /
-  rolling 24 h. Refusals are themselves audit-logged with
-  `outcome: "denied"`.
-- One-solve-per-`(parentActionId, challengeInstanceId)` idempotency.
+None are authorized in Labz. Third-party CAPTCHA solving was a
+Waz-specific job-application concern and is intentionally absent.
 - Auth-kind blockers (password / MFA / OTP) are explicitly not
   solver-eligible.
 
@@ -228,7 +195,7 @@ defaults superseded by
 verification is authorized by
 [`ADR-0032`](../adr/0032-voice-similarity-gate.md).
 
-`waz.voice.verify` is intentionally narrow: the browser derives a
+`labz.voice.verify` is intentionally narrow: the browser derives a
 short-lived feature vector locally and sends only rounded acoustic
 features to the backend. Raw microphone audio, waveform samples,
 recognized transcript audio, and reusable voiceprints are not stored
@@ -239,15 +206,15 @@ and risk reclassification.
 
 | Action class         | Class | Reversibility | Fresh approval |
 |----------------------|-------|---------------|----------------|
-| `waz.voice.speak`    | Low   | Reversible    | No             |
-| `waz.voice.verify`   | Low   | Reversible    | No             |
+| `labz.voice.speak`    | Low   | Reversible    | No             |
+| `labz.voice.verify`   | Low   | Reversible    | No             |
 
 ### Preferences action classes (ADR-0015)
 
 Authorized by
 [`../adr/0015-active-widget-orchestration-and-preferences.md`](../adr/0015-active-widget-orchestration-and-preferences.md).
 The store is local-only SQLite; no external system is ever touched.
-The act of issuing the write *is* Wasif's authorisation; the audit
+The act of issuing the write *is* Labeeb's authorisation; the audit
 log records each call (key, source, value-type metadata — never the
 value itself).
 
@@ -261,7 +228,7 @@ Two ADR-0009 specifics worth restating here:
 
 - **Calendar-modify attendee tier split.** Modifying an event with
   attendees `= {self}` is medium-risk. The instant the event has any
-  non-Wasif attendee, the action class changes to
+  non-Labeeb attendee, the action class changes to
   `google.calendar.event.modify.shared`, which is high-risk and
   requires a **fresh** approval — because the change is externally
   visible to those attendees (ADR-0009 §2 + §4).
@@ -280,11 +247,11 @@ Two ADR-0009 specifics worth restating here:
 
 Independent of risk class but informs it:
 
-- **Reversible** — Waz can undo the action programmatically with no
+- **Reversible** — Labz can undo the action programmatically with no
   external trace beyond audit.
 - **Partially reversible** — Some effects can be undone; some
   (e.g., notifications already delivered) cannot.
-- **Irreversible** — Cannot be undone by Waz once executed. Always
+- **Irreversible** — Cannot be undone by Labz once executed. Always
   at least medium; usually high.
 
 ## 5. Anti-patterns (forbidden)

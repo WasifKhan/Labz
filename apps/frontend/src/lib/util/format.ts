@@ -1,6 +1,5 @@
 // Shared formatting helpers. Add a helper here only when it has at
-// least two real callers; specialized per-component versions (e.g.
-// the "in 5m" relative format in jobs/ApplicationExecutionView) stay
+// least two real callers; specialized per-component versions stay
 // next to their consumer.
 
 /**

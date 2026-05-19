@@ -61,7 +61,7 @@ import type {
   GoogleMutationPrepareEnvelope,
   Reversibility,
   RiskClass,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import {
   ApprovalRequiredError,
@@ -178,7 +178,7 @@ export interface GoogleMutationsDependencies {
   contacts: ContactsClient;
   approvals: ApprovalsService;
   audit: AuditLog;
-  /** Resolves the connected account's primary email (Wasif identity pin). */
+  /** Resolves the connected account's primary email (Labeeb identity pin). */
   resolveSenderEmail: () => Promise<string | null>;
 }
 

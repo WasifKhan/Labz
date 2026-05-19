@@ -1,4 +1,4 @@
-# Waz — keep secrets and local state out of the repo.
+# Labz — keep secrets and local state out of the repo.
 #
 # Anything that could leak credentials, tokens, personal data, or local
 # experimentation noise belongs here. When in doubt, ignore it.
@@ -27,7 +27,7 @@ data/
 memory-store/
 audit-logs/
 cache/
-.waz-local/
+.labz-local/
 *.sqlite
 *.sqlite3
 *.db

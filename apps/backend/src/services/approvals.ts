@@ -4,7 +4,7 @@ import type {
   ApprovalState,
   Reversibility,
   RiskClass,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { NotFoundError, ValidationError } from "../errors.js";
 
@@ -90,7 +90,7 @@ export class InMemoryApprovalsService implements ApprovalsService {
 
     this.audit.append({
       actor: "backend.services.approvals",
-      actionClass: "waz.approvals.issued",
+      actionClass: "labz.approvals.issued",
       riskClass: "low",
       reversibility: "reversible",
       target: input.actionClass,
@@ -153,7 +153,7 @@ export class InMemoryApprovalsService implements ApprovalsService {
     const entry = this.audit.append({
       actor: "backend.services.approvals",
       actionClass:
-        decision === "grant" ? "waz.approvals.granted" : "waz.approvals.denied",
+        decision === "grant" ? "labz.approvals.granted" : "labz.approvals.denied",
       riskClass: "low",
       reversibility: "irreversible",
       target: decided.actionClass,
@@ -181,7 +181,7 @@ export class InMemoryApprovalsService implements ApprovalsService {
         this.byId.set(a.id, expired);
         this.audit.append({
           actor: "backend.services.approvals",
-          actionClass: "waz.approvals.expired",
+          actionClass: "labz.approvals.expired",
           riskClass: "low",
           reversibility: "irreversible",
           target: a.actionClass,

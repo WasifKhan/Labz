@@ -6,7 +6,7 @@ The per-service inventory is in [`README.md`](./README.md).
 
 ## Contract
 
-The business-logic layer. Each `*Service` owns one domain (chat, jobs,
+The business-logic layer. Each `*Service` owns one domain (chat,
 memory, gmail-send, banking, voice, …) and exposes a small typed API
 that routes call. Services are where permission checks (`authorize`),
 risk classification, approval gating, audit emission, and contract
@@ -15,18 +15,18 @@ translation happen — **not** in routes, **not** in providers.
 ## Allowed imports
 
 - Other services (composition is intentional —
-  `JobsService → GoogleService`, `ChatRouterService → GmailSendService`,
+  `ChatRouterService → GmailSendService`,
   most services → `audit` + `permissions`).
 - Providers under `../providers/` for external I/O.
 - Repositories and the SQLite handle under `../db/`.
-- Typed contracts from `@waz/contracts` and `@waz/risk-model`.
+- Typed contracts from `@labz/contracts` and `@labz/risk-model`.
 - The Fastify-agnostic logger seam (`services/memory/_logger.ts`
   today; will move to a shared `lib/logger/` when extracted).
 
 ## Forbidden imports
 
 - `../routes/` — services are upstream of HTTP, not downstream.
-- Direct `fetch()` / vendor SDKs — that's the providers' job. The
+- Direct `fetch()` / vendor SDKs — that belongs in providers. The
   only exception is a service-local stub provider written inline for
   a placeholder integration.
 - Any `_underscore.ts` file from outside its own folder.
@@ -34,10 +34,10 @@ translation happen — **not** in routes, **not** in providers.
 ## Conventions
 
 - One file per service when small (`weather.ts`, `phone.ts`); one
-  folder per service when it grows (`services/jobs/`,
-  `services/memory/`, `services/google/`, `services/people/`).
+  folder per service when it grows (`services/memory/`,
+  `services/google/`, `services/people/`).
 - A service folder's intra-folder privates use the `_underscore.ts`
-  prefix (`_progress.ts`, `_logger.ts`, `_browser-captcha.ts`).
+  prefix (`_progress.ts`, `_logger.ts`).
 - Class names: `FooService`, `FooStore`, `FooRepository`. The
   `*Service` suffix is reserved for the public composition seam; an
   internal helper class should not end in `Service`.

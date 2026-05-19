@@ -41,7 +41,7 @@ logs block actions, expired credentials don't silently degrade.
 ## You must NOT
 
 - Mark a task complete based on "it builds" or "looks right".
-- Use real Wasif data in fixtures. Use clearly-invented, labeled,
+- Use real Labeeb data in fixtures. Use clearly-invented, labeled,
   non-real data.
 - Skip tests because "this part is too hard to test" — surface the
   difficulty as an open question.

@@ -33,7 +33,7 @@ missing (language, framework, scope, schema), stop and route to
 [`product-architect`](../../.claude/agents/product-architect.md) for
 an ADR.
 
-**Wait for Wasif's approval** before implementing.
+**Wait for Labeeb's approval** before implementing.
 
 ### 4. Implement — `/implement`
 

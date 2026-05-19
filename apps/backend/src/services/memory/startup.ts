@@ -5,7 +5,7 @@ import type {
   MemoryRecord,
   MemorySourceSummary,
   StartupContextResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import type { AuditLog } from "../audit.js";
 import type { PersonalContextService } from "../personal-context.js";
@@ -19,15 +19,15 @@ import type { PersonalContextBootstrapService } from "./context-bootstrap.js";
 /**
  * Startup-context bundle (ADR-0021).
  *
- * Builds a compact, high-signal context bundle Waz can quote on
+ * Builds a compact, high-signal context bundle Labz can quote on
  * boot so a new session feels like a continuing relationship.
  * Pulls from:
- *   - Identity (configured applicant block).
+ *   - Identity (configured owner profile block).
  *   - Durable memory records (ranked by salience + recency).
  *   - The most-recent conversation sessions + a short excerpt each.
  *   - Open project/theme records — surfaced as "open threads".
  *   - Prioritized Drive + diary summaries (from `memory_sources`).
- *   - Widget snapshots (jobs / banking / etc., when written).
+ *   - Widget snapshots (banking / calendar / etc., when written).
  *
  * Hard rules:
  *   - Read-only. No external API calls live in this service; every
@@ -55,7 +55,7 @@ export class StartupContextService {
   ) {}
 
   async build(): Promise<StartupContextResponse> {
-    this.allow("waz.context.startup");
+    this.allow("labz.context.startup");
     const identity = this.personalContext.identity();
     const notes: string[] = [];
 
@@ -105,7 +105,7 @@ export class StartupContextService {
       );
     }
 
-    // Widget snapshots (jobs / banking / etc.).
+    // Widget snapshots (banking / calendar / etc.).
     const widgetSnapshots = safe(() => this.widgetSnapshots.list()) ?? [];
     const sourceReadiness: ContextSourceReadiness[] =
       safe(() => this.contextBootstrap?.readiness() ?? []) ?? [];
@@ -138,7 +138,7 @@ export class StartupContextService {
 
     this.audit.append({
       actor: ACTOR,
-      actionClass: "waz.context.startup",
+      actionClass: "labz.context.startup",
       riskClass: "low",
       reversibility: "reversible",
       target: "context:startup",
@@ -161,7 +161,7 @@ export class StartupContextService {
   }
 
   private allow(actionClass: string): void {
-    const outcome = authorize({ kind: "user", id: "wasif" }, actionClass);
+    const outcome = authorize({ kind: "user", id: "labeeb" }, actionClass);
     if (outcome.decision !== "allow") {
       throw new Error(`startup-context action no longer authorized: ${actionClass}`);
     }

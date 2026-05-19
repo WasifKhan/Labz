@@ -8,17 +8,17 @@ import type {
   HealthResponse,
   PersonalContextSource,
   StatusResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { type Loadable } from "../../lib/api";
 import {
   ORBIT_SPEED_MAX,
   ORBIT_SPEED_MIN,
   ORBIT_SPEED_STEP,
-  WAZBALL_THEMES,
+  LABZBALL_THEMES,
   useAppearance,
 } from "../../lib/appearance";
-import { WazPresence, WeatherStatus } from "../presence";
+import { LabzPresence, WeatherStatus } from "../presence";
 import { useFocus, isFocused } from "../focus/context";
 
 /**
@@ -31,18 +31,18 @@ import { useFocus, isFocused } from "../focus/context";
  */
 function IdentityEntry({ displayName }: { displayName: string | null }) {
   const { focus, toggleFocus } = useFocus();
-  const sel = { kind: "profile" as const, id: "wasif" };
+  const sel = { kind: "profile" as const, id: "labeeb" };
   const active = isFocused(focus, sel);
   return (
     <button
       type="button"
       className={`identity-entry${active ? " identity-entry-active" : ""}`}
       onClick={() => toggleFocus(sel)}
-      aria-label={`Open profile for ${displayName ?? "Wasif"}`}
+      aria-label={`Open profile for ${displayName ?? "Labeeb"}`}
       aria-current={active}
     >
       <span className="identity-entry-dot" aria-hidden="true" />
-      <span className="identity-entry-name">{displayName ?? "Wasif"}</span>
+      <span className="identity-entry-name">{displayName ?? "Labeeb"}</span>
       <span className="identity-entry-hint">profile</span>
     </button>
   );
@@ -74,7 +74,7 @@ export function TopBar({
     return {
       label: `${broken.length} source${broken.length === 1 ? "" : "s"} need${broken.length === 1 ? "s" : ""} attention`,
       level: anyHardError ? ("err" as const) : ("warn" as const),
-      targetId: "waz-config-banner",
+      targetId: "labz-config-banner",
     };
   }, [health, status, personal]);
 
@@ -105,14 +105,14 @@ export function TopBar({
         : "warn";
 
   return (
-    <header className="waz-top-bar">
-      <div className="waz-top-bar-left">
-        <h1 className="brand" aria-label="Waz">
-          <WazBrandButton />
+    <header className="labz-top-bar">
+      <div className="labz-top-bar-left">
+        <h1 className="brand" aria-label="Labz">
+          <LabzBrandButton />
         </h1>
       </div>
 
-      <div className="waz-top-bar-center" aria-live="polite">
+      <div className="labz-top-bar-center" aria-live="polite">
         {attention ? (
           attention.targetId ? (
             <button
@@ -130,7 +130,7 @@ export function TopBar({
         ) : null}
       </div>
 
-      <div className="waz-top-bar-right">
+      <div className="labz-top-bar-right">
         <AppearanceControls />
         <span
           className={`sys-pill sys-pill-${systemLevel}`}
@@ -147,7 +147,7 @@ export function TopBar({
   );
 }
 
-export function WazBrandButton({
+export function LabzBrandButton({
   onRefresh = reloadCurrentPage,
 }: {
   onRefresh?: () => void;
@@ -157,14 +157,14 @@ export function WazBrandButton({
       type="button"
       className="brand-refresh"
       onClick={onRefresh}
-      aria-label="Refresh Waz"
-      title="Refresh Waz"
+      aria-label="Refresh Labz"
+      title="Refresh Labz"
     >
       <span className="brand-mark" aria-hidden="true">
-        <WazPresence state="idle" size={34} label="WazBall" />
+        <LabzPresence state="idle" size={34} label="LabzBall" />
       </span>
       <span className="brand-text">
-        <span className="brand-name">Waz</span>
+        <span className="brand-name">Labz</span>
       </span>
     </button>
   );
@@ -178,12 +178,12 @@ function AppearanceControls() {
   const {
     mode,
     setMode,
-    wazBallTheme,
-    setWazBallTheme,
+    labzBallTheme,
+    setLabzBallTheme,
     orbitSpeed,
     setOrbitSpeed,
   } = useAppearance();
-  const activeTheme = WAZBALL_THEMES.find((theme) => theme.id === wazBallTheme) ?? WAZBALL_THEMES[0]!;
+  const activeTheme = LABZBALL_THEMES.find((theme) => theme.id === labzBallTheme) ?? LABZBALL_THEMES[0]!;
   const handleOrbitSpeedInput = (event: ChangeEvent<HTMLInputElement>) => {
     setOrbitSpeed(Number(event.target.value));
   };
@@ -191,16 +191,16 @@ function AppearanceControls() {
     <details className="appearance-control">
       <summary
         className="appearance-control-trigger"
-        aria-label="Open Waz appearance controls"
+        aria-label="Open Labz appearance controls"
       >
         <span
           className="appearance-control-swatch"
-          data-wazball-swatch={activeTheme.id}
+          data-labzball-swatch={activeTheme.id}
           aria-hidden="true"
         />
         <span>{mode}</span>
       </summary>
-      <div className="appearance-popover" aria-label="Waz appearance">
+      <div className="appearance-popover" aria-label="Labz appearance">
         <div className="appearance-row">
           <span className="appearance-label">Mode</span>
           <span className="appearance-segment" role="group" aria-label="App mode">
@@ -224,17 +224,17 @@ function AppearanceControls() {
         </div>
 
         <div className="appearance-row appearance-row-themes">
-          <span className="appearance-label">WazBall</span>
-          <span className="appearance-swatches" role="group" aria-label="WazBall theme">
-            {WAZBALL_THEMES.map((theme) => (
+          <span className="appearance-label">LabzBall</span>
+          <span className="appearance-swatches" role="group" aria-label="LabzBall theme">
+            {LABZBALL_THEMES.map((theme) => (
               <button
                 key={theme.id}
                 type="button"
-                className={theme.id === wazBallTheme ? "selected" : undefined}
-                data-wazball-swatch={theme.id}
-                onClick={() => setWazBallTheme(theme.id)}
-                aria-label={`${theme.label} WazBall`}
-                aria-pressed={theme.id === wazBallTheme}
+                className={theme.id === labzBallTheme ? "selected" : undefined}
+                data-labzball-swatch={theme.id}
+                onClick={() => setLabzBallTheme(theme.id)}
+                aria-label={`${theme.label} LabzBall`}
+                aria-pressed={theme.id === labzBallTheme}
                 title={theme.label}
               />
             ))}
@@ -247,7 +247,7 @@ function AppearanceControls() {
             type="button"
             className="appearance-speed-button"
             onClick={() => setOrbitSpeed(orbitSpeed - 0.15)}
-            aria-label="Slow WazBall orbits"
+            aria-label="Slow LabzBall orbits"
           >
             -
           </button>
@@ -259,13 +259,13 @@ function AppearanceControls() {
             value={orbitSpeed}
             onInput={handleOrbitSpeedInput}
             onChange={handleOrbitSpeedInput}
-            aria-label="WazBall orbit speed"
+            aria-label="LabzBall orbit speed"
           />
           <button
             type="button"
             className="appearance-speed-button"
             onClick={() => setOrbitSpeed(orbitSpeed + 0.15)}
-            aria-label="Speed up WazBall orbits"
+            aria-label="Speed up LabzBall orbits"
           >
             +
           </button>

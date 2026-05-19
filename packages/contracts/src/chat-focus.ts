@@ -31,8 +31,8 @@ export interface MemoryHit {
 /**
  * Discriminated union of every card the chat router can emit.
  *
- * Backend invariant: identity resolution ("us"/"me"/"yourself"/Wasif/Waz
- * → wasif.k1112@gmail.com) happens server-side before populating
+ * Backend invariant: identity resolution ("us"/"me"/"yourself"/Labeeb/Labz
+ * → labeeb.k1112@gmail.com) happens server-side before populating
  * gmail-compose.to. The frontend never resolves identity.
  *
  * Backend invariant: gmail-compose is a PREVIEW only. Send still

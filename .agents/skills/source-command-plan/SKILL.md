@@ -1,6 +1,6 @@
 ---
 name: "source-command-plan"
-description: "Produce a concrete Waz implementation plan before code is written. Modifies nothing."
+description: "Produce a concrete Labz implementation plan before code is written. Modifies nothing."
 ---
 
 # source-command-plan
@@ -16,7 +16,7 @@ Use this skill when the user asks to run the migrated source command `plan`.
    update.
 4. Identify validation commands and review triggers.
 5. If a decision is missing, stop and route to `product-architect`.
-6. Output the plan and wait for Wasif approval before implementation unless
-   Wasif explicitly requested immediate implementation.
+6. Output the plan and wait for Labeeb approval before implementation unless
+   Labeeb explicitly requested immediate implementation.
 
 This command modifies nothing.

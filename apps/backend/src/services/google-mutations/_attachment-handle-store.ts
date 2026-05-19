@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { GmailAttachmentHandle, GmailAttachmentPreviewEntry } from "@waz/contracts";
+import type { GmailAttachmentHandle, GmailAttachmentPreviewEntry } from "@labz/contracts";
 
 import {
   ForbiddenError,
@@ -471,7 +471,7 @@ export class AttachmentStageService {
     if (!this.deps.liveFlag()) {
       throw new AttachmentStageError(
         "attachments_not_authorized",
-        "Gmail attachments are not authorized in this deployment (WAZ_GMAIL_ATTACHMENTS_LIVE=false).",
+        "Gmail attachments are not authorized in this deployment (LABZ_GMAIL_ATTACHMENTS_LIVE=false).",
       );
     }
   }

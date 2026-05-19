@@ -5,7 +5,7 @@ import type {
   HealthSleepResponse,
   HealthSummaryResponse,
   HealthWorkoutsResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { request } from "./_client";
 

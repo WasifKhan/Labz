@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { WAZ_VOICE_PROFILE } from "../profile";
+import { LABZ_VOICE_PROFILE } from "../profile";
 
 import { ServerTtsAdapter } from "./serverTts";
 
@@ -77,7 +77,7 @@ describe("ServerTtsAdapter.speak", () => {
     );
     globalThis.fetch = fetchSpy as unknown as typeof fetch;
     const adapter = new ServerTtsAdapter();
-    adapter.speak("Hey Wasif, you're back.", WAZ_VOICE_PROFILE);
+    adapter.speak("Hey Labeeb, you're back.", LABZ_VOICE_PROFILE);
     // Microtask flush so the fire-and-forget fetch + blob() resolve.
     await new Promise((r) => setTimeout(r, 0));
     await new Promise((r) => setTimeout(r, 0));
@@ -90,15 +90,14 @@ describe("ServerTtsAdapter.speak", () => {
       "application/json",
     );
     const body = JSON.parse(init.body as string) as Record<string, unknown>;
-    expect(body.text).toBe("Hey Wa-sif, you're back.");
-    expect(body.profileId).toBe(WAZ_VOICE_PROFILE.id);
+    expect(body.text).toBe("Hey La-beeb, you're back.");
+    expect(body.profileId).toBe(LABZ_VOICE_PROFILE.id);
     // The stylePrompt drives the chill / young-adult delivery on the
     // neural-TTS adapter; verify it surfaces in instructions.
     expect(String(body.instructions).toLowerCase()).toMatch(
       /(chill|laid[- ]?back|young|toronto|north american)/,
     );
-    expect(String(body.instructions)).toMatch(/Wa-sif/);
-    expect(String(body.instructions)).toMatch(/Waz-if/);
+    expect(String(body.instructions)).toMatch(/La-beeb/);
   });
 
   it("uses same-origin /api when local Compose exposes VITE_BACKEND_URL as backend service name", async () => {
@@ -111,7 +110,7 @@ describe("ServerTtsAdapter.speak", () => {
     globalThis.fetch = fetchSpy as unknown as typeof fetch;
     const adapter = new ServerTtsAdapter();
 
-    adapter.speak("hi", WAZ_VOICE_PROFILE);
+    adapter.speak("hi", LABZ_VOICE_PROFILE);
     await new Promise((r) => setTimeout(r, 0));
 
     expect(fetchSpy.mock.calls[0]?.[0]).toBe("/api/voice/speak");
@@ -123,7 +122,7 @@ describe("ServerTtsAdapter.speak", () => {
       .mockResolvedValue(new Response(null, { status: 503 }));
     globalThis.fetch = fetchSpy as unknown as typeof fetch;
     const adapter = new ServerTtsAdapter();
-    expect(() => adapter.speak("hi", WAZ_VOICE_PROFILE)).not.toThrow();
+    expect(() => adapter.speak("hi", LABZ_VOICE_PROFILE)).not.toThrow();
     await new Promise((r) => setTimeout(r, 0));
     expect(fetchSpy).toHaveBeenCalled();
   });
@@ -133,7 +132,7 @@ describe("ServerTtsAdapter.speak", () => {
       .fn()
       .mockRejectedValue(new Error("network down")) as unknown as typeof fetch;
     const adapter = new ServerTtsAdapter();
-    expect(() => adapter.speak("hi", WAZ_VOICE_PROFILE)).not.toThrow();
+    expect(() => adapter.speak("hi", LABZ_VOICE_PROFILE)).not.toThrow();
     await new Promise((r) => setTimeout(r, 0));
   });
 
@@ -148,7 +147,7 @@ describe("ServerTtsAdapter.speak", () => {
       }),
     ) as unknown as typeof fetch;
     const adapter = new ServerTtsAdapter();
-    adapter.speak("hi", WAZ_VOICE_PROFILE);
+    adapter.speak("hi", LABZ_VOICE_PROFILE);
     await new Promise((r) => setTimeout(r, 0));
     await new Promise((r) => setTimeout(r, 0));
     unsubscribe();
@@ -164,7 +163,7 @@ describe("ServerTtsAdapter.speak", () => {
     );
     globalThis.fetch = fetchSpy as unknown as typeof fetch;
     const adapter = new ServerTtsAdapter();
-    adapter.speak("hi", WAZ_VOICE_PROFILE);
+    adapter.speak("hi", LABZ_VOICE_PROFILE);
     await new Promise((r) => setTimeout(r, 0));
     const body = JSON.parse(
       (fetchSpy.mock.calls[0]![1] as RequestInit).body as string,
@@ -183,7 +182,7 @@ describe("ServerTtsAdapter.validate", () => {
     globalThis.fetch = fetchSpy as unknown as typeof fetch;
     const adapter = new ServerTtsAdapter();
 
-    const result = await adapter.validate("Waz voice ready.", WAZ_VOICE_PROFILE);
+    const result = await adapter.validate("Labz voice ready.", LABZ_VOICE_PROFILE);
 
     expect(result.status).toBe("ready");
     expect(result.adapterId).toBe("server-tts");
@@ -200,11 +199,11 @@ describe("ServerTtsAdapter.validate", () => {
     FakeAudio.playError = new DOMException("gesture required", "NotAllowedError");
     const adapter = new ServerTtsAdapter();
 
-    const blocked = await adapter.validate("Waz voice ready.", WAZ_VOICE_PROFILE);
+    const blocked = await adapter.validate("Labz voice ready.", LABZ_VOICE_PROFILE);
     expect(blocked.status).toBe("audio-blocked");
 
     FakeAudio.playError = null;
-    const ready = await adapter.validate("Waz voice ready.", WAZ_VOICE_PROFILE, {
+    const ready = await adapter.validate("Labz voice ready.", LABZ_VOICE_PROFILE, {
       userInitiated: true,
     });
     expect(ready.status).toBe("ready");
@@ -217,7 +216,7 @@ describe("ServerTtsAdapter.validate", () => {
       .mockResolvedValue(new Response(null, { status: 503 })) as unknown as typeof fetch;
     const adapter = new ServerTtsAdapter();
     await expect(
-      adapter.validate("Waz voice ready.", WAZ_VOICE_PROFILE),
+      adapter.validate("Labz voice ready.", LABZ_VOICE_PROFILE),
     ).resolves.toMatchObject({
       status: "provider-failure",
       adapterId: "server-tts",
@@ -230,7 +229,7 @@ describe("ServerTtsAdapter.validate", () => {
     ) as unknown as typeof fetch;
     FakeAudio.playError = new DOMException("decode failed", "AbortError");
     await expect(
-      adapter.validate("Waz voice ready.", WAZ_VOICE_PROFILE),
+      adapter.validate("Labz voice ready.", LABZ_VOICE_PROFILE),
     ).resolves.toMatchObject({
       status: "playback-failure",
       adapterId: "server-tts",

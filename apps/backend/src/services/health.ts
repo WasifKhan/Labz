@@ -6,7 +6,7 @@ import type {
   HealthSleepResponse,
   HealthSummaryResponse,
   HealthWorkoutsResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import type { AppConfig } from "../config.js";
 import {
@@ -224,7 +224,7 @@ export class HealthService {
         lastSyncAt: null,
         permissions: [],
         note:
-          "Set WAZ_HEALTH_PROVIDER (mock | apple-health | google-fit | fitbit | oura) to enable.",
+          "Set LABZ_HEALTH_PROVIDER (mock | apple-health | google-fit | fitbit | oura) to enable.",
       };
     }
     const state = await this.provider.describeState();
@@ -249,7 +249,7 @@ export class HealthService {
     detail: Record<string, unknown>,
   ): void {
     auditAction(this.audit, {
-      actor: "user:wasif",
+      actor: "user:labeeb",
       actionClass,
       target: `health:${this.provider?.id ?? "none"}`,
       outcome: outcome === "ok" ? "success" : "failure",

@@ -1,5 +1,5 @@
 // Typed fetch helpers. The browser only ever talks to apps/backend/.
-// Shapes come from @waz/contracts — never hand-rolled here.
+// Shapes come from @labz/contracts — never hand-rolled here.
 //
 // Per ADR-0036, this file composes per-domain modules into the
 // public `api` object. The single fetch boundary lives in
@@ -14,7 +14,6 @@ import { conversations } from "./conversations";
 import { google } from "./google";
 import { health, integrations, status, weather } from "./health-status";
 import { healthMetrics } from "./health-metrics";
-import { jobs } from "./jobs";
 import { memory } from "./memory";
 import { people } from "./people";
 import { phone } from "./phone";
@@ -36,7 +35,6 @@ export const api = {
   google,
   approvals,
   banking,
-  jobs,
   people,
   preferences,
   phone,

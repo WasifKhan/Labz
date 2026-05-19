@@ -1,6 +1,6 @@
 ---
 name: "source-command-review"
-description: "Run Waz final review: code-reviewer always, security/privacy when triggered, then route findings."
+description: "Run Labz final review: code-reviewer always, security/privacy when triggered, then route findings."
 ---
 
 # source-command-review

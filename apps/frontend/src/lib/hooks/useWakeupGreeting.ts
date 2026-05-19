@@ -30,7 +30,7 @@ export interface WakeupOptions {
 /**
  * One-shot hook that produces the wakeup greeting after the earlier
  * of:
- *   (a) all four app-state fetches resolved (any may fail silently), or
+ *   (a) all app-state fetches resolved (any may fail silently), or
  *   (b) `maxWaitMs` elapsed.
  *
  * The greeting is generated exactly once per mount; if a later fetch
@@ -66,7 +66,7 @@ export function useWakeupGreeting(opts: WakeupOptions): WakeupGreeting | null {
       };
     }
 
-    let pending = 4;
+    let pending = 3;
     function maybeCommit() {
       pending -= 1;
       if (pending <= 0) commit();
@@ -98,15 +98,6 @@ export function useWakeupGreeting(opts: WakeupOptions): WakeupGreeting | null {
       .catch(() => {})
       .finally(maybeCommit);
 
-    void api.jobs
-      .available(10)
-      .then((res) => {
-        if (cancelled || latchedRef.current) return;
-        collected.pendingJobsCount = res.jobs.length;
-      })
-      .catch(() => {})
-      .finally(maybeCommit);
-
     void api.approvals
       .pending()
       .then((res) => {
@@ -124,7 +115,7 @@ export function useWakeupGreeting(opts: WakeupOptions): WakeupGreeting | null {
     };
     // Mount-only effect by design — the greeting is a one-shot. We
     // intentionally do not re-run when `opts` changes; the parent
-    // remounts WazHeader if it wants a fresh greeting.
+    // remounts LabzHeader if it wants a fresh greeting.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

@@ -15,7 +15,7 @@ export async function registerAttachmentRoutes(app: FastifyInstance): Promise<vo
           error: {
             code: "forbidden",
             message:
-              "Gmail attachments are not authorized in this deployment (WAZ_GMAIL_ATTACHMENTS_LIVE=false).",
+              "Gmail attachments are not authorized in this deployment (LABZ_GMAIL_ATTACHMENTS_LIVE=false).",
             details: { code: "attachments_not_authorized" },
             requestId: req.id,
           },

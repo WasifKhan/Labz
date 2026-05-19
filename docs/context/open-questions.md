@@ -23,7 +23,7 @@ place (struck through or moved to a "resolved" section).
   graph, vector, mix). Partially staged by ADR-0002 (Postgres
   placeholder, no schema). The foundation slice now lives on
   SQLite under
-  [`../adr/0021-persistent-memory-and-wasif-transparency.md`](../adr/0021-persistent-memory-and-wasif-transparency.md)
+  [`../adr/0021-persistent-memory-and-labeeb-transparency.md`](../adr/0021-persistent-memory-and-labeeb-transparency.md)
   with the conversation log, durable memory, source-summaries, and
   widget-snapshots tables (schema_version = 8). Embedding /
   semantic recall and cross-device sync remain open follow-ups.
@@ -54,7 +54,7 @@ place (struck through or moved to a "resolved" section).
   app, email, terminal, mix. (Blocks: Monitoring/Alerting/Escalation
   agent, approval flow UX, frontend home view.)
 - **Audit-log inspection surface** — CLI, app, web. (Blocks: the
-  "what has Waz done on my behalf" view that
+  "what has Labz done on my behalf" view that
   [`../security/audit-logging.md`](../security/audit-logging.md) §4
   promises.)
 - **Memory inspection / revocation surface.** (Blocks: the user-
@@ -86,20 +86,20 @@ place (struck through or moved to a "resolved" section).
   of scope).
 - **Step-up authentication** requirement for high-risk approvals
   (e.g., biometric on the approval surface).
-- ~~Pronoun resolution and Wasif-first identity semantics.~~
-  Resolved by [`../adr/0007-wasif-first-identity.md`](../adr/0007-wasif-first-identity.md):
-  "I / me / my" spoken by the user resolves to Wasif; missing
+- ~~Pronoun resolution and Labeeb-first identity semantics.~~
+  Resolved by [`../adr/0007-labeeb-first-identity.md`](../adr/0007-labeeb-first-identity.md):
+  "I / me / my" spoken by the user resolves to Labeeb; missing
   required integrations are app-config errors, not "I don't know."
-- ~~AI-Wasif product identity.~~ Resolved by
-  [`../adr/0031-ai-wasif-identity.md`](../adr/0031-ai-wasif-identity.md):
-  Waz is AI Wasif, "Waz" is the casual name for AI Wasif, the human
-  user is real Wasif, and shared-context pronouns like "we / our" are
+- ~~AI-Labeeb product identity.~~ Resolved by
+  [`../adr/0031-ai-labeeb-identity.md`](../adr/0031-ai-labeeb-identity.md):
+  Labz is AI Labeeb, "Labz" is the casual name for AI Labeeb, the human
+  user is real Labeeb, and shared-context pronouns like "we / our" are
   memory/context lookups.
 
 ## How to resolve a question
 
 1. Open an ADR (`../adr/NNNN-short-title.md`, status `Proposed`).
-2. Get Wasif's sign-off; flip to `Accepted`.
+2. Get Labeeb's sign-off; flip to `Accepted`.
 3. Update every doc whose content depended on the deferred state.
 4. Update this file: link the ADR id, move the entry to "Resolved"
    below.
@@ -118,11 +118,11 @@ place (struck through or moved to a "resolved" section).
 
 ## Resolved
 
-- **Wasif-first identity model.** [ADR-0007](../adr/0007-wasif-first-identity.md)
+- **Labeeb-first identity model.** [ADR-0007](../adr/0007-labeeb-first-identity.md)
   fixes pronoun resolution, the single-user posture, and the
   "missing integration ≠ missing fact" rule.
-- **AI-Wasif identity model.** [ADR-0031](../adr/0031-ai-wasif-identity.md)
-  fixes Waz as AI Wasif, real Wasif as the human authority,
+- **AI-Labeeb identity model.** [ADR-0031](../adr/0031-ai-labeeb-identity.md)
+  fixes Labz as AI Labeeb, real Labeeb as the human authority,
   identity-based banter boundaries, shared-context memory semantics,
   and direct identity answer expectations.
 - **CIBC banking visibility foundation.** [ADR-0008](../adr/0008-banking-foundation.md)

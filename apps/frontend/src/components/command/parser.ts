@@ -6,15 +6,15 @@ import { isModifiable } from "./context";
 /**
  * Command-first input parser (ADR-0015).
  *
- * Waz is single-user software, not a generic NLU surface. The parser
+ * Labz is single-user software, not a generic NLU surface. The parser
  * is a small, deterministic, testable classifier — no LLM.
  *
  * Intents (in priority order — first match wins):
  *
  *   - `clear`            — short navigation phrases like "back", "home".
- *   - `open`             — "open the second one", "show my jobs".
+ *   - `open`             — "open the second one", "show my inbox".
  *   - `action`           — explicit verb on the focused item: send /
- *                          apply / cancel / draft. Only when a handler
+ *                          cancel / draft. Only when a handler
  *                          is registered for that action.
  *   - `save_preference`  — phrase patterns that extract a structured
  *                          preference (e.g. "save / remember that I
@@ -31,11 +31,11 @@ import { isModifiable } from "./context";
  *   - `noop`             — empty input.
  *
  * Routing for the new intents is implemented in
- * `WazHeader.dispatch()`. The active-context registration lives in
+ * `LabzHeader.dispatch()`. The active-context registration lives in
  * `command/context.tsx`.
  */
 export type CommandIntent =
-  | { kind: "action"; action: "draft" | "send" | "apply" | "cancel" }
+  | { kind: "action"; action: "draft" | "send" | "cancel" }
   | { kind: "open"; focusKind: FocusKind; query: string }
   | { kind: "clear" }
   | {
@@ -85,12 +85,11 @@ export interface PreferenceSpec {
  */
 const ACTION_VERBS: Array<{
   re: RegExp;
-  action: "draft" | "send" | "apply" | "cancel";
+  action: "draft" | "send" | "cancel";
 }> = [
   { re: /^(cancel|discard|abort|close|nevermind)\b/i, action: "cancel" },
   { re: /^(send|deliver)\b/i, action: "send" },
   { re: /^(draft|write|prepare|reply|respond|compose)\b/i, action: "draft" },
-  { re: /^(apply|submit)\b/i, action: "apply" },
 ];
 
 const ACTION_MAX_WORDS = 5;
@@ -102,7 +101,6 @@ const KIND_KEYWORDS: Array<{ re: RegExp; focusKind: FocusKind }> = [
     focusKind: "calendar-event",
   },
   { re: /\b(drive( file)?|files?|documents?|docs?)\b/i, focusKind: "drive-file" },
-  { re: /\b(jobs?|postings?|roles?|positions?)\b/i, focusKind: "job" },
   {
     re: /\b(accounts?|transactions?|finance|banking?|purchases?)\b/i,
     focusKind: "bank-account",
@@ -111,7 +109,7 @@ const KIND_KEYWORDS: Array<{ re: RegExp; focusKind: FocusKind }> = [
 ];
 
 const OPEN_RE = /^(open|show|find|view|pull up)\b\s*(.*)$/i;
-const CLEAR_RE = /^(back|back to waz|home|clear|done|dismiss|nevermind)\b/i;
+const CLEAR_RE = /^(back|back to labz|home|clear|done|dismiss|nevermind)\b/i;
 
 /**
  * Preference-extraction templates. Each handler returns `null` to
@@ -136,57 +134,7 @@ type PreferenceTemplate = {
 // "remember / save / from now on / make a note that …"
 const SAVE_PHRASE = /\b(remember|save|note|from now on|always|make a note( that)?)\b/i;
 
-const COMP_FLOOR_RE =
-  /(?:^|\b)(?:i('?m| am)?\s+)?(?:only\s+)?(?:interested|looking|open|considering|want|seeking|seek|hiring|interview(?:s|ing)?)?\s*(?:in\s+)?(?:roles?|jobs?|opportunit(?:y|ies)|positions?)?\s*(?:that(?:'?s| is| are)?\s+|paying|that\s+pay|at|above|over|>=?|>|of\s+at\s+least|at\s+least|>=|≥)\s*\$?\s*([0-9](?:[0-9,]{0,9}))\s*(k|thousand|m|mm|million)?\s*(cad|usd|gbp|eur|cad\.|usd\.)?\b/i;
-
-const PREFERENCE_TEMPLATES: PreferenceTemplate[] = [
-  // Compensation floor: "above 250K CAD", "at least $200,000 USD",
-  // "only interested above 250k CAD", "remember that I want >250K cad".
-  {
-    guard: /\b[0-9][0-9,]{1,9}\s*(k|thousand|m|mm|million)?\b/i,
-    extract(text) {
-      const m = COMP_FLOOR_RE.exec(text);
-      if (!m) return null;
-      const rawNumber = Number((m[2] ?? "").replace(/,/g, ""));
-      if (!Number.isFinite(rawNumber) || rawNumber <= 0) return null;
-      const magnitude = (m[3] ?? "").toLowerCase();
-      let amount = rawNumber;
-      if (magnitude === "k" || magnitude === "thousand") amount *= 1_000;
-      else if (magnitude === "m" || magnitude === "mm" || magnitude === "million") {
-        amount *= 1_000_000;
-      } else if (rawNumber < 1_000) {
-        // "above 250" with no magnitude is ambiguous; default to K
-        // because that's what Wasif's domain (job offers) implies.
-        amount *= 1_000;
-      }
-      const currencyToken = (m[4] ?? "").toLowerCase().replace(/\./g, "");
-      const currency =
-        currencyToken === "usd"
-          ? "USD"
-          : currencyToken === "gbp"
-            ? "GBP"
-            : currencyToken === "eur"
-              ? "EUR"
-              : "CAD"; // local default; Wasif is in Canada (root §1 / ADR-0007).
-      // Sanity floor — under 10K/year is almost certainly a parse miss.
-      if (amount < 10_000) return null;
-      const note = `Only interested in roles paying ≥ ${amount.toLocaleString(
-        "en-US",
-      )} ${currency} annually.`;
-      // Any phrase that *describes* the floor (with or without "save")
-      // should also flow through onModify so the visible draft picks
-      // it up. The dispatcher decides whether modify_active is wired.
-      return {
-        spec: {
-          key: "jobs.compensation.floor",
-          value: { amount, currency, basis: "annual" },
-          note,
-        },
-        alsoModifyActive: true,
-      };
-    },
-  },
-];
+const PREFERENCE_TEMPLATES: PreferenceTemplate[] = [];
 
 export function parseCommand(
   text: string,
@@ -245,10 +193,6 @@ export function parseCommand(
         (out.alsoModifyActive || isModifiable(active)) && isModifiable(active),
       hint: t,
     };
-    // `sawSavePhrase` is reserved for future templates where the bare
-    // statement isn't enough to confirm the intent — currently every
-    // template fires confidently on its own, so the flag is unused.
-    // Keeping the var for grep-ability of the future extension.
   }
   void sawSavePhrase;
 
@@ -281,7 +225,7 @@ export interface MatchableEntry {
 /**
  * Pick the best entry for a free-text query. Exact > prefix >
  * substring > word-overlap. Empty query returns the first entry —
- * matches "show recent transactions" or "show the job details" when
+ * matches "show recent transactions" when
  * the user just wants the top item from the rail.
  */
 export function findEntry<T extends MatchableEntry>(
@@ -336,15 +280,11 @@ export function makeSelection(kind: FocusKind, id: string): FocusSelection {
       return { kind, id };
     case "drive-browse":
       return { kind, id };
-    case "job":
-      return { kind, id };
     case "bank-account":
       return { kind, id };
     case "approval":
       return { kind, id };
     case "profile":
-      return { kind, id };
-    case "jobs-history":
       return { kind, id };
     case "phone":
       return { kind, id };
@@ -356,7 +296,7 @@ export function makeSelection(kind: FocusKind, id: string): FocusSelection {
     case "memory-search":
       // These kinds are dispatched exclusively by the backend chat
       // router (which supplies the payload). The client-side parser
-      // never produces them — see WazHeader.focusCardToSelection.
+      // never produces them — see LabzHeader.focusCardToSelection.
       throw new Error(`makeSelection cannot construct kind=${kind} without a payload`);
   }
 }

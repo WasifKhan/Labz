@@ -4,7 +4,7 @@ import type {
   AuditOutcome,
   Reversibility,
   RiskClass,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 /**
  * Audit log scaffolding.

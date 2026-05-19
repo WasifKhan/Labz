@@ -4,13 +4,13 @@ import type {
   BankAccount,
   BankingSummary,
   BankingSummaryResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { api, errorMessage, type Loadable } from "../../../lib/api";
 import { formatRelative } from "../../../lib/util";
 
 /**
- * Banking panel — single compact `waz-panel` card matching the
+ * Banking panel — single compact `labz-panel` card matching the
  * grid-layout home page (ADR-0007). Surfaces:
  *
  *   - debit / chequing available balance
@@ -50,18 +50,18 @@ export function BankingPanel() {
 
   return (
     <article
-      className={`waz-panel waz-panel-${state}`}
+      className={`labz-panel labz-panel-${state}`}
       aria-label={`${institutionName} banking`}
     >
-      <header className="waz-panel-head">
+      <header className="labz-panel-head">
         <h3>Banking</h3>
-        {subtitle ? <span className="waz-panel-sub">{subtitle}</span> : null}
+        {subtitle ? <span className="labz-panel-sub">{subtitle}</span> : null}
         <span
-          className={`waz-panel-dot waz-panel-dot-${state}`}
+          className={`labz-panel-dot labz-panel-dot-${state}`}
           aria-hidden="true"
         />
       </header>
-      <div className="waz-panel-body">
+      <div className="labz-panel-body">
         <BankingBody data={summary} />
       </div>
     </article>

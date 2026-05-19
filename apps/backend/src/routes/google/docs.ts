@@ -4,7 +4,7 @@ import type {
   DocsDocumentModifyPrepareResponse,
   DocsDocumentModifyRequest,
   GoogleMutationExecuteRequest,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { jsonObject, requireString, stringField } from "../_body.js";
 

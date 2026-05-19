@@ -22,7 +22,7 @@ unless a successor ADR explicitly revives a separate runtime process.
    durable memory.** Other agents propose updates and receive
    filtered read views.
 4. **The Task Execution agent is the only side-effect surface
-   outside Waz.** Drafts vs. sends, idempotency, reversibility
+   outside Labz.** Drafts vs. sends, idempotency, reversibility
    metadata — all live here.
 5. **Risk classification happens before execution.** Unclassified
    actions do not run. Standing approvals never cover high-risk.

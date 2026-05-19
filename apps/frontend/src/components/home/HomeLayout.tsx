@@ -3,18 +3,17 @@ import type {
   GoogleStatusResponse,
   HealthResponse,
   StatusResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { api, errorMessage, type Loadable } from "../../lib/api";
 import { useStartupContext, useWakeupGreeting } from "../../lib/hooks";
 import { ErrorBoundary } from "../system";
-import { type WazState } from "../presence";
+import { type LabzState } from "../presence";
 import { GoogleRails, InboxRefreshProvider } from "../integrations";
 import { useFocus } from "../focus/context";
 import { FocusPanel } from "../focus/FocusPanel";
 import { useCommand } from "../command/context";
-import { WazHeader } from "../command/WazHeader";
-import { JobsModule } from "../modules/jobs/JobsModule";
+import { LabzHeader } from "../command/LabzHeader";
 import { FinanceModule } from "../modules/finance/FinanceModule";
 import { PhoneModule } from "../modules/phone/PhoneModule";
 import { SocialModule } from "../modules/social/SocialModule";
@@ -26,14 +25,14 @@ import { StartupContextStrip } from "./StartupContextStrip";
 import { StatusFooter } from "./StatusFooter";
 
 /**
- * Home layout — the inside of the `WazHome` provider stack.
+ * Home layout — the inside of the `LabzHome` provider stack.
  *
  * Layout: a four-row grid (top bar · optional config banner · command
  * center · status footer). The command center itself is a three-column
  * spatial composition — left rail / Focus Panel / right rail — so
  * modules occupy the screen edges and corners instead of stacking
  * vertically. The Focus Panel is the central interaction surface
- * (root CLAUDE.md §13); Waz lives at the top of that column and
+ * (root CLAUDE.md §13); Labz lives at the top of that column and
  * never leaves.
  *
  * The top bar and status footer use the previously-empty top and
@@ -46,7 +45,7 @@ import { StatusFooter } from "./StatusFooter";
  * named banner under the top bar, not as silently-degraded panels.
  */
 export function HomeLayout() {
-  const [wazState, setWazState] = useState<WazState>("idle");
+  const [wazState, setLabzState] = useState<LabzState>("idle");
   const [health, setHealth] = useState<Loadable<HealthResponse>>({ state: "loading" });
   const [status, setStatus] = useState<Loadable<StatusResponse>>({ state: "loading" });
   const [gstatus, setGstatus] = useState<Loadable<GoogleStatusResponse>>({ state: "loading" });
@@ -104,19 +103,19 @@ export function HomeLayout() {
 
   // Generate the wakeup greeting once on mount. The hook fires its
   // own lightweight app-state fetches (unread mail, next calendar
-  // event, available jobs, pending approvals) and races them against
+  // event, pending approvals) and races them against
   // an 800ms cap before settling on a template. The greeting is a
   // one-shot — `personal.displayName` loading after mount doesn't
-  // change it (the generator falls back to "Wasif" cleanly).
+  // change it (the generator falls back to "Labeeb" cleanly).
   const greeting = useWakeupGreeting({
     userName: personal?.displayName ?? null,
     appMode: devMode ? "dev" : "prod",
   });
 
-  // Document-level pointer-down clears the Focus Panel back to wazball
+  // Document-level pointer-down clears the Focus Panel back to labzball
   // whenever the operator left-clicks anywhere that isn't a widget. We
   // attach at the document level (rather than on `<main>`) so the page
-  // gutters that sit outside `.waz-home`'s `max-width: 2200px` band
+  // gutters that sit outside `.labz-home`'s `max-width: 2200px` band
   // (root CLAUDE.md §13) still count as background on ultrawide
   // displays. Capture phase fires before module handlers, so a stray
   // click inside a rail aside's gap area still routes through here.
@@ -136,7 +135,7 @@ export function HomeLayout() {
 
   return (
     <InboxRefreshProvider>
-      <main className="waz-home">
+      <main className="labz-home">
           <TopBar
             health={health}
             status={status}
@@ -152,12 +151,12 @@ export function HomeLayout() {
           <StartupContextStrip state={startup} />
 
           <section
-            className="waz-command-center"
-            aria-label="Waz command center"
+            className="labz-command-center"
+            aria-label="Labz command center"
           >
             {/* Left rail (top-to-bottom): Google (Inbox / Calendar /
-                Drive) and Finance. Jobs lives in the right rail. */}
-            <aside className="waz-rail waz-rail-left" aria-label="Left rail">
+                Drive) and Finance. */}
+            <aside className="labz-rail labz-rail-left" aria-label="Left rail">
               <ErrorBoundary label="Google module">
                 <section
                   className="hud-widget hud-widget-google"
@@ -178,32 +177,29 @@ export function HomeLayout() {
               </ErrorBoundary>
             </aside>
 
-            {/* Center column: Focus Panel on top, persistent Waz
+            {/* Center column: Focus Panel on top, persistent Labz
                 header (text + speech command bar) pinned beneath it.
                 The Focus Panel is `flex: 1` so it claims the column
                 height; the header is `flex: 0 0 auto` so it stays
                 fixed at the bottom as opened content fills the
-                panel above. There is no "Back to Waz". */}
-            <div className="waz-focus" aria-label="Waz workspace">
+                panel above. There is no "Back to Labz". */}
+            <div className="labz-focus" aria-label="Labz workspace">
               <ErrorBoundary label="Focus panel">
                 <FocusPanel />
               </ErrorBoundary>
-              <ErrorBoundary label="Waz header">
-                <WazHeader
+              <ErrorBoundary label="Labz header">
+                <LabzHeader
                   state={wazState}
-                  onStateChange={setWazState}
+                  onStateChange={setLabzState}
                   disabled={backendDown}
                   greeting={greeting}
                 />
               </ErrorBoundary>
-              {devMode ? <StatePicker value={wazState} onChange={setWazState} /> : null}
+              {devMode ? <StatePicker value={wazState} onChange={setLabzState} /> : null}
             </div>
 
-            {/* Right rail (top-to-bottom): Jobs, Phone, Social. */}
-            <aside className="waz-rail waz-rail-right" aria-label="Right rail">
-              <ErrorBoundary label="Jobs module">
-                <JobsModule />
-              </ErrorBoundary>
+            {/* Right rail (top-to-bottom): Phone, Social. */}
+            <aside className="labz-rail labz-rail-right" aria-label="Right rail">
               <ErrorBoundary label="Phone module">
                 <PhoneModule />
               </ErrorBoundary>
@@ -234,9 +230,9 @@ const FOCUS_RESET_PROTECTED_SELECTOR = [
   ".focus-panel",
   ".hud-widget",
   ".rail-module",
-  ".waz-header",
-  ".waz-status-footer",
-  ".waz-top-bar",
+  ".labz-header",
+  ".labz-status-footer",
+  ".labz-top-bar",
 ].join(",");
 
 export function isBackgroundFocusResetTarget(target: EventTarget | null): boolean {
@@ -248,7 +244,7 @@ export function isBackgroundFocusResetTarget(target: EventTarget | null): boolea
 // Dev state picker (only shown with ?dev=1)
 // ---------------------------------------------------------------------------
 
-const STATES: WazState[] = [
+const STATES: LabzState[] = [
   "idle",
   "thinking",
   "listening",
@@ -261,18 +257,18 @@ function StatePicker({
   value,
   onChange,
 }: {
-  value: WazState;
-  onChange: (s: WazState) => void;
+  value: LabzState;
+  onChange: (s: LabzState) => void;
 }) {
   return (
-    <fieldset className="state-picker" aria-label="Waz visual state (dev)">
+    <fieldset className="state-picker" aria-label="Labz visual state (dev)">
       <legend>dev · state</legend>
       <div className="state-picker-row">
         {STATES.map((s) => (
           <label key={s} className={value === s ? "selected" : undefined}>
             <input
               type="radio"
-              name="waz-state"
+              name="labz-state"
               value={s}
               checked={value === s}
               onChange={() => onChange(s)}

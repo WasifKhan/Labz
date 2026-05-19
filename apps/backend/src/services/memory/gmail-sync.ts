@@ -1,4 +1,4 @@
-import type { PersonalContextSyncResponse } from "@waz/contracts";
+import type { PersonalContextSyncResponse } from "@labz/contracts";
 
 import type { GoogleService } from "../google/index.js";
 import type { AuditLog } from "../audit.js";
@@ -30,7 +30,7 @@ export class GmailMemorySyncService {
   ) {}
 
   async sync(): Promise<PersonalContextSyncResponse> {
-    this.allow("waz.memory.gmail-sync");
+    this.allow("labz.memory.gmail-sync");
     const startedAt = Date.now();
     this.log.info({ source: SOURCE_KIND, mode: "all" }, "memory.gmail-sync.start");
 
@@ -48,7 +48,7 @@ export class GmailMemorySyncService {
       });
       auditAction(this.audit, {
         actor: ACTOR,
-        actionClass: "waz.memory.gmail-sync",
+        actionClass: "labz.memory.gmail-sync",
         target: "gmail:memory",
         outcome: "failure",
         detail: {
@@ -155,7 +155,7 @@ export class GmailMemorySyncService {
           : `Indexed ${processed}, skipped ${skipped}, failed ${errors}.`;
     auditAction(this.audit, {
       actor: ACTOR,
-      actionClass: "waz.memory.gmail-sync",
+      actionClass: "labz.memory.gmail-sync",
       target: "gmail:memory",
       outcome: errors > 0 ? "partial" : "success",
       detail: {
@@ -202,7 +202,7 @@ export class GmailMemorySyncService {
 export function gmailSyncMemoryTask(service: GmailMemorySyncService): MemoryTask {
   return {
     name: "gmail-sync",
-    intervalEnvKey: "WAZ_MEMORY_GMAIL_SYNC_INTERVAL_MINUTES",
+    intervalEnvKey: "LABZ_MEMORY_GMAIL_SYNC_INTERVAL_MINUTES",
     async run(): Promise<MemoryTaskOutcome> {
       const out = await service.sync();
       const gmail = out.sources.find((s) => s.id === SOURCE_KIND);

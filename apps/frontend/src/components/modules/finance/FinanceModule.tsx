@@ -3,7 +3,7 @@ import type {
   BankAccount,
   BankingAccountsResponse,
   BankingSummaryResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { api, errorMessage, type Loadable } from "../../../lib/api";
 import { isFocused, useFocus } from "../../focus/context";

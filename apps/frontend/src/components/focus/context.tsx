@@ -15,7 +15,7 @@ interface FocusContextValue {
   focus: FocusState;
   /** Replace the focus with this selection (or null to return to idle). */
   setFocus: (next: FocusState) => void;
-  /** Clear the focus and return to the idle Waz state. */
+  /** Clear the focus and return to the idle Labz state. */
   clearFocus: () => void;
   /**
    * Helper for module rail click handlers: identical to setFocus
@@ -29,7 +29,7 @@ const FocusContext = createContext<FocusContextValue | null>(null);
 
 export function FocusProvider({ children }: { children: ReactNode }) {
   // Live focus is disposable. A fresh page/app instance always starts
-  // on the Waz idle panel; only in-session focus changes mirror to
+  // on the Labz idle panel; only in-session focus changes mirror to
   // the URL hash for back/forward ergonomics.
   const [focus, setFocus] = useState<FocusState>(null);
 
@@ -59,7 +59,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Escape clears the focus from anywhere on the page — matches the
-  // "Back to Waz" button in the panel header. Mounted at the document
+  // "Back to Labz" button in the panel header. Mounted at the document
   // level so it works even when nothing inside the focus panel has
   // browser focus (e.g. operator is still hovering a rail item).
   useEffect(() => {
@@ -135,8 +135,6 @@ const KNOWN_KINDS: ReadonlySet<FocusKind> = new Set<FocusKind>([
   "gmail-compose",
   "calendar-event",
   "drive-file",
-  "job",
-  "jobs-history",
   "bank-account",
   "approval",
   "profile",

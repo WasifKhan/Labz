@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { PhoneSummaryResponse } from "@waz/contracts";
+import type { PhoneSummaryResponse } from "@labz/contracts";
 
 import { api, errorMessage, type Loadable } from "../../../lib/api";
 import { isFocused, useFocus } from "../../focus/context";
@@ -22,7 +22,7 @@ export function PhoneModule() {
     state: "loading",
   });
   const { focus, toggleFocus } = useFocus();
-  const selection = { kind: "phone" as const, id: "wasif" };
+  const selection = { kind: "phone" as const, id: "labeeb" };
   const active = isFocused(focus, selection);
 
   useEffect(() => {
@@ -102,7 +102,7 @@ function Summary({ state }: { state: Loadable<PhoneSummaryResponse> }) {
   if (status.provider === "none") {
     return (
       <p className="muted">
-        No phone provider configured. Set <code>WAZ_SMS_PROVIDER</code> in{" "}
+        No phone provider configured. Set <code>LABZ_SMS_PROVIDER</code> in{" "}
         <code>.env</code> to enable.
       </p>
     );

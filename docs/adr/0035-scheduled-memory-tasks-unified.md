@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-05-16
-- **Owner:** product-architect (authorized in-session by Wasif)
+- **Owner:** product-architect (authorized in-session by Labeeb)
 - **Extends:** [ADR-0024](./0024-scheduled-memory-tasks.md) §"Decision" — the
   scheduler grows from 3 tasks (`drive-sync`, `rollup`,
   `session-summary`) to 5 (`drive-sync`, `gmail-sync`, `rollup`,
@@ -27,7 +27,7 @@ scheduler:
   scope, dedupes per message id via
   `MemoryStoreService.getSource(...)`, and writes
   `memory_records` chunks locally. It is operator-triggered today
-  (`POST /api/memory/sync-gmail`) but Wasif is forced to manually
+  (`POST /api/memory/sync-gmail`) but Labeeb is forced to manually
   refresh, the same brittleness ADR-0024 §"Context" called out
   for Drive.
 - `EmbeddingBackfillService` (`services/memory/embed-backfill.ts`,
@@ -45,12 +45,12 @@ Fastify server, no external mutation. Keeping them off-scheduler
 exists only because ADR-0024 hard-coded the three constructor
 parameters of `MemoryScheduler`.
 
-Wasif decided in-session (2026-05-16) that:
+Labeeb decided in-session (2026-05-16) that:
 
 1. The scheduler should be refactored to take a uniform list of
    tasks rather than three named constructor positions.
 2. `gmail-sync` and `embed-backfill` should be schedulable on the
-   same opt-in `WAZ_MEMORY_<NAME>_INTERVAL_MINUTES` model.
+   same opt-in `LABZ_MEMORY_<NAME>_INTERVAL_MINUTES` model.
 3. The "auto-running background workers" §12 carve-out should be
    updated to reflect the new task count, without widening what
    counts as a permitted scheduled task.
@@ -80,18 +80,18 @@ interface MemoryTask {
 `BackgroundLogger`, and the wall-clock start. `MemoryTaskOutcome` is
 a free-form metadata bag (counts, latency, partial-failure markers)
 that the scheduler folds into the existing
-`waz.memory.scheduler.tick` audit detail. **Content** never appears
+`labz.memory.scheduler.tick` audit detail. **Content** never appears
 in the outcome — only counts, ids, error categories.
 
 The five concrete tasks in the registry, in scheduling order:
 
 | `name`           | Service                       | Cadence env var                                | Default (min) |
 |------------------|-------------------------------|------------------------------------------------|---------------|
-| `drive-sync`     | `DriveTruthSyncService`       | `WAZ_MEMORY_DRIVE_SYNC_INTERVAL_MINUTES`       | `0`           |
-| `gmail-sync`     | `GmailMemorySyncService`      | `WAZ_MEMORY_GMAIL_SYNC_INTERVAL_MINUTES`       | `0`           |
-| `rollup`         | `MemoryRollupService`         | `WAZ_MEMORY_ROLLUP_INTERVAL_MINUTES`           | `0`           |
-| `summarizer`     | `SessionSummarizerService`    | `WAZ_MEMORY_SUMMARY_INTERVAL_MINUTES`          | `0`           |
-| `embed-backfill` | `EmbeddingBackfillService`    | `WAZ_MEMORY_EMBED_BACKFILL_INTERVAL_MINUTES`   | `0`           |
+| `drive-sync`     | `DriveTruthSyncService`       | `LABZ_MEMORY_DRIVE_SYNC_INTERVAL_MINUTES`       | `0`           |
+| `gmail-sync`     | `GmailMemorySyncService`      | `LABZ_MEMORY_GMAIL_SYNC_INTERVAL_MINUTES`       | `0`           |
+| `rollup`         | `MemoryRollupService`         | `LABZ_MEMORY_ROLLUP_INTERVAL_MINUTES`           | `0`           |
+| `summarizer`     | `SessionSummarizerService`    | `LABZ_MEMORY_SUMMARY_INTERVAL_MINUTES`          | `0`           |
+| `embed-backfill` | `EmbeddingBackfillService`    | `LABZ_MEMORY_EMBED_BACKFILL_INTERVAL_MINUTES`   | `0`           |
 
 The existing env var names from ADR-0024 are preserved verbatim for
 the three original tasks. The two new tasks default to `0` (disabled
@@ -111,7 +111,7 @@ registered task without exception:
 - **Non-overlapping.** A long-running task pass never spawns a
   second pass while the first is in-flight. Skips are audited.
 - **Audit on every tick.** Every successful pass and every failure
-  appends a `waz.memory.scheduler.tick` entry with the task name in
+  appends a `labz.memory.scheduler.tick` entry with the task name in
   the audit target and the outcome metadata in `detail`. Content
   is never logged.
 - **Idempotent boot.** `start()` is a no-op after the first call
@@ -145,10 +145,10 @@ processing the whole inbox.
 Justification:
 
 - A 60-minute pass picks up new mail at acceptable freshness for
-  Waz's startup-context bundle (ADR-0021) and the chat retrieval
+  Labz's startup-context bundle (ADR-0021) and the chat retrieval
   surface, without competing with operator-triggered syncs.
 - Expected steady-state per-tick volume is `(new + modified)`
-  messages in the prior 60 minutes. For Wasif's mailbox this is
+  messages in the prior 60 minutes. For Labeeb's mailbox this is
   empirically O(10s) of messages per hour, well under Gmail's
   per-user quota even in the worst-case "all new" scenario
   (250 quota units per user per second; a message list + detail
@@ -166,7 +166,7 @@ Justification:
 scheduler to back off, throttle, or retry on quota errors beyond
 what `GmailMemorySyncService` already does (partial-failure counts
 on per-message detail fetches). A quota error surfaces as a
-`waz.memory.scheduler.tick` entry with `outcome: "failure"` and is
+`labz.memory.scheduler.tick` entry with `outcome: "failure"` and is
 visible in the inspection surface. Adaptive backoff is an open
 follow-up, not a precondition.
 
@@ -176,7 +176,7 @@ uses, so the ADR-0028 invariants apply unchanged: full message
 bodies are fetched, Spam and Trash are included, attachments are
 not downloaded, and audit entries never contain raw email content.
 Scheduling does not widen any of these boundaries — it only
-replaces "Wasif clicks sync" with "a timer calls the same method."
+replaces "Labeeb clicks sync" with "a timer calls the same method."
 
 ### 3. Scheduling `embed-backfill` — local-only justification
 
@@ -226,7 +226,7 @@ This ADR explicitly does **not** weaken any rule from root
   Adding a task that reads any other third-party host is a §6
   / §12 violation and requires a new ADR.
 - **Audit invariants unchanged.** Every tick appends
-  `waz.memory.scheduler.tick`; content is never logged; the
+  `labz.memory.scheduler.tick`; content is never logged; the
   `inFlight` skip is logged with `outcome: "denied"` and
   `reason: "in-flight"` as today.
 - **Lifecycle invariants unchanged.** The scheduler is in-process,
@@ -263,8 +263,8 @@ about per-route permissioning or audit shape changes.
   section grows to 5 entries with the per-task safety stance
   (read-only / local-only) called out for each.
 - **`.env.example`** — add
-  `WAZ_MEMORY_GMAIL_SYNC_INTERVAL_MINUTES` and
-  `WAZ_MEMORY_EMBED_BACKFILL_INTERVAL_MINUTES`, both default `0`.
+  `LABZ_MEMORY_GMAIL_SYNC_INTERVAL_MINUTES` and
+  `LABZ_MEMORY_EMBED_BACKFILL_INTERVAL_MINUTES`, both default `0`.
 - **ADR-0024.** Add a header line
   `Extended-by: ADR-0035` so cross-references stay symmetric.
 

@@ -19,7 +19,7 @@ import type {
   GmailReplyContext,
   GmailSendDraft,
   GmailSendResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import {
   ApprovalRequiredError,
@@ -261,7 +261,7 @@ export class GoogleGmailSendMutationService extends GoogleMutationsBase {
 
     const subject = validation.subject.length > 0
       ? validation.subject
-      : `Message from Waz · ${new Date().toISOString().slice(0, 16)}Z`;
+      : `Message from Labz · ${new Date().toISOString().slice(0, 16)}Z`;
     const subjectWarnings = validation.subject.length === 0
       ? ["Subject was empty; a default was applied."]
       : [];
@@ -598,7 +598,7 @@ export class GoogleGmailSendMutationService extends GoogleMutationsBase {
   // ---- ADR-0006 helpers -------------------------------------------------
 
   /**
-   * Remove the UNREAD label from a message Wasif just replied to.
+   * Remove the UNREAD label from a message Labeeb just replied to.
    * Failures are audited and surfaced to the caller as a structured
    * note; they never roll back the send. Returns `skipped` when the
    * Gmail API reports the message is already read (no UNREAD label
@@ -613,7 +613,7 @@ export class GoogleGmailSendMutationService extends GoogleMutationsBase {
     | { kind: "failed"; reason: string }
   > {
     const allow = authorize(
-      { kind: "user", id: "wasif" },
+      { kind: "user", id: "labeeb" },
       "google.gmail.message.mark-read",
     );
     if (allow.decision === "deny") {

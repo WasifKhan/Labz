@@ -202,7 +202,7 @@ export class WebSpeechAdapter implements VoiceAdapter {
   }
 }
 
-// Locale preference, most-to-least preferred. Waz is North American
+// Locale preference, most-to-least preferred. Labz is North American
 // (Canadian-leaning), so en-CA wins, then en-US, then any other
 // en-* (en-AU, en-IN, etc.) as a far-back fallback. en-GB is
 // explicitly NOT preferred — it's the regression we're correcting.

@@ -19,7 +19,7 @@
  *   - `contacts`             (full read/write on Contacts)
  *
  * `FORBIDDEN_SCOPE_FRAGMENTS` continues to enforce §5.1 of the root
- * `CLAUDE.md` — the allowlist never widens silently. Its job is now:
+ * `CLAUDE.md` — the allowlist never widens silently. It now:
  * block scopes wider / admin-level than ADR-0009 authorized.
  */
 
@@ -58,7 +58,7 @@ export const GOOGLE_SCOPE_CONTACTS =
 
 /**
  * The exact scope set the consent flow will request. Per ADR-0009 §1
- * this is the universe of Google scopes Waz is authorized to mint
+ * this is the universe of Google scopes Labz is authorized to mint
  * tokens against. Expansion requires a new ADR.
  */
 export const GOOGLE_REQUESTED_SCOPES: readonly string[] = [

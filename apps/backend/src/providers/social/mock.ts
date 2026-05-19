@@ -7,7 +7,7 @@ import type {
   SocialMessage,
   SocialPlatform,
   SocialPost,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import {
   truncate,
@@ -92,7 +92,7 @@ export class MockSocialProvider implements SocialProvider {
     return {
       platform: this.platform,
       handle,
-      displayName: "Wasif Khan",
+      displayName: "Labeeb Khan",
       profileUrl: `https://${this.platform === "x" ? "x.com" : this.platform + ".com"}/${handle}`,
       followers: MOCK_FOLLOWERS[this.platform],
       following: 188,
@@ -144,9 +144,9 @@ export class MockSocialProvider implements SocialProvider {
 }
 
 const MOCK_HANDLES: Record<SocialPlatform, string> = {
-  instagram: "wasif.builds",
-  x: "wasifkhan",
-  youtube: "@wasifbuilds",
+  instagram: "labeeb.builds",
+  x: "labeebkhan",
+  youtube: "@labeebbuilds",
 };
 
 const MOCK_FOLLOWERS: Record<SocialPlatform, number> = {
@@ -203,23 +203,23 @@ const MOCK_FEED: Record<
       comments: 21,
       shares: 47,
       postedAt: hoursAgo(2),
-      url: "https://x.com/wasifkhan/status/mock-1",
+      url: "https://x.com/labeebkhan/status/mock-1",
     },
     {
       id: "x-2",
-      body: "Shipped: one-click apply for Greenhouse + Lever + Ashby. Full audit trail, real provider POSTs, every attempt logged.",
+      body: "Shipped: a cleaner Labz dashboard pass. Personal context, approvals, and audit trails are finally lining up.",
       media: [],
       likes: 91,
       comments: 4,
       shares: 12,
       postedAt: hoursAgo(20),
-      url: "https://x.com/wasifkhan/status/mock-2",
+      url: "https://x.com/labeebkhan/status/mock-2",
     },
   ],
   youtube: [
     {
       id: "yt-1",
-      body: "Building Waz #03 — the focus panel.",
+      body: "Building Labz #03 — the focus panel.",
       media: [
         { kind: "video", url: "https://youtu.be/mock-yt-1", altText: "Thumbnail" },
       ],
@@ -239,7 +239,7 @@ const MOCK_MESSAGES: Record<SocialPlatform, SocialMessage[]> = {
       id: "x-dm-1",
       platform: "x",
       fromHandle: "sara_recruits",
-      bodyPreview: "Hey! Saw your Waz post — would love to grab 20 min this week.",
+      bodyPreview: "Hey! Saw your Labz post — would love to grab 20 min this week.",
       truncated: false,
       receivedAt: hoursAgo(4),
       read: false,

@@ -15,7 +15,7 @@ const FRIDAY = new Date("2026-05-15T10:00:00");
 
 function ctx(overrides: Partial<GreetingContext> = {}): GreetingContext {
   return {
-    userName: "Wasif",
+    userName: "Labeeb",
     now: MORNING,
     rng: seededRng(1),
     ...overrides,
@@ -40,27 +40,27 @@ describe("generateWakeupGreeting — shape and basics", () => {
     expect(g.debug.dayOfWeek).toBe("Thursday");
   });
 
-  it("addresses Wasif by name", () => {
+  it("addresses Labeeb by name", () => {
     const g = generateWakeupGreeting(ctx());
-    expect(g.message).toContain("Wasif");
+    expect(g.message).toContain("Labeeb");
   });
 
-  it("falls back to 'Wasif' when no name is supplied", () => {
+  it("falls back to 'Labeeb' when no name is supplied", () => {
     const g = generateWakeupGreeting({
       now: MORNING,
       rng: seededRng(2),
       userName: null,
     });
-    expect(g.message).toContain("Wasif");
+    expect(g.message).toContain("Labeeb");
   });
 
-  it("falls back to 'Wasif' on blank name (whitespace-only)", () => {
+  it("falls back to 'Labeeb' on blank name (whitespace-only)", () => {
     const g = generateWakeupGreeting({
       now: MORNING,
       rng: seededRng(3),
       userName: "   ",
     });
-    expect(g.message).toContain("Wasif");
+    expect(g.message).toContain("Labeeb");
   });
 });
 
@@ -116,7 +116,7 @@ describe("generateWakeupGreeting — date facts", () => {
     let saw = false;
     for (let s = 0; s < 64; s++) {
       const g = generateWakeupGreeting({
-        userName: "Wasif",
+        userName: "Labeeb",
         now: PI_DAY,
         rng: seededRng(s),
       });
@@ -141,7 +141,7 @@ describe("generateWakeupGreeting — day of week", () => {
     let saw = false;
     for (let s = 0; s < 64; s++) {
       const g = generateWakeupGreeting({
-        userName: "Wasif",
+        userName: "Labeeb",
         now: FRIDAY,
         rng: seededRng(s),
       });
@@ -189,7 +189,6 @@ describe("generateWakeupGreeting — app state", () => {
       const g = generateWakeupGreeting(
         ctx({
           unreadEmailCount: 0,
-          pendingJobsCount: 0,
           pendingActionsCount: 0,
           nextCalendarEvent: null,
           rng: seededRng(s),
@@ -229,7 +228,7 @@ describe("generateWakeupGreeting — safety: no fake news", () => {
           rng: seededRng(s),
           now: new Date(2026, s % 12, ((s * 7) % 27) + 1, 10),
           unreadEmailCount: s % 5,
-          pendingJobsCount: s % 4,
+          pendingActionsCount: s % 4,
         }),
       );
       expect(g.message).not.toMatch(forbidden);

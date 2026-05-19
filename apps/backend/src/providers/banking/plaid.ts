@@ -1,4 +1,4 @@
-import type { BankAccountKind, BankTransaction } from "@waz/contracts";
+import type { BankAccountKind, BankTransaction } from "@labz/contracts";
 
 import type {
   BankingProvider,
@@ -176,7 +176,7 @@ export class PlaidProvider implements BankingProvider {
         headers: {
           "Content-Type": "application/json",
           Accept: "application/json",
-          "User-Agent": "waz-banking/0.0",
+          "User-Agent": "labz-banking/0.0",
         },
         body: JSON.stringify({
           client_id: this.cfg.clientId,

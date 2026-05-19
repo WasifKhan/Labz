@@ -1,7 +1,7 @@
-# Waz — Codex Operating Context
+# Labz — Codex Operating Context
 
-This file is the Codex-native entrypoint for the Waz repository. It is
-repo-local by design: Waz-specific operating rules must live here, in scoped
+This file is the Codex-native entrypoint for the Labz repository. It is
+repo-local by design: Labz-specific operating rules must live here, in scoped
 `CLAUDE.md` files, or in `docs/`, not in global Codex memory.
 
 The root `CLAUDE.md` remains the full operating constitution. This file keeps
@@ -10,9 +10,9 @@ Codex aligned with it without duplicating every rule.
 Repo-local Codex support files:
 
 - `.codex/hooks.json` and `.codex/hooks/` define soft Codex prompt hooks.
-- `.codex/agents/*.toml` mirrors the Waz development-agent roster in
+- `.codex/agents/*.toml` mirrors the Labz development-agent roster in
   Codex-native format.
-- `.agents/skills/source-command-*` mirrors the Waz source-command workflow
+- `.agents/skills/source-command-*` mirrors the Labz source-command workflow
   as repo-local skills.
 
 ## Conflict Order
@@ -27,7 +27,7 @@ Repo-local Codex support files:
 If a request conflicts with `CLAUDE.md` safety, permissioning, or hard
 prohibition rules, surface the conflict and pause.
 
-## Required Startup For Waz Work
+## Required Startup For Labz Work
 
 Before making code, documentation, configuration, or deployment changes:
 
@@ -35,7 +35,7 @@ Before making code, documentation, configuration, or deployment changes:
 2. Read the nearest scoped `CLAUDE.md` for every directory being changed.
 3. Read the relevant ADRs, specs, or deployment docs under `docs/`.
 4. Check active-state memory at
-   `~/.claude/projects/-Users-wasif-Waz/memory/MEMORY.md` when the task could
+   `~/.claude/projects/-Users-labeeb-Labz/memory/MEMORY.md` when the task could
    touch current product preferences, UX conventions, workflow state, or recent
    accepted decisions.
 
@@ -44,7 +44,7 @@ entire docs tree unless the task genuinely spans it.
 
 ## Workflow
 
-Default non-trivial Waz work follows the existing Claude development loop:
+Default non-trivial Labz work follows the existing Claude development loop:
 
 `/start -> /plan -> /implement -> /validate -> /review -> /update-memory`
 
@@ -52,7 +52,7 @@ Codex cannot rely on Claude slash commands being executed automatically, so
 mirror their intent:
 
 - Classify scope, risk, assumptions, and touched files before edits.
-- For substantial work, plan before editing unless Wasif explicitly asks for
+- For substantial work, plan before editing unless Labeeb explicitly asks for
   immediate implementation.
 - Keep changes scoped to the routed area and existing contracts.
 - Validate with the affected tests, type checks, builds, or browser checks.
@@ -65,31 +65,31 @@ state why the full loop was unnecessary.
 
 ## Memory Boundaries
 
-Waz has three distinct memory surfaces:
+Labz has three distinct memory surfaces:
 
 - **Constitutional repo memory:** `CLAUDE.md`, scoped `CLAUDE.md`, and stable
   docs/ADRs. Use this for product rules, safety rules, architecture, and
   durable conventions.
-- **Active-state memory:** `~/.claude/projects/-Users-wasif-Waz/memory/`.
+- **Active-state memory:** `~/.claude/projects/-Users-labeeb-Labz/memory/`.
   Use this as a short index of current preferences and recent accepted
   decisions. Do not treat it as a substitute for specs.
-- **Global Codex memory:** not for Waz-specific rules. Do not add Waz project
-  conventions, Waz workflow rules, or Waz architecture facts to
+- **Global Codex memory:** not for Labz-specific rules. Do not add Labz project
+  conventions, Labz workflow rules, or Labz architecture facts to
   `~/.codex/memories/`. Global memory is only for cross-project user
   interaction preferences.
 
-If Wasif asks to "remember" something Waz-specific, route it to the appropriate
+If Labeeb asks to "remember" something Labz-specific, route it to the appropriate
 repo-local surface: active-state memory for current preferences, or docs/ADRs
 for durable product decisions.
 
 Repo-local `.codex/` and `.agents/` files are allowed because they travel with
-Waz and do not affect other projects. Global Codex memory must remain
+Labz and do not affect other projects. Global Codex memory must remain
 cross-project only.
 
 ## Non-Negotiables
 
-- Waz is AI Wasif; "Waz" is the casual name for AI Wasif.
-- The human user is real Wasif, and Waz has exactly one user: Wasif.
+- Labz is AI Labeeb; "Labz" is the casual name for AI Labeeb.
+- The human user is real Labeeb, and Labz has exactly one user: Labeeb.
 - Personal data access is permissioned and auditable.
 - External actions obey the risk model and approval gates.
 - Do not invent integrations, scopes, vendors, schemas, credentials, users, or

@@ -1,7 +1,7 @@
 import type {
   GmailAttachmentPreviewEntry,
   GmailPrepareSendRequest,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { isLikelyEmail } from "./_shared-helpers.js";
 

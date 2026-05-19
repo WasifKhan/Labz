@@ -1,11 +1,11 @@
 ---
-description: Begin a new Waz session — load the operating context, classify the request, and route to the right specialist agent(s).
+description: Begin a new Labz session — load the operating context, classify the request, and route to the right specialist agent(s).
 ---
 
 # /start
 
 Use at the **beginning of any non-trivial session**. This bootstraps
-the Claude Code orchestration loop for Waz.
+the Claude Code orchestration loop for Labz.
 
 ## What it does
 

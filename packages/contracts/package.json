@@ -1,5 +1,5 @@
 {
-  "name": "@waz/contracts",
+  "name": "@labz/contracts",
   "version": "0.0.0",
   "private": true,
   "description": "Typed contracts shared between apps/backend, apps/frontend, and (later) the runtime.",

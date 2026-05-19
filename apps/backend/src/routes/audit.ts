@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import type { AuditListResponse } from "@waz/contracts";
+import type { AuditListResponse } from "@labz/contracts";
 
 export async function registerAuditRoutes(app: FastifyInstance): Promise<void> {
   app.get<{

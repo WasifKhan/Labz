@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import type { FastifyInstance } from "fastify";
-import type { AuditEntry } from "@waz/contracts";
+import type { AuditEntry } from "@labz/contracts";
 
 /**
  * Audit-log query / assertion helpers for tests.

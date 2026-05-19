@@ -23,6 +23,8 @@ function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     corsOrigins: ["http://localhost:5173"],
     database: { url: null, sqlitePath: ":memory:" },
     llm: {
+      promptProvider: "openai",
+      voiceProvider: "server",
       openaiConfigured: false,
       openaiApiKey: null,
       openaiModel: "gpt-4o-mini",
@@ -33,6 +35,15 @@ function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       openaiTtsFormat: "mp3",
       openaiTtsTimeoutMs: 5_000,
       openaiTtsMaxInputChars: 1000,
+      ttsProvider: "openai",
+      elevenLabsApiKey: null,
+      elevenLabsModel: "eleven_multilingual_v2",
+      elevenLabsVoiceId: "nPczCjzI2devNBz1zQrb",
+      elevenLabsTimeoutMs: 5_000,
+      elevenLabsStability: 0.4,
+      elevenLabsSimilarityBoost: 0.8,
+      elevenLabsStyle: 0.3,
+      elevenLabsSpeakerBoost: true,
     },
     google: {
       configured: false,
@@ -40,22 +51,18 @@ function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       clientSecret: null,
       redirectUri: "http://localhost:4000/api/google/auth/callback",
       bootstrapRefreshToken: null,
-      tokenPath: "/tmp/waz-test-google-tokens.json",
+      tokenPath: "/tmp/labz-test-google-tokens.json",
       successRedirectUrl: "http://localhost:5173/?google=connected",
       failureRedirectUrl: "http://localhost:5173/?google=error",
+      attachmentsLive: false,
     },
     audit: { bufferSize: 50 },
     approvals: { defaultTtlSeconds: 60 },
-    jobs: {
-      liveFetch: false,
-      submissionsAuthorized: false,
-      greenhouseBoard: null,
-      leverCompany: null,
-      ashbyOrg: null,
-      greenhouseBoards: [],
-      leverCompanies: [],
-      ashbyOrgs: [],
+    weather: {
+      provider: "open-meteo",
       timeoutMs: 5_000,
+      cacheTtlMs: 60_000,
+      staleAfterMs: 300_000,
     },
     banking: {
       provider: "none",
@@ -80,7 +87,88 @@ function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       linkedinUrl: null,
       portfolioUrl: null,
       githubUrl: null,
-      resumeNameHint: "resume",
+    },
+    phone: {
+      provider: "none",
+      ownerPhoneNumber: null,
+      timeoutMs: 5_000,
+      twilio: { configured: false, accountSid: null, authToken: null, fromNumber: null },
+      mobileBridge: { bridgeUrl: null, bridgeToken: null },
+    },
+    health: {
+      provider: "none",
+      timeoutMs: 5_000,
+      appleHealth: { bridgeUrl: null },
+      googleFit: { configured: false, clientId: null, clientSecret: null },
+      fitbit: { configured: false, clientId: null, clientSecret: null },
+      oura: { configured: false, clientId: null, clientSecret: null },
+    },
+    social: {
+      mockProviders: new Set(),
+      timeoutMs: 5_000,
+      instagram: { configured: false, clientId: null, clientSecret: null, accessToken: null },
+      x: { configured: false, clientId: null, clientSecret: null, accessToken: null },
+      youtube: { configured: false, clientId: null, clientSecret: null, accessToken: null },
+    },
+    memory: {
+      conversationRetentionDays: 365,
+      maxPromptRecords: 12,
+      maxPromptHistoryMessages: 12,
+      maxRecordChars: 4_000,
+      defaultExtractionSalience: 40,
+      maxSessionSummaryChars: 1_200,
+      extractionEnabled: false,
+      driveTruthObjectiveFolderId: null,
+      driveTruthSubjectiveFolderId: null,
+      driveDiaryFolderId: null,
+      driveFileByteCap: 200_000,
+      driveMaxFilesPerFolder: 50,
+      embeddings: {
+        enabled: false,
+        model: "text-embedding-3-small",
+        dim: 1536,
+        batchSize: 32,
+        timeoutMs: 10_000,
+        cosineWeight: 0.5,
+      },
+      scheduler: {
+        driveSyncIntervalMinutes: 0,
+        driveSyncAtBoot: false,
+        rollupIntervalMinutes: 0,
+        sessionSummaryIntervalMinutes: 0,
+        startupDelayMs: 0,
+      },
+      rollup: {
+        windowDays: 14,
+        minDistinctSessions: 3,
+        maxMessagesScanned: 500,
+        promotedSalience: 55,
+        maxPromotedSalience: 80,
+      },
+      summary: {
+        refreshEveryMessages: 5,
+        maxMessagesScanned: 50,
+      },
+    },
+    auth: {
+      provider: "google",
+      configured: false,
+      loginClientId: null,
+      loginClientSecret: null,
+      loginCallbackUrl: "http://localhost:4000/api/auth/google/callback",
+      postLoginRedirect: "http://localhost:5173/",
+      postLoginFailureRedirect: "http://localhost:5173/login?err=auth",
+      loginPageUrl: "http://localhost:5173/login",
+      allowedEmail: null,
+      sessionSecret: null,
+      cookieName: "labz_session",
+      cookieDomain: null,
+      cookieSecure: false,
+      cookieSameSite: "lax",
+      sessionTtlSeconds: 7 * 24 * 60 * 60,
+      appOrigin: null,
+      allowedOrigins: [],
+      devBypass: false,
     },
     ...overrides,
   };
@@ -102,7 +190,7 @@ describe("GET /health", () => {
     assert.equal(res.statusCode, 200);
     const body = res.json() as Record<string, unknown>;
     assert.equal(body.status, "ok");
-    assert.equal(body.service, "waz-backend");
+    assert.equal(body.service, "labz-backend");
     assert.equal(typeof body.uptimeSeconds, "number");
     assert.equal(typeof body.timestamp, "string");
   });
@@ -130,8 +218,8 @@ describe("GET /api/status", () => {
     }
     assert.deepEqual(
       body.authorizedIntegrations,
-      ["job-boards", "weather"],
-      "job-boards and public weather are read-only authorized surfaces in test config",
+      ["weather"],
+      "public weather is a read-only authorized surface in test config",
     );
     assert.equal(
       body.requiredIntegrationsReady,
@@ -142,10 +230,7 @@ describe("GET /api/status", () => {
       body.missingRequired.includes("llm.openai"),
       "missing OpenAI key surfaces as missingRequired",
     );
-    assert.ok(
-      body.missingRequired.includes("google.identity"),
-      "missing Google client surfaces as missingRequired",
-    );
+    assert.equal(body.missingRequired.includes("google.identity"), false);
   });
 
   it("personal layer carries identity from configured applicant block", async () => {
@@ -204,7 +289,6 @@ describe("GET /api/integrations", () => {
       "banking",
       "google",
       "health",
-      "job-boards",
       "openai",
       "phone",
       "social",
@@ -290,8 +374,8 @@ describe("approvals + audit scaffolding", () => {
     };
     assert.equal(auditBody.durable, false, "foundation slice audit is in-memory only");
     const classes = auditBody.entries.map((e) => e.actionClass);
-    assert.ok(classes.includes("waz.approvals.issued"));
-    assert.ok(classes.includes("waz.approvals.granted"));
+    assert.ok(classes.includes("labz.approvals.issued"));
+    assert.ok(classes.includes("labz.approvals.granted"));
   });
 
   it("rejects an invalid decision body", async () => {

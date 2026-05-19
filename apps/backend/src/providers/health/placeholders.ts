@@ -3,7 +3,7 @@ import type {
   HealthProviderId,
   HealthSummary,
   WorkoutSummary,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import type {
   ActivityWithDaily,
@@ -16,7 +16,7 @@ import type {
 /**
  * Placeholder real-provider implementations for the supported
  * wearables. They satisfy the `HealthProvider` interface so the
- * service layer can swap to them once Wasif authorises the
+ * service layer can swap to them once Labeeb authorises the
  * integration, but every method returns empty results and the
  * `describeState` note explains the next step.
  *

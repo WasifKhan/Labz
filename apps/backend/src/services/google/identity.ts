@@ -14,7 +14,7 @@ import type {
   GoogleDisconnectResponse,
   GoogleIdentity,
   GoogleStatusResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import type { AppConfig } from "../../config.js";
 import { ServiceUnavailableError, UpstreamError, ValidationError } from "../../errors.js";
@@ -192,7 +192,7 @@ export class GoogleIdentityService {
    * or the metadata scope is missing. Never throws on auth errors.
    */
   allow(actionClass: string): void {
-    const outcome = authorize({ kind: "user", id: "wasif" }, actionClass);
+    const outcome = authorize({ kind: "user", id: "labeeb" }, actionClass);
     if (outcome.decision !== "allow") {
       throw new ValidationError(`Action "${actionClass}" not allowed at low-risk tier.`);
     }
@@ -268,10 +268,10 @@ export class GoogleIdentityService {
     if (configured) return configured;
     // Many older unit tests construct AppConfig by hand without the
     // ADR-0022 auth block. Real dev/prod config always supplies
-    // WAZ_ALLOWED_EMAIL; keep the hard default there, but avoid
+    // LABZ_ALLOWED_EMAIL; keep the hard default there, but avoid
     // rewriting unrelated fixture suites.
     if (this.config.nodeEnv === "test") return null;
-    return "wasif.k1112@gmail.com";
+    return "labeeb.k1112@gmail.com";
   }
 
   async ensureAllowedIdentity(
@@ -456,7 +456,7 @@ export class GoogleIdentityService {
         disconnected: true,
         reason:
           `Connected Google account ${err.actualEmail} is not allowed. ` +
-          `Waz only accepts ${err.expectedEmail}; re-run consent with that account.`,
+          `Labz only accepts ${err.expectedEmail}; re-run consent with that account.`,
       };
     }
     if (err instanceof OAuthScopeWidenedError) {
@@ -651,7 +651,7 @@ export function humanReason(err: unknown): string {
   if (err instanceof GoogleAccountMismatchError) {
     return (
       `Connected Google account ${err.actualEmail} is not allowed. ` +
-      `Waz only accepts ${err.expectedEmail}; re-run consent with that account.`
+      `Labz only accepts ${err.expectedEmail}; re-run consent with that account.`
     );
   }
   if (err instanceof OAuthScopeWidenedError) {

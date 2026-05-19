@@ -17,7 +17,7 @@ import type {
   DrivePermissionModifyExecuteResponse,
   DrivePermissionModifyPrepareResponse,
   DrivePermissionModifyRequest,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { GoogleCalendarMutationsService } from "./calendar-mutations.js";
 import {

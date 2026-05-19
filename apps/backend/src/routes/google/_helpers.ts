@@ -1,4 +1,4 @@
-import type { GmailReplyContext } from "@waz/contracts";
+import type { GmailReplyContext } from "@labz/contracts";
 
 import { ValidationError } from "../../errors.js";
 

@@ -3,18 +3,18 @@ import type {
   PersonalContextSourceState,
   PersonalContextStatus,
   UserPreference,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import type { AppConfig } from "../config.js";
 import type { GoogleService } from "./google/index.js";
 import type { PreferencesService } from "./preferences.js";
 
 /**
- * Personal-context resolver — Wasif-first identity seam (ADR-0007).
+ * Personal-context resolver — Labeeb-first identity seam (ADR-0007).
  *
  * Owns two responsibilities at the foundation slice:
  *
- *   1. Expose the canonical Wasif identity record (display name +
+ *   1. Expose the canonical Labeeb identity record (display name +
  *      primary email) loaded from the local environment. This is
  *      what the chat system prompt embeds so the LLM stops behaving
  *      like a generic assistant.
@@ -29,7 +29,7 @@ import type { PreferencesService } from "./preferences.js";
  * Future personal-fact resolution (DOB, hometown, …) will plug into
  * this module as a `resolveFact(kind)` method. The current slice
  * does not pull real facts from Drive/Gmail; the chat prompt simply
- * names the sources Waz can reach so the LLM does not refuse to
+ * names the sources Labz can reach so the LLM does not refuse to
  * answer personal questions outright.
  *
  * Out of scope here:
@@ -60,8 +60,8 @@ export class PersonalContextService {
     }
   }
 
-  /** The Wasif identity record. Non-secret, safe to render server-side. */
-  identity(): WasifIdentity {
+  /** The Labeeb identity record. Non-secret, safe to render server-side. */
+  identity(): LabeebIdentity {
     const displayName = formatDisplayName(
       this.config.applicant.firstName,
       this.config.applicant.lastName,
@@ -78,7 +78,7 @@ export class PersonalContextService {
    * Per-source readiness for the home page. The Google sources are
    * marked required because the home page surfaces them as the
    * baseline personal-context panels; OpenAI is required because the
-   * chat surface depends on it. Job-boards is informational only.
+   * chat surface depends on it.
    */
   async describe(): Promise<PersonalContextStatus> {
     const identity = this.identity();
@@ -89,15 +89,39 @@ export class PersonalContextService {
       required: true,
       reason: identity.identityLoaded
         ? `Loaded as ${identity.displayName} <${identity.primaryEmail}>.`
-        : "Identity not loaded. Set WAZ_APPLICANT_FIRST_NAME / WAZ_APPLICANT_LAST_NAME / WAZ_APPLICANT_EMAIL in .env.",
+        : "Identity not loaded. Set LABZ_OWNER_FIRST_NAME / LABZ_OWNER_LAST_NAME / LABZ_OWNER_EMAIL in .env.",
     }));
 
     sources.push(toSource("llm.openai", "Chat model", {
       state: this.config.llm.openaiConfigured ? "ready" : "not-configured",
-      required: true,
+      required: (this.config.llm.promptProvider ?? "openai") === "openai",
       reason: this.config.llm.openaiConfigured
         ? `OpenAI configured (model ${this.config.llm.openaiModel}).`
-        : "OPENAI_API_KEY not set in .env. /api/chat returns 503.",
+        : (this.config.llm.promptProvider ?? "openai") === "openai"
+          ? "PROMPT_PROVIDER=openai but OPENAI_API_KEY is not set. /api/chat returns 503."
+          : "PROMPT_PROVIDER=none. Chat is intentionally disabled.",
+    }));
+
+    const ttsReady =
+      this.config.llm.ttsProvider === "elevenlabs"
+        ? Boolean(this.config.llm.elevenLabsApiKey)
+        : this.config.llm.openaiConfigured;
+    sources.push(toSource("voice.tts", "Voice / TTS", {
+      state: ttsReady ? "ready" : "not-configured",
+      required: false,
+      reason: ttsReady
+        ? `Voice provider ${this.config.llm.voiceProvider}; TTS provider ${this.config.llm.ttsProvider}.`
+        : this.config.llm.ttsProvider === "elevenlabs"
+          ? "TTS_PROVIDER=elevenlabs but ELEVENLABS_API_KEY is not set. Voice playback falls back or stays disabled."
+          : "OpenAI TTS needs OPENAI_API_KEY. Voice playback falls back or stays disabled.",
+    }));
+
+    sources.push(toSource("auth.login", "App login", {
+      state: this.config.auth?.configured ? "ready" : "not-configured",
+      required: false,
+      reason: this.config.auth?.configured
+        ? `AUTH_PROVIDER=${this.config.auth.provider ?? "google"} configured for ${this.config.auth.allowedEmail}.`
+        : "Local development uses loopback bypass. Set AUTH_PROVIDER=google plus AUTH_* values to test login.",
     }));
 
     // Google read-only foundation surfaces. We ask GoogleService for
@@ -118,22 +142,22 @@ export class PersonalContextService {
 
     sources.push(toSource("google.identity", "Google account", {
       state: googleSummary.state === "ready" ? "ready" : googleSummary.state,
-      required: true,
+      required: false,
       reason: googleSummary.reason,
     }));
     sources.push(toSource("google.gmail", "Gmail (read)", {
       state: deriveSurfaceState(googleSummary, "gmail"),
-      required: true,
+      required: false,
       reason: deriveSurfaceReason(googleSummary, "gmail"),
     }));
     sources.push(toSource("google.calendar", "Calendar (read)", {
       state: deriveSurfaceState(googleSummary, "calendar"),
-      required: true,
+      required: false,
       reason: deriveSurfaceReason(googleSummary, "calendar"),
     }));
     sources.push(toSource("google.drive", "Drive (read)", {
       state: deriveSurfaceState(googleSummary, "drive"),
-      required: true,
+      required: false,
       reason: deriveSurfaceReason(googleSummary, "drive"),
     }));
 
@@ -148,7 +172,7 @@ export class PersonalContextService {
       name: "personal",
       status: layerState,
       notes: allReady
-        ? `Wasif-first identity ready. Sources: ${sources.length}.`
+        ? `Labeeb-first identity ready. Sources: ${sources.length}.`
         : "One or more required sources are not ready. See sources[] for which.",
       identityLoaded: identity.identityLoaded,
       displayName: identity.displayName,
@@ -158,7 +182,7 @@ export class PersonalContextService {
   }
 }
 
-export interface WasifIdentity {
+export interface LabeebIdentity {
   displayName: string | null;
   primaryEmail: string | null;
   identityLoaded: boolean;

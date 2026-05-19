@@ -3,7 +3,7 @@ import type {
   IntegrationsResponse,
   StatusResponse,
   WeatherCurrentResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { request } from "./_client";
 

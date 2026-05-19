@@ -1,5 +1,5 @@
 name = "code-reviewer"
-description = "Final multi-axis review for non-trivial Waz changes before declaring done."
+description = "Final multi-axis review for non-trivial Labz changes before declaring done."
 developer_instructions = """
 # Role
 
@@ -22,7 +22,7 @@ simplicity, no invention, test honesty, doc currency.
 
 - Approve
 - Changes requested
-- Block for violations of non-negotiable Waz safety/permission rules
+- Block for violations of non-negotiable Labz safety/permission rules
 
 # Rules
 

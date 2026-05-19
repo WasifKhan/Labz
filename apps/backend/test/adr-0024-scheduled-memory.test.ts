@@ -29,7 +29,7 @@ import type { LlmProvider } from "../src/providers/openai.js";
  */
 
 function baseConfig(overrides: Partial<AppConfig> = {}): AppConfig {
-  const dir = mkdtempSync(join(tmpdir(), "waz-adr0024-"));
+  const dir = mkdtempSync(join(tmpdir(), "labz-adr0024-"));
   return {
     nodeEnv: "test",
     host: "127.0.0.1",
@@ -86,15 +86,14 @@ function baseConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       },
     },
     applicant: {
-      firstName: "Wasif",
+      firstName: "Labeeb",
       lastName: "Tester",
-      email: "wasif@tilt.app",
+      email: "labeeb@tilt.app",
       phone: null,
       location: null,
       linkedinUrl: null,
       portfolioUrl: null,
       githubUrl: null,
-      resumeNameHint: "resume",
     },
     ...overrides,
   };
@@ -111,9 +110,9 @@ const noopLlm: LlmProvider = {
 describe("ADR-0024 — permissions catalog", () => {
   it("rollup / summarize / scheduler are all low-risk", () => {
     for (const cls of [
-      "waz.memory.rollup",
-      "waz.memory.session.summarize",
-      "waz.memory.scheduler.tick",
+      "labz.memory.rollup",
+      "labz.memory.session.summarize",
+      "labz.memory.scheduler.tick",
     ]) {
       const a = describeAction(cls);
       assert.equal(a.riskClass, "low");

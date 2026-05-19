@@ -5,11 +5,9 @@ import {
   loadApplicant,
   loadAuth,
   loadBanking,
-  loadCaptcha,
   loadDatabase,
   loadGoogle,
   loadHealth,
-  loadJobs,
   loadLlm,
   loadMemory,
   loadPhone,
@@ -20,11 +18,9 @@ import {
   redactApplicant,
   redactAuth,
   redactBanking,
-  redactCaptcha,
   redactDatabase,
   redactGoogle,
   redactHealth,
-  redactJobs,
   redactLlm,
   redactMemory,
   redactPhone,
@@ -45,12 +41,16 @@ export interface AppConfig {
     /**
      * Path to the SQLite file the backend uses as its durable store.
      * `":memory:"` is used by tests for an ephemeral in-process DB.
-     * The default lives in `data/waz.sqlite` next to google-tokens.json
-     * inside the persisted `waz-backend-data` volume.
+     * The default lives in `data/labz.sqlite` next to google-tokens.json
+     * inside the persisted `labz-backend-data` volume.
      */
     sqlitePath: string;
   };
   llm: {
+    /** Prompt provider for chat/routing. "none" boots UI with chat disabled. */
+    promptProvider: "openai" | "none";
+    /** Voice capture/playback path used by the local UX. */
+    voiceProvider: "server" | "browser" | "none";
     /** Whether OpenAI credentials are present. Does not imply authorization. */
     openaiConfigured: boolean;
     /** Lazily read at use; never logged. */
@@ -69,7 +69,7 @@ export interface AppConfig {
     openaiTtsModel: string;
     /**
      * Default OpenAI TTS voice id (ADR-0020). `ash` is the closest
-     * public-catalog match to Waz's "chill, laid-back, young-adult
+     * public-catalog match to Labz's "chill, laid-back, young-adult
      * NA male" direction. Public catalog only — no cloned voices.
      */
     openaiTtsVoice: string;
@@ -83,8 +83,8 @@ export interface AppConfig {
      * Active TTS provider for /api/voice/speak. Auto-detected from
      * the configured credentials — ElevenLabs is preferred when
      * `ELEVENLABS_API_KEY` is set (the more expressive catalog, better
-     * at the casual, conversational register Waz aims for), otherwise
-     * the resolver falls back to OpenAI. Set `WAZ_TTS_PROVIDER=openai`
+     * at the casual, conversational register Labz aims for), otherwise
+     * the resolver falls back to OpenAI. Set `LABZ_TTS_PROVIDER=openai`
      * or `=elevenlabs` to force a specific provider. When the selected
      * provider's key is missing, the service stays disabled (503) — we
      * don't silently fall back across providers.
@@ -101,7 +101,7 @@ export interface AppConfig {
     /**
      * Default ElevenLabs voice id. `nPczCjzI2devNBz1zQrb` is "Brian"
      * — a smooth, casual male voice that reads as a laid-back young-
-     * adult NA register (closest catalog match to Waz's direction).
+     * adult NA register (closest catalog match to Labz's direction).
      */
     elevenLabsVoiceId: string;
     /** Request timeout in ms for the ElevenLabs TTS endpoint. */
@@ -151,50 +151,6 @@ export interface AppConfig {
     /** Default TTL applied to a new approval request, in seconds. */
     defaultTtlSeconds: number;
   };
-  jobs: {
-    /**
-     * When false (default), all job providers stay in fixture mode and
-     * never call out. When true, providers MAY hit their public, read-
-     * only board APIs — never authenticated, never POST. The
-     * application stub never submits regardless of this flag.
-     */
-    liveFetch: boolean;
-    /**
-     * Hard kill-switch for the submission endpoint. Even when true,
-     * submission only records a 'submission-deferred' stub in this
-     * slice (CLAUDE.md §12); the flag is here to gate future authorized
-     * provider+account pairings.
-     */
-    submissionsAuthorized: false;
-    /** Primary public Greenhouse board slug used in live mode. */
-    greenhouseBoard: string | null;
-    /**
-     * Optional additional Greenhouse board slugs to fan out across in
-     * live mode (comma-separated env). Empty when only the primary
-     * slug is configured. Including the primary in this list is fine —
-     * de-duplicated at runtime.
-     */
-    greenhouseBoards: string[];
-    /** Primary public Lever company slug used in live mode. */
-    leverCompany: string | null;
-    /** Optional additional Lever company slugs (multi-board fan-out). */
-    leverCompanies: string[];
-    /** Primary public Ashby org slug used in live mode. */
-    ashbyOrg: string | null;
-    /** Optional additional Ashby org slugs (multi-board fan-out). */
-    ashbyOrgs: string[];
-    /** Per-request timeout in ms when live-fetching a provider. */
-    timeoutMs: number;
-    /**
-     * ADR-0018: prefer the Puppeteer-based browser driver for apply
-     * when live mode is on. Defaults to true so a Chromium-equipped
-     * environment uses it automatically; set `WAZ_APPLY_BROWSER=off`
-     * to force the wire-POST fallback. The driver itself lazy-loads
-     * Puppeteer; a missing optional dep falls through to the
-     * wire-POST path without a startup error.
-     */
-    browserApplyEnabled: boolean;
-  };
   /**
    * Public weather source for ambient home-page status (ADR-0025).
    * Open-Meteo requires no account credentials for this use. The
@@ -239,7 +195,7 @@ export interface AppConfig {
       /** Plaid environment hostname segment (sandbox/development/production). */
       environment: "sandbox" | "development" | "production";
       /**
-       * Durable access token for Wasif's linked institution. Obtained
+       * Durable access token for Labeeb's linked institution. Obtained
        * out-of-band via Plaid Link (no in-app link flow in this slice);
        * see docs/integrations/banking-setup.md. Treated as a secret.
        */
@@ -249,13 +205,13 @@ export interface AppConfig {
   /**
    * Phone integration (read-only context + outbound SMS).
    *
-   * The owner phone number (Wasif's) is read from env only; never
+   * The owner phone number (Labeeb's) is read from env only; never
    * hardcoded. `provider: "none"` leaves the home-page Phone widget
    * in the "not configured" state.
    */
   phone: {
     provider: "mock" | "twilio" | "mobile-bridge" | "none";
-    /** Wasif's own number in E.164 form, when configured. */
+    /** Labeeb's own number in E.164 form, when configured. */
     ownerPhoneNumber: string | null;
     /** Per-request timeout in ms. */
     timeoutMs: number;
@@ -333,9 +289,9 @@ export interface AppConfig {
     };
   };
   /**
-   * Applicant profile used as the seed for the candidate-package
-   * review screen. None of these are secrets; all are safe to log.
-   * Empty values mean "unknown" — the UI shows them as missing.
+   * Owner profile for Labz's local personal context. None of these
+   * are secrets; empty values mean "unknown" and the UI shows them
+   * as missing.
    */
   applicant: {
     firstName: string;
@@ -346,10 +302,6 @@ export interface AppConfig {
     linkedinUrl: string | null;
     portfolioUrl: string | null;
     githubUrl: string | null;
-    /** Free-form salary expectation answer used only when an apply page asks. */
-    salaryExpectation?: string | null;
-    /** Substring used to detect resume PDFs in Drive (case-insensitive). */
-    resumeNameHint: string;
   };
   /**
    * Persistent-memory configuration (ADR-0021). All values have
@@ -382,7 +334,7 @@ export interface AppConfig {
     driveMaxFilesPerFolder: number;
     /**
      * Semantic-retrieval embeddings (ADR-0023). Opt-in via
-     * `WAZ_MEMORY_EMBEDDINGS=true`. When off, retrieval falls back to
+     * `LABZ_MEMORY_EMBEDDINGS=true`. When off, retrieval falls back to
      * the ADR-0021 lexical / salience / recency blend.
      */
     embeddings: {
@@ -436,30 +388,10 @@ export interface AppConfig {
     };
   };
   /**
-   * CAPTCHA solver (ADR-0019 Band A — `jobs.application.*` only).
-   * Off by default. When `live === true` AND a provider + API key are
-   * present, the ADR-0018 browser-driver routes detected CAPTCHA
-   * challenges through the configured solver before falling back to
-   * `needs_user_action`. With `live === false` (or empty API key, or
-   * unknown provider), the solver code path is unreachable.
-   */
-  captcha: {
-    live: boolean;
-    provider: "2captcha" | "none";
-    /** Solver provider API key. Secret — never logged. */
-    apiKey: string | null;
-    timeoutMs: number;
-    /**
-     * Per-(parentActionClass, challengeType) allowlist. A pair NOT in
-     * this map short-circuits even when the solver is otherwise live.
-     */
-    allowlist: ReadonlyMap<string, ReadonlySet<string>>;
-  };
-  /**
    * Application sign-in (ADR-0022). Distinct from the Google API
-   * OAuth flow under `google` above — that one grants Waz access to
-   * Wasif's Gmail / Drive / Calendar. THIS one decides whether the
-   * browser hitting Waz is allowed to see Waz at all.
+   * OAuth flow under `google` above — that one grants Labz access to
+   * Labeeb's Gmail / Drive / Calendar. THIS one decides whether the
+   * browser hitting Labz is allowed to see Labz at all.
    *
    * Production hard rules:
    *   - `nodeEnv === "production"` and `configured === false` → boot
@@ -470,6 +402,8 @@ export interface AppConfig {
    *     successfully completes Google consent.
    */
   auth: {
+    /** Login provider for app sessions. Local development may use "none". */
+    provider: "google" | "none";
     /**
      * True iff loginClientId + loginClientSecret + sessionSecret +
      * allowedEmail are all set. When false in production the server
@@ -506,7 +440,7 @@ export interface AppConfig {
     /**
      * Cookie Domain attribute. Null means host-only (the default and
      * recommended for split frontend/backend on a shared parent
-     * domain like `.waz.ai`).
+     * domain like `.labz.ai`).
      */
     cookieDomain: string | null;
     /** Cookie Secure flag. Forced to true in production. */
@@ -522,7 +456,7 @@ export interface AppConfig {
      * Origins allowed to issue cross-site requests with credentials.
      * When the frontend is hosted on a different origin from the
      * backend (the production split layout), set
-     * `WAZ_APP_ORIGIN=https://<final-domain>` and the backend will
+     * `LABZ_APP_ORIGIN=https://<final-domain>` and the backend will
      * include that origin in the CORS allowlist.
      */
     appOrigin: string | null;
@@ -534,7 +468,7 @@ export interface AppConfig {
     /**
      * Hard development-only bypass. The middleware skips session
      * validation and decorates the request with a synthetic
-     * `{ email: allowedEmail ?? "wasif.k1112@gmail.com" }` principal.
+     * `{ email: allowedEmail ?? "labeeb.k1112@gmail.com" }` principal.
      * REFUSED at boot when `nodeEnv === "production"`. Default: false.
      */
     devBypass: boolean;
@@ -566,7 +500,6 @@ export function loadConfig(): AppConfig {
     approvals: {
       defaultTtlSeconds: readNumber("APPROVAL_DEFAULT_TTL_SECONDS", 15 * 60),
     },
-    jobs: loadJobs(),
     weather: loadWeather(),
     banking: loadBanking(),
     phone: loadPhone(),
@@ -574,7 +507,6 @@ export function loadConfig(): AppConfig {
     social: loadSocial(),
     applicant: loadApplicant(),
     memory: loadMemory(),
-    captcha: loadCaptcha(),
     auth: loadAuth(nodeEnv),
   };
 }
@@ -591,7 +523,6 @@ export function redactConfig(c: AppConfig): Record<string, unknown> {
     google: redactGoogle(c.google),
     audit: c.audit,
     approvals: c.approvals,
-    jobs: redactJobs(c.jobs),
     weather: redactWeather(c.weather),
     banking: redactBanking(c.banking),
     phone: redactPhone(c.phone),
@@ -599,7 +530,6 @@ export function redactConfig(c: AppConfig): Record<string, unknown> {
     social: redactSocial(c.social),
     applicant: redactApplicant(c.applicant),
     memory: redactMemory(c.memory),
-    captcha: redactCaptcha(c.captcha),
     auth: redactAuth(c.auth),
   };
 }

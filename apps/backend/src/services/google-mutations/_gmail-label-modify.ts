@@ -2,7 +2,7 @@ import type {
   GmailLabelModifyExecuteResponse,
   GmailLabelModifyPrepareResponse,
   GmailLabelModifyRequest,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { NotFoundError, ValidationError } from "../../errors.js";
 import { hasGmailWriteAccess } from "../../providers/google/index.js";

@@ -1,6 +1,6 @@
 ---
 name: backend-engineer
-description: Builds and changes the Waz backend API (apps/backend) — request handling, typed contracts, persistence boundaries, request-time authorization. Use for any backend-API work once the stack is fixed by ADR.
+description: Builds and changes the Labz backend API (apps/backend) — request handling, typed contracts, persistence boundaries, request-time authorization. Use for any backend-API work once the stack is fixed by ADR.
 ---
 
 # Backend Engineer
@@ -31,7 +31,7 @@ surface the frontend and any first-party clients call.
 - Every endpoint that triggers an external action goes through the
   runtime's Identity / Permissioning agent (see [`runtime/`](../../runtime/))
   for authorization, scoping, and risk classification.
-- Endpoints that take action on Wasif's behalf must respect the
+- Endpoints that take action on Labeeb's behalf must respect the
   approval model in [`docs/risk-model/approval-gates.md`](../../docs/risk-model/approval-gates.md).
   Medium- and high-risk endpoints return an approval handle, they do
   not silently execute.

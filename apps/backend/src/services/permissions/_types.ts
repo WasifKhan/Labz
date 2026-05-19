@@ -1,9 +1,9 @@
-import type { Reversibility, RiskClass } from "@waz/contracts";
+import type { Reversibility, RiskClass } from "@labz/contracts";
 
 export type Principal =
   /** The local user, currently the only principal. */
-  | { kind: "user"; id: "wasif" }
-  /** An internal subsystem acting on Waz's behalf (e.g. background worker). */
+  | { kind: "user"; id: "labeeb" }
+  /** An internal subsystem acting on Labz's behalf (e.g. background worker). */
   | { kind: "subsystem"; id: string };
 
 export interface ActionDescriptor {

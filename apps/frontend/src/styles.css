@@ -23,19 +23,19 @@
   --body-bg-layer-3: radial-gradient(800px 500px at 10% 105%, rgba(110, 90, 220, 0.10), transparent 60%);
   --grid-line: rgba(255, 255, 255, 0.018);
 
-  --wazball-core: #23f3ff;
-  --wazball-core-deep: #022f44;
-  --wazball-core-soft: #9dfcff;
-  --wazball-face: #50f5ff;
-  --wazball-ring: #02e7ff;
-  --wazball-ring-2: #2587ff;
-  --wazball-shard: #54fbff;
-  --wazball-shard-2: #1c73ff;
-  --wazball-glow: rgba(2, 231, 255, 0.72);
-  --wazball-glow-2: rgba(37, 135, 255, 0.42);
-  --wazball-shadow: rgba(0, 10, 18, 0.96);
-  --wazball-orbit-speed: 1;
-  --wazball-orbit-scale: 1;
+  --labzball-core: #23f3ff;
+  --labzball-core-deep: #022f44;
+  --labzball-core-soft: #9dfcff;
+  --labzball-face: #50f5ff;
+  --labzball-ring: #02e7ff;
+  --labzball-ring-2: #2587ff;
+  --labzball-shard: #54fbff;
+  --labzball-shard-2: #1c73ff;
+  --labzball-glow: rgba(2, 231, 255, 0.72);
+  --labzball-glow-2: rgba(37, 135, 255, 0.42);
+  --labzball-shadow: rgba(0, 10, 18, 0.96);
+  --labzball-orbit-speed: 1;
+  --labzball-orbit-scale: 1;
 
   --mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, monospace;
 
@@ -75,17 +75,17 @@
    * on a light background that same cyan disappears. These are deeper
    * teal / cobalt versions so the orb, orbits, fragments, and traces
    * keep their identity while staying readable against #d6dee6. */
-  --wazball-core: #0a7f99;
-  --wazball-core-deep: #022538;
-  --wazball-core-soft: #1aa4be;
-  --wazball-face: #086a83;
-  --wazball-ring: #035d7d;
-  --wazball-ring-2: #0a4a96;
-  --wazball-shard: #0c8aa6;
-  --wazball-shard-2: #0b4892;
-  --wazball-glow: rgba(6, 86, 116, 0.55);
-  --wazball-glow-2: rgba(11, 70, 140, 0.42);
-  --wazball-shadow: rgba(4, 18, 30, 0.92);
+  --labzball-core: #0a7f99;
+  --labzball-core-deep: #022538;
+  --labzball-core-soft: #1aa4be;
+  --labzball-face: #086a83;
+  --labzball-ring: #035d7d;
+  --labzball-ring-2: #0a4a96;
+  --labzball-shard: #0c8aa6;
+  --labzball-shard-2: #0b4892;
+  --labzball-glow: rgba(6, 86, 116, 0.55);
+  --labzball-glow-2: rgba(11, 70, 140, 0.42);
+  --labzball-shadow: rgba(4, 18, 30, 0.92);
 
   color-scheme: light;
 }
@@ -149,7 +149,7 @@ code {
   gap: 40px;
 }
 
-/* --- Waz home (one-screen command surface, ADR-0007) --------------
+/* --- Labz home (one-screen command surface, ADR-0007) --------------
  *
  * The home view spans the viewport so the orb sits in the optical
  * center of the page and the side cards have room to breathe. Vertical
@@ -173,7 +173,7 @@ code {
  *   │ auto      │                               │                  │
  *   └───────────┴───────────────────────────────┴──────────────────┘
  */
-.waz-home {
+.labz-home {
   --home-pad-x: 28px;
   --home-pad-y: 16px;
   max-width: 2200px;
@@ -192,21 +192,21 @@ code {
  * (ConfigErrorBanner, GmailBootstrapPrompt) are rendered above it.
  * Previous grid layout had the footer fall into the `1fr` slot when
  * banners returned null, stretching the footer to half the viewport. */
-.waz-home > .waz-command-center { flex: 1 1 0; min-height: 0; }
-.waz-home > .waz-top-bar,
-.waz-home > .waz-status-footer,
-.waz-home > .config-banner { flex: 0 0 auto; }
+.labz-home > .labz-command-center { flex: 1 1 0; min-height: 0; }
+.labz-home > .labz-top-bar,
+.labz-home > .labz-status-footer,
+.labz-home > .config-banner { flex: 0 0 auto; }
 
 /* Skip-link cluster — visually hidden until keyboard-focused. A
  * keyboard user can hit Tab once at page load and jump straight to
  * any landmark. The Escape handler in FocusProvider returns from
- * the Focus Panel to Waz at any time. */
-.waz-skip-links {
+ * the Focus Panel to Labz at any time. */
+.labz-skip-links {
   position: absolute;
   top: 0;
   left: 0;
 }
-.waz-skip-link {
+.labz-skip-link {
   position: absolute;
   left: -9999px;
   top: -9999px;
@@ -218,8 +218,8 @@ code {
   font-size: 13px;
   text-decoration: none;
 }
-.waz-skip-link:focus,
-.waz-skip-link:focus-visible {
+.labz-skip-link:focus,
+.labz-skip-link:focus-visible {
   left: 8px;
   top: 8px;
   z-index: 100;
@@ -232,7 +232,7 @@ code {
  * gradient hairline along its bottom edge so it reads as a docked
  * command bar rather than a free-floating header.
  */
-.waz-top-bar {
+.labz-top-bar {
   position: relative;
   z-index: 60;
   display: grid;
@@ -250,7 +250,7 @@ code {
   box-shadow: var(--shadow-glow);
 }
 /* Hairline glow along the bottom edge — sells the "console rail" look. */
-.waz-top-bar::after {
+.labz-top-bar::after {
   content: "";
   position: absolute;
   left: 16px;
@@ -261,14 +261,14 @@ code {
   opacity: 0.55;
   pointer-events: none;
 }
-.waz-top-bar-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
-.waz-top-bar-center {
+.labz-top-bar-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.labz-top-bar-center {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
   justify-content: center;
 }
-.waz-top-bar-right {
+.labz-top-bar-right {
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -277,7 +277,7 @@ code {
 }
 
 /* Brand mark is an <h1> for landmark semantics; strip browser defaults. */
-.waz-top-bar .brand {
+.labz-top-bar .brand {
   margin: 0;
   font-size: inherit;
   font-weight: 600;
@@ -299,7 +299,7 @@ code {
   background: color-mix(in srgb, var(--panel-soft) 72%, transparent);
 }
 .brand-refresh:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--wazball-ring) 74%, white);
+  outline: 2px solid color-mix(in srgb, var(--labzball-ring) 74%, white);
   outline-offset: 3px;
 }
 .brand-mark {
@@ -311,7 +311,7 @@ code {
   place-items: center;
   overflow: visible;
 }
-.brand-mark .waz-presence {
+.brand-mark .labz-presence {
   margin: 0;
   transform: scale(0.92);
   transform-origin: center;
@@ -341,7 +341,7 @@ code {
   margin-top: 3px;
 }
 
-/* Legacy class kept for the older home page (.home). The Waz home
+/* Legacy class kept for the older home page (.home). The Labz home
  * does not use it any more. */
 .top-pills {
   display: flex;
@@ -784,11 +784,11 @@ code {
 
 /* ---- Command center: three-column layout --------------------------
  *
- * `waz-command-center` is the row that holds the rails + Focus Panel.
+ * `labz-command-center` is the row that holds the rails + Focus Panel.
  * It claims `1fr` of the page grid so it stretches to fill remaining
  * vertical space; rails scroll inside, page itself does not (§13).
  */
-.waz-command-center {
+.labz-command-center {
   display: grid;
   grid-template-columns:
     minmax(300px, 0.95fr)
@@ -800,7 +800,7 @@ code {
   position: relative;
 }
 
-.waz-rail {
+.labz-rail {
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -817,27 +817,27 @@ code {
   -webkit-mask-image: linear-gradient(180deg, transparent, #000 14px, #000 calc(100% - 14px), transparent);
 }
 /* Thin scrollbar so the rail keeps its silhouette consistent. */
-.waz-rail::-webkit-scrollbar { width: 8px; }
-.waz-rail::-webkit-scrollbar-thumb {
+.labz-rail::-webkit-scrollbar { width: 8px; }
+.labz-rail::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.08);
   border-radius: 999px;
 }
-.waz-rail::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.16); }
-.waz-rail::-webkit-scrollbar-track { background: transparent; }
+.labz-rail::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.16); }
+.labz-rail::-webkit-scrollbar-track { background: transparent; }
 
-/* Center column: persistent Waz header + Focus Panel below.
-   Waz is never displaced — opened content fills the panel under
-   the header. There is no "Back to Waz" affordance. */
-.waz-focus {
+/* Center column: persistent Labz header + Focus Panel below.
+   Labz is never displaced — opened content fills the panel under
+   the header. There is no "Back to Labz" affordance. */
+.labz-focus {
   display: flex;
   flex-direction: column;
   min-height: 0;
   gap: 14px;
   position: relative;
 }
-/* Faint ambient glow behind the Focus Panel — frames Waz as the
+/* Faint ambient glow behind the Focus Panel — frames Labz as the
  * center of attention without adding any DOM nodes. */
-.waz-focus::before {
+.labz-focus::before {
   content: "";
   position: absolute;
   inset: -20px;
@@ -848,8 +848,8 @@ code {
   z-index: -1;
 }
 
-/* ---- Waz header (always-visible command bar) -------------------- */
-.waz-header {
+/* ---- Labz header (always-visible command bar) -------------------- */
+.labz-header {
   position: relative;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.018));
@@ -867,7 +867,7 @@ code {
     inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 /* Animated gradient hairline framing the input row. */
-.waz-header::before {
+.labz-header::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -882,12 +882,12 @@ code {
   opacity: 0.5;
   pointer-events: none;
 }
-.waz-header-row {
+.labz-header-row {
   display: flex;
   align-items: center;
   gap: 12px;
 }
-.waz-header-orb {
+.labz-header-orb {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
@@ -895,7 +895,7 @@ code {
   width: 56px;
   height: 56px;
 }
-.waz-header-form {
+.labz-header-form {
   flex: 1;
   display: flex;
   gap: 8px;
@@ -906,11 +906,11 @@ code {
   padding: 6px;
   transition: border-color 120ms ease, box-shadow 120ms ease;
 }
-.waz-header-form:focus-within {
+.labz-header-form:focus-within {
   border-color: rgba(138, 180, 255, 0.5);
   box-shadow: 0 0 0 4px rgba(138, 180, 255, 0.1);
 }
-.waz-header-input {
+.labz-header-input {
   flex: 1;
   resize: none;
   background: transparent;
@@ -922,9 +922,9 @@ code {
   font: inherit;
   line-height: 1.4;
 }
-.waz-header-input::placeholder { color: var(--muted); }
-.waz-header-mic,
-.waz-header-send {
+.labz-header-input::placeholder { color: var(--muted); }
+.labz-header-mic,
+.labz-header-send {
   flex: 0 0 auto;
   background: transparent;
   border: 1px solid var(--border);
@@ -938,20 +938,20 @@ code {
   cursor: pointer;
   transition: background 120ms ease, color 120ms ease, transform 80ms ease;
 }
-.waz-header-send {
+.labz-header-send {
   background: linear-gradient(135deg, #8ab4ff, #b58bff 65%, #c39bff);
   color: #0b0d14;
   border-color: transparent;
 }
-:root[data-app-theme="light"] .waz-header-send {
+:root[data-app-theme="light"] .labz-header-send {
   background: linear-gradient(135deg, #176cce, #47a8bd 58%, #8a55d7);
   color: #ffffff;
 }
-.waz-header-mic:hover:not(:disabled) {
+.labz-header-mic:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.06);
   color: var(--text);
 }
-.waz-header-mic.listening {
+.labz-header-mic.listening {
   background: rgba(255, 108, 124, 0.15);
   color: var(--err);
   border-color: rgba(255, 108, 124, 0.45);
@@ -961,35 +961,35 @@ code {
  * disabled while talking; the form glows so the user has a clear
  * visual confirmation that the mic is hot and typing is suppressed
  * until they release space. */
-.waz-header.ptt-active .waz-header-form {
+.labz-header.ptt-active .labz-header-form {
   border-color: rgba(255, 108, 124, 0.55);
   box-shadow: 0 0 0 1px rgba(255, 108, 124, 0.45),
     0 0 14px rgba(255, 108, 124, 0.25);
 }
-.waz-header-input.talk-mode {
+.labz-header-input.talk-mode {
   cursor: not-allowed;
   color: var(--err);
   caret-color: transparent;
 }
-.waz-header-input.talk-mode::placeholder {
+.labz-header-input.talk-mode::placeholder {
   color: var(--err);
   opacity: 0.85;
 }
-@keyframes waz-header-ptt-pulse {
+@keyframes labz-header-ptt-pulse {
   from { box-shadow: 0 0 0 1px rgba(255, 108, 124, 0.45), 0 0 12px rgba(255, 108, 124, 0.20); }
   to   { box-shadow: 0 0 0 1px rgba(255, 108, 124, 0.55), 0 0 18px rgba(255, 108, 124, 0.35); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .waz-header.ptt-active .waz-header-form {
-    animation: waz-header-ptt-pulse 900ms ease-in-out infinite alternate;
+  .labz-header.ptt-active .labz-header-form {
+    animation: labz-header-ptt-pulse 900ms ease-in-out infinite alternate;
   }
 }
-.waz-header-send:hover:not(:disabled) { filter: brightness(1.08); }
-.waz-header-send:active:not(:disabled) { transform: translateY(1px); }
-.waz-header-send:disabled,
-.waz-header-mic:disabled { opacity: 0.45; cursor: not-allowed; }
+.labz-header-send:hover:not(:disabled) { filter: brightness(1.08); }
+.labz-header-send:active:not(:disabled) { transform: translateY(1px); }
+.labz-header-send:disabled,
+.labz-header-mic:disabled { opacity: 0.45; cursor: not-allowed; }
 
-.waz-header-reply {
+.labz-header-reply {
   margin: 0;
   font-size: 13px;
   line-height: 1.4;
@@ -1000,26 +1000,26 @@ code {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.waz-header-reply-error { color: var(--err); }
-.waz-header-reply-ok { color: var(--text); }
-.waz-header-reply-greeting {
+.labz-header-reply-error { color: var(--err); }
+.labz-header-reply-ok { color: var(--text); }
+.labz-header-reply-greeting {
   color: var(--text);
-  animation: waz-header-greeting-fade 700ms ease-out both;
+  animation: labz-header-greeting-fade 700ms ease-out both;
 }
-@keyframes waz-header-greeting-fade {
+@keyframes labz-header-greeting-fade {
   from { opacity: 0; transform: translateY(-2px); }
   to { opacity: 1; transform: translateY(0); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .waz-header-reply-greeting { animation: none; }
+  .labz-header-reply-greeting { animation: none; }
 }
-.waz-header-reply-muted {
+.labz-header-reply-muted {
   color: var(--muted);
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
-.waz-header-sound-action {
+.labz-header-sound-action {
   margin: 6px 4px 0 72px;
   padding: 6px 12px;
   display: inline-flex;
@@ -1034,23 +1034,23 @@ code {
   cursor: pointer;
   transition: background 120ms ease, border-color 120ms ease;
 }
-.waz-header-sound-action:hover {
+.labz-header-sound-action:hover {
   background: rgba(140, 110, 240, 0.28);
   border-color: rgba(190, 160, 255, 0.7);
 }
-.waz-header-sound-action:focus-visible {
+.labz-header-sound-action:focus-visible {
   outline: 2px solid var(--accent, #a78bfa);
   outline-offset: 2px;
 }
-.waz-header-dot {
+.labz-header-dot {
   display: inline-block;
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: var(--accent);
-  animation: waz-header-dot-pulse 1.2s ease-in-out infinite;
+  animation: labz-header-dot-pulse 1.2s ease-in-out infinite;
 }
-@keyframes waz-header-dot-pulse {
+@keyframes labz-header-dot-pulse {
   0%, 100% { opacity: 0.35; transform: scale(0.85); }
   50% { opacity: 1; transform: scale(1.1); }
 }
@@ -1403,7 +1403,6 @@ code {
 }
 
 /* Focus renderers — minimal chrome */
-.focus-job-head h2,
 .focus-bank-head h2,
 .focus-event-head h2,
 .focus-drive-head h2,
@@ -1411,23 +1410,6 @@ code {
 .focus-approval-head h2 {
   margin: 0 0 4px;
   font-size: 18px;
-}
-.focus-job-tags {
-  margin: 8px 0 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.focus-job-summary {
-  margin: 12px 0;
-  color: var(--text-dim);
-}
-.focus-job-actions {
-  margin-top: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  align-items: flex-start;
 }
 .focus-bank-sub {
   font-size: 12px;
@@ -1477,31 +1459,31 @@ code {
  * two-column row). Mobile becomes a single stacked column. Below
  * the desktop breakpoint the page is permitted to scroll (§13.6). */
 @media (max-width: 1280px) {
-  .waz-command-center {
+  .labz-command-center {
     grid-template-columns:
       minmax(260px, 0.95fr)
       minmax(440px, 1.5fr)
       minmax(280px, 0.95fr);
     gap: 12px;
   }
-  .waz-home { --home-pad-x: 20px; }
+  .labz-home { --home-pad-x: 20px; }
 }
 @media (max-width: 1100px) {
-  .waz-home {
+  .labz-home {
     height: auto;
     min-height: 100vh;
     overflow: visible;
   }
-  .waz-command-center {
+  .labz-command-center {
     grid-template-columns: 1fr 1fr;
     grid-template-areas:
       "focus focus"
       "left  right";
   }
-  .waz-focus { grid-area: focus; }
-  .waz-rail-left { grid-area: left; }
-  .waz-rail-right { grid-area: right; }
-  .waz-rail {
+  .labz-focus { grid-area: focus; }
+  .labz-rail-left { grid-area: left; }
+  .labz-rail-right { grid-area: right; }
+  .labz-rail {
     overflow-y: visible;
     max-height: none;
     mask-image: none;
@@ -1512,38 +1494,38 @@ code {
   }
 }
 @media (max-width: 760px) {
-  .waz-home {
+  .labz-home {
     --home-pad-x: 12px;
     --home-pad-y: 12px;
   }
-  .waz-top-bar {
+  .labz-top-bar {
     grid-template-columns: 1fr auto;
     grid-template-areas:
       "left   right"
       "center center";
     padding: 10px 12px;
   }
-  .waz-top-bar-left { grid-area: left; }
-  .waz-top-bar-right { grid-area: right; gap: 8px; }
-  .waz-top-bar-center {
+  .labz-top-bar-left { grid-area: left; }
+  .labz-top-bar-right { grid-area: right; gap: 8px; }
+  .labz-top-bar-center {
     grid-area: center;
     justify-content: flex-start;
   }
   .brand-tagline { display: none; }
   .live-clock { display: none; }
   .weather-status { display: none; }
-  .waz-command-center {
+  .labz-command-center {
     grid-template-columns: 1fr;
     grid-template-areas:
       "focus"
       "left"
       "right";
   }
-  .waz-status-footer {
+  .labz-status-footer {
     flex-direction: column;
     gap: 8px;
   }
-  .waz-status-footer-pills { justify-content: flex-start; }
+  .labz-status-footer-pills { justify-content: flex-start; }
 }
 
 @media (max-width: 1180px) {
@@ -1552,7 +1534,7 @@ code {
   .weather-status { min-width: 132px; }
 }
 
-.waz-panel {
+.labz-panel {
   position: relative;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.038), rgba(255, 255, 255, 0.012));
@@ -1571,21 +1553,21 @@ code {
     inset 0 1px 0 rgba(255, 255, 255, 0.04);
   transition: border-color 160ms ease, box-shadow 200ms ease;
 }
-.waz-panel:hover {
+.labz-panel:hover {
   border-color: rgba(255, 255, 255, 0.14);
   box-shadow:
     0 14px 38px rgba(0, 0, 0, 0.28),
     0 0 0 1px rgba(138, 180, 255, 0.10),
     inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
-.waz-panel-head {
+.labz-panel-head {
   display: flex;
   align-items: center;
   gap: 10px;
   padding-bottom: 6px;
   border-bottom: 1px solid var(--border);
 }
-.waz-panel-head h3 {
+.labz-panel-head h3 {
   margin: 0;
   font-family: var(--mono);
   font-size: 10.5px;
@@ -1594,7 +1576,7 @@ code {
   text-transform: uppercase;
   color: var(--text);
 }
-.waz-panel-sub {
+.labz-panel-sub {
   font-family: var(--mono);
   font-size: 9.5px;
   letter-spacing: 0.14em;
@@ -1662,21 +1644,21 @@ code {
 .rail-tab-active .rail-tab-count {
   background: rgba(140, 110, 255, 0.45);
 }
-.waz-panel-dot {
+.labz-panel-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: var(--muted);
   flex-shrink: 0;
 }
-.waz-panel-dot-ready { background: var(--ok); box-shadow: 0 0 6px rgba(110, 231, 165, 0.4); }
-.waz-panel-dot-loading { background: var(--accent); }
-.waz-panel-dot-disconnected { background: var(--muted); }
-.waz-panel-dot-scope-missing { background: var(--warn); }
-.waz-panel-dot-error { background: var(--err); }
-.waz-panel-error { border-color: rgba(255, 108, 124, 0.35); }
+.labz-panel-dot-ready { background: var(--ok); box-shadow: 0 0 6px rgba(110, 231, 165, 0.4); }
+.labz-panel-dot-loading { background: var(--accent); }
+.labz-panel-dot-disconnected { background: var(--muted); }
+.labz-panel-dot-scope-missing { background: var(--warn); }
+.labz-panel-dot-error { background: var(--err); }
+.labz-panel-error { border-color: rgba(255, 108, 124, 0.35); }
 
-.waz-panel-body {
+.labz-panel-body {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
@@ -1700,19 +1682,19 @@ code {
 .body-msg { margin: 0; font-size: 12px; }
 
 @media (max-width: 1280px) {
-  .waz-home { --home-pad-x: 24px; }
-  .waz-grid { gap: 16px; }
+  .labz-home { --home-pad-x: 24px; }
+  .labz-grid { gap: 16px; }
 }
 @media (max-width: 1100px) {
-  .waz-grid {
+  .labz-grid {
     grid-template-columns: 1fr 1fr;
   }
   .grid-col-center { grid-column: 1 / -1; order: -1; }
 }
 @media (max-width: 720px) {
-  .waz-grid { grid-template-columns: 1fr; }
+  .labz-grid { grid-template-columns: 1fr; }
   .grid-col-center { grid-column: auto; order: -1; }
-  .waz-home { padding: 12px; gap: 10px; }
+  .labz-home { padding: 12px; gap: 10px; }
 }
 
 .top-bar {
@@ -1780,24 +1762,24 @@ button.status-pill.status-pill-action:focus-visible {
   position: relative;
 }
 
-.waz-prompt {
+.labz-prompt {
   width: min(640px, 100%);
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
-.waz-prompt form {
+.labz-prompt form {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
-.waz-prompt-label {
+.labz-prompt-label {
   font-size: 11px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--muted);
 }
-.waz-prompt-row {
+.labz-prompt-row {
   display: flex;
   gap: 8px;
   align-items: stretch;
@@ -1808,11 +1790,11 @@ button.status-pill.status-pill-action:focus-visible {
   backdrop-filter: blur(8px);
   transition: border-color 120ms ease, box-shadow 120ms ease;
 }
-.waz-prompt-row:focus-within {
+.labz-prompt-row:focus-within {
   border-color: rgba(138, 180, 255, 0.5);
   box-shadow: 0 0 0 4px rgba(138, 180, 255, 0.12);
 }
-.waz-prompt-input {
+.labz-prompt-input {
   flex: 1;
   resize: none;
   background: transparent;
@@ -1822,8 +1804,8 @@ button.status-pill.status-pill-action:focus-visible {
   font-size: 15px;
   color: var(--text);
 }
-.waz-prompt-input::placeholder { color: var(--muted); }
-.waz-prompt-submit {
+.labz-prompt-input::placeholder { color: var(--muted); }
+.labz-prompt-submit {
   align-self: stretch;
   padding: 0 18px;
   border-radius: 10px;
@@ -1835,16 +1817,16 @@ button.status-pill.status-pill-action:focus-visible {
   letter-spacing: 0.02em;
   transition: filter 120ms ease, transform 80ms ease;
 }
-.waz-prompt-submit:hover:not(:disabled) { filter: brightness(1.08); }
-.waz-prompt-submit:active:not(:disabled) { transform: translateY(1px); }
-.waz-prompt-submit:disabled { opacity: 0.5; cursor: not-allowed; }
-.waz-prompt-hint {
+.labz-prompt-submit:hover:not(:disabled) { filter: brightness(1.08); }
+.labz-prompt-submit:active:not(:disabled) { transform: translateY(1px); }
+.labz-prompt-submit:disabled { opacity: 0.5; cursor: not-allowed; }
+.labz-prompt-hint {
   font-size: 12px;
   color: var(--muted);
   margin: 0;
 }
 
-.waz-reply {
+.labz-reply {
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -1853,17 +1835,17 @@ button.status-pill.status-pill-action:focus-visible {
   flex-direction: column;
   gap: 6px;
 }
-.waz-reply p { margin: 0; white-space: pre-wrap; }
-.waz-reply-tag {
+.labz-reply p { margin: 0; white-space: pre-wrap; }
+.labz-reply-tag {
   font-size: 11px;
   letter-spacing: 0.08em;
   color: var(--muted);
   text-transform: uppercase;
 }
-.waz-reply-error {
+.labz-reply-error {
   border-color: rgba(255, 108, 124, 0.35);
 }
-.waz-reply-error .waz-reply-tag { color: var(--err); }
+.labz-reply-error .labz-reply-tag { color: var(--err); }
 
 /* dev state picker */
 .state-picker {
@@ -2402,196 +2384,6 @@ button.status-pill.status-pill-action:focus-visible {
   font-size: 11px;
 }
 
-/* --- Jobs feed (canonical, deduplicated) ------------------------- */
-
-.jobs-feed-panel {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 18px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  margin: 14px 0 0;
-}
-
-.jobs-feed-head h2 {
-  margin: 0 0 6px;
-  font-size: 17px;
-  font-weight: 600;
-}
-
-.jobs-feed-head .muted {
-  margin: 0;
-  font-size: 13px;
-  color: var(--text-dim);
-}
-
-.jobs-feed-head .muted code {
-  background: rgba(255, 255, 255, 0.06);
-  padding: 0 4px;
-  border-radius: 4px;
-  font-size: 12px;
-}
-
-.jobs-feed-meta {
-  margin-top: 4px !important;
-  font-size: 12px !important;
-  color: var(--muted) !important;
-}
-
-.jobs-feed-providers {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.jobs-feed-provider {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  padding: 2px 9px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  font-size: 12px;
-  background: var(--panel-strong);
-}
-.jobs-feed-provider.state-ready,
-.jobs-feed-provider.state-fixture-only {
-  border-color: rgba(110, 231, 165, 0.35);
-}
-.jobs-feed-provider.state-error,
-.jobs-feed-provider.state-degraded {
-  border-color: rgba(255, 108, 124, 0.55);
-}
-
-.jobs-feed-provider-name {
-  font-weight: 500;
-}
-
-.jobs-feed-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  max-height: min(70vh, 560px);
-  overflow-y: auto;
-  padding-right: 6px;
-}
-
-.jobs-feed-list-history {
-  max-height: 320px;
-  margin-top: 8px;
-}
-
-.jobs-feed-empty {
-  border: 1px dashed var(--border);
-  padding: 16px;
-  border-radius: var(--radius-sm);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.jobs-feed-history > summary {
-  cursor: pointer;
-  font-size: 13px;
-  color: var(--text-dim);
-  padding: 6px 0;
-}
-
-.jobs-row {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 16px;
-  padding: 14px 16px;
-  background: var(--panel-strong);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-}
-
-.jobs-row-applied { opacity: 0.65; }
-.jobs-row-applying { border-color: rgba(138, 180, 255, 0.55); }
-.jobs-row-needs_user_review { border-color: rgba(245, 183, 93, 0.55); }
-.jobs-row-failed { border-color: rgba(255, 108, 124, 0.55); }
-
-.jobs-row-main {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.jobs-row-title {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.jobs-row-title a { color: var(--text); }
-.jobs-row-title a:hover { color: var(--accent); text-decoration: underline; }
-
-.jobs-row-meta {
-  margin: 0;
-  font-size: 13px;
-  color: var(--text-dim);
-}
-
-.jobs-row-company { color: var(--text); font-weight: 500; }
-.jobs-row-comp { color: var(--ok); font-weight: 500; }
-
-.jobs-row-summary {
-  margin: 4px 0 0;
-  font-size: 12.5px;
-  color: var(--muted);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.jobs-row-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 6px;
-}
-
-.jobs-row-tag {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(138, 180, 255, 0.12);
-  color: var(--accent);
-}
-.jobs-row-tag.remote {
-  background: rgba(110, 231, 165, 0.12);
-  color: var(--ok);
-}
-
-.jobs-row-status {
-  margin: 6px 0 0;
-  font-size: 12px;
-}
-.jobs-row-status.ok { color: var(--ok); }
-.jobs-row-status.warn { color: var(--warn); }
-.jobs-row-status.err { color: var(--err); }
-.jobs-row-status.muted { color: var(--muted); }
-
-.jobs-row-actions {
-  display: flex;
-  align-items: flex-start;
-  min-width: 120px;
-}
-
 .card-action.applied {
   background: rgba(110, 231, 165, 0.18);
   color: var(--ok);
@@ -2615,13 +2407,6 @@ button.status-pill.status-pill-action:focus-visible {
   background: transparent;
   border-color: var(--border);
   color: var(--text-dim);
-}
-
-.apply-confirm-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 140px;
 }
 
 /* ===================================================================
@@ -3555,8 +3340,8 @@ button.status-pill.status-pill-action:focus-visible {
 
 .appearance-control[open] .appearance-control-trigger,
 .appearance-control-trigger:hover {
-  border-color: color-mix(in srgb, var(--wazball-ring) 52%, var(--border-strong));
-  box-shadow: 0 0 16px color-mix(in srgb, var(--wazball-glow) 32%, transparent);
+  border-color: color-mix(in srgb, var(--labzball-ring) 52%, var(--border-strong));
+  box-shadow: 0 0 16px color-mix(in srgb, var(--labzball-glow) 32%, transparent);
 }
 
 .appearance-control-trigger:focus-visible {
@@ -3571,21 +3356,21 @@ button.status-pill.status-pill-action:focus-visible {
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.58);
   box-shadow:
-    0 0 12px var(--wazball-glow),
+    0 0 12px var(--labzball-glow),
     inset 0 0 6px rgba(255, 255, 255, 0.36);
   flex: 0 0 auto;
 }
 
-[data-wazball-swatch="cyan"] {
+[data-labzball-swatch="cyan"] {
   background: radial-gradient(circle at 35% 30%, #dfffff, #23f3ff 44%, #2587ff 76%, #06213b);
 }
-[data-wazball-swatch="violet"] {
+[data-labzball-swatch="violet"] {
   background: radial-gradient(circle at 35% 30%, #fff0ff, #f142ff 42%, #414cff 76%, #170a43);
 }
-[data-wazball-swatch="amber"] {
+[data-labzball-swatch="amber"] {
   background: radial-gradient(circle at 35% 30%, #fff8dd, #ffb21e 42%, #b76300 76%, #2b1400);
 }
-[data-wazball-swatch="emerald"] {
+[data-labzball-swatch="emerald"] {
   background: radial-gradient(circle at 35% 30%, #effff8, #47f7b4 42%, #21d7ff 76%, #022b21);
 }
 
@@ -3686,13 +3471,13 @@ button.status-pill.status-pill-action:focus-visible {
 .appearance-swatches button.selected {
   box-shadow:
     0 0 0 2px var(--bg),
-    0 0 0 4px var(--wazball-ring),
-    0 0 18px var(--wazball-glow);
+    0 0 0 4px var(--labzball-ring),
+    0 0 18px var(--labzball-glow);
 }
 
 .appearance-row-speed input {
   min-width: 192px;
-  accent-color: var(--wazball-ring);
+  accent-color: var(--labzball-ring);
 }
 
 .appearance-row-speed {
@@ -3711,7 +3496,7 @@ button.status-pill.status-pill-action:focus-visible {
 }
 
 .appearance-speed-button:hover {
-  border-color: color-mix(in srgb, var(--wazball-ring) 55%, var(--border));
+  border-color: color-mix(in srgb, var(--labzball-ring) 55%, var(--border));
 }
 
 .appearance-speed-value {
@@ -3728,7 +3513,7 @@ button.status-pill.status-pill-action:focus-visible {
  * They are two distinct boxes, not one merged bar, so the bottom edge
  * reads as compartmentalized like the top bar's siblings do.
  * ------------------------------------------------------------------ */
-.waz-status-footer {
+.labz-status-footer {
   display: flex;
   flex: 0 0 auto;
   align-items: stretch;
@@ -3739,8 +3524,8 @@ button.status-pill.status-pill-action:focus-visible {
   padding: 0;
   min-height: 0;
 }
-.waz-status-footer-health,
-.waz-status-footer-pills {
+.labz-status-footer-health,
+.labz-status-footer-pills {
   display: flex;
   align-items: center;
   min-height: 48px;
@@ -3753,11 +3538,11 @@ button.status-pill.status-pill-action:focus-visible {
   -webkit-backdrop-filter: blur(14px);
   box-shadow: var(--shadow-glow);
 }
-.waz-status-footer-health {
+.labz-status-footer-health {
   flex: 1 1 auto;
   min-width: 0;
 }
-.waz-status-footer-pills {
+.labz-status-footer-pills {
   flex: 0 0 auto;
   justify-content: flex-end;
   flex-wrap: wrap;
@@ -3768,7 +3553,7 @@ button.status-pill.status-pill-action:focus-visible {
  * chrome and lay its summary out as a horizontal metric strip. The
  * module is reused as-is from the right rail; this CSS reshape keeps
  * the React side unchanged. */
-.waz-status-footer-health .rail-module {
+.labz-status-footer-health .rail-module {
   flex: 1;
   background: transparent;
   border: 0;
@@ -3785,33 +3570,33 @@ button.status-pill.status-pill-action:focus-visible {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.waz-status-footer-health .rail-module::before,
-.waz-status-footer-health .rail-module::after { content: none; }
-.waz-status-footer-health .rail-module .muted,
-.waz-status-footer-health .rail-module .body-msg {
+.labz-status-footer-health .rail-module::before,
+.labz-status-footer-health .rail-module::after { content: none; }
+.labz-status-footer-health .rail-module .muted,
+.labz-status-footer-health .rail-module .body-msg {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 11.5px;
 }
-.waz-status-footer-health .rail-module:hover { box-shadow: none; border: 0; }
-.waz-status-footer-health .rail-module-head {
+.labz-status-footer-health .rail-module:hover { box-shadow: none; border: 0; }
+.labz-status-footer-health .rail-module-head {
   padding: 0;
   border: 0;
   gap: 8px;
   white-space: nowrap;
 }
-.waz-status-footer-health .rail-module-head-button {
+.labz-status-footer-health .rail-module-head-button {
   display: inline-flex;
   align-items: center;
   gap: 8px;
 }
-.waz-status-footer-health .rail-module-head h3 { font-size: 10px; }
-.waz-status-footer-health .rail-module-body {
+.labz-status-footer-health .rail-module-head h3 { font-size: 10px; }
+.labz-status-footer-health .rail-module-body {
   padding: 0;
   overflow: visible;
 }
-.waz-status-footer-health .rail-module-summary {
+.labz-status-footer-health .rail-module-summary {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 16px;
@@ -3819,11 +3604,11 @@ button.status-pill.status-pill-action:focus-visible {
   grid-template-columns: none;
   font-size: 12.5px;
 }
-.waz-status-footer-health .rail-module-summary dt,
-.waz-status-footer-health .rail-module-summary dd {
+.labz-status-footer-health .rail-module-summary dt,
+.labz-status-footer-health .rail-module-summary dd {
   display: inline;
 }
-.waz-status-footer-health .rail-module-summary dt {
+.labz-status-footer-health .rail-module-summary dt {
   font-family: var(--mono);
   font-size: 10px;
   letter-spacing: 0.12em;
@@ -3831,18 +3616,18 @@ button.status-pill.status-pill-action:focus-visible {
   margin-right: 4px;
   color: var(--muted);
 }
-.waz-status-footer-health .rail-module-summary dd {
+.labz-status-footer-health .rail-module-summary dd {
   font-weight: 500;
   color: var(--text);
 }
-.waz-status-footer-health .rail-module-summary dd::after {
+.labz-status-footer-health .rail-module-summary dd::after {
   content: "·";
   margin: 0 0 0 14px;
   color: rgba(255, 255, 255, 0.08);
 }
-.waz-status-footer-health .rail-module-summary dd:last-of-type::after { content: ""; }
-.waz-status-footer-health .body-msg,
-.waz-status-footer-health .muted {
+.labz-status-footer-health .rail-module-summary dd:last-of-type::after { content: ""; }
+.labz-status-footer-health .body-msg,
+.labz-status-footer-health .muted {
   font-size: 11.5px;
   margin: 0;
 }
@@ -3850,7 +3635,7 @@ button.status-pill.status-pill-action:focus-visible {
 /* ---------------------------------------------------------------------
  * Rail layout — sizing now lives at the end of the stylesheet with the
  * HUD widget overlay (see "Rail / widget sizing"). The Inbox / Calendar
- * / Drive panels are no longer standalone waz-panels on the rail — they
+ * / Drive panels are no longer standalone labz-panels on the rail — they
  * are sub-sections of the consolidated Google Workspace widget.
  * ------------------------------------------------------------------ */
 
@@ -4067,350 +3852,10 @@ button.status-pill.status-pill-action:focus-visible {
   font-size: 12.5px;
 }
 
-/* ---------------------------------------------------------------------
- * Jobs rail cards — inline Apply + status pill in one row. Each card
- * is a div[role=button] so the inline Apply <button> can stop
- * propagation without HTML nesting issues.
- * ------------------------------------------------------------------ */
-.rail-module-jobs .rail-module-body { padding-top: 4px; }
-.jobs-rail-list { gap: 6px; }
-.jobs-rail-low-result {
-  margin: 0 0 6px;
-  font-size: 11.5px;
-  line-height: 1.35;
-}
-.jobs-rail-card {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 8px;
-  align-items: center;
-  padding: 8px 10px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  cursor: pointer;
-  transition: background 120ms ease, border-color 120ms ease;
-}
-.jobs-rail-card:hover {
-  background: rgba(255, 255, 255, 0.04);
-  border-color: var(--border);
-}
-.jobs-rail-card.active {
-  background: rgba(138, 180, 255, 0.10);
-  border-color: var(--accent);
-}
-.jobs-rail-card:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.jobs-rail-card-applying { border-color: rgba(138, 180, 255, 0.55); }
-.jobs-rail-card-applied { opacity: 0.78; }
-.jobs-rail-card-failed { border-color: rgba(255, 108, 124, 0.55); }
-.jobs-rail-card-needs_user_review { border-color: rgba(245, 183, 93, 0.55); }
-.jobs-rail-card-body {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.jobs-rail-card-title {
-  font-size: 12.5px;
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.jobs-rail-card-meta {
-  font-size: 11.5px;
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.jobs-rail-card-company { color: var(--text-dim); font-weight: 500; }
-.jobs-rail-card-comp { color: var(--ok); font-weight: 500; }
-.jobs-rail-card-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  position: relative;
-}
-.jobs-rail-apply {
-  padding: 4px 10px;
-  font-size: 11.5px;
-  border-radius: 999px;
-  white-space: nowrap;
-  min-width: 0;
-}
-.jobs-rail-dismiss {
-  background: transparent;
-  border: 1px solid transparent;
-  color: var(--muted);
-  font-size: 16px;
-  line-height: 1;
-  width: 22px;
-  height: 22px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border-radius: 999px;
-  cursor: pointer;
-}
-.jobs-rail-dismiss:hover,
-.jobs-rail-dismiss:focus-visible {
-  color: var(--err);
-  border-color: var(--err);
-  outline: none;
-}
-.jobs-rail-dismiss:disabled {
-  cursor: not-allowed;
-  opacity: 0.4;
-}
-.jobs-rail-dismiss.active {
-  color: var(--err);
-  border-color: var(--err);
-}
-
-/* Dismiss popover anchored to the × button (ADR-0014). */
-.jobs-rail-dismiss-popover {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 6px);
-  z-index: 10;
-  width: 240px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
-}
-.jobs-rail-dismiss-popover-label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 11.5px;
-}
-.jobs-rail-dismiss-popover-textarea {
-  width: 100%;
-  resize: vertical;
-  min-height: 36px;
-  font: inherit;
-  font-size: 12.5px;
-  padding: 6px 8px;
-  background: var(--bg);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  box-sizing: border-box;
-}
-.jobs-rail-dismiss-popover-textarea:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-.jobs-rail-dismiss-popover-rule {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--text-dim);
-}
-.jobs-rail-dismiss-popover-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-}
-.jobs-rail-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 8px 0;
-}
-
-/* Focus-panel: Jobs history sections. */
-.focus-jobs-history {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-.focus-jobs-history-head h2 {
-  margin: 0 0 4px;
-}
-.focus-jobs-history-sub {
-  margin: 0;
-}
-.focus-jobs-history-section {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.focus-jobs-history-section-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  border-bottom: 1px solid var(--border);
-  padding-bottom: 4px;
-}
-.focus-jobs-history-section-head h3 {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-.focus-jobs-history-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.focus-jobs-history-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-}
-.focus-jobs-history-row-open {
-  flex: 1 1 auto;
-  text-align: left;
-  background: transparent;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
-  color: inherit;
-  min-width: 0;
-}
-.focus-jobs-history-row-open:disabled {
-  cursor: default;
-  opacity: 0.7;
-}
-.focus-jobs-history-row-open:hover:not(:disabled) .focus-jobs-history-row-title {
-  color: var(--accent);
-}
-.focus-jobs-history-row-title {
-  font-size: 13px;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.focus-jobs-history-row-meta {
-  font-size: 11.5px;
-  margin-top: 2px;
-}
-.focus-jobs-history-row-reason {
-  font-size: 11.5px;
-  margin: 4px 0 0;
-}
-.focus-jobs-history-row-status {
-  flex: 0 0 auto;
-}
-.focus-jobs-history-row-actions {
-  flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 4px;
-}
-.focus-jobs-history-row-open[aria-disabled] {
-  cursor: default;
-}
 .card-action.small {
   padding: 3px 9px;
   font-size: 11px;
   border-radius: 999px;
-}
-
-/* Compact inline progress strip inside a rail row. */
-.jobs-row-progress {
-  margin: 4px 0 0;
-  font-size: 11px;
-  color: var(--text-dim);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.jobs-row-progress-applied { color: var(--ok); }
-.jobs-row-progress-failed { color: var(--err); }
-.jobs-row-progress-needs_user_review { color: var(--warn); }
-.jobs-row-progress-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-  animation: waz-header-dot-pulse 1.2s ease-in-out infinite;
-  flex-shrink: 0;
-}
-
-/* Full progress list inside the Focus Panel job detail view. */
-.apply-progress {
-  list-style: none;
-  padding: 0;
-  margin: 8px 0 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  border-left: 1px dashed var(--border);
-  padding-left: 14px;
-}
-.apply-progress-step {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  position: relative;
-  font-size: 12.5px;
-  color: var(--text-dim);
-}
-.apply-progress-bullet {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--muted);
-  margin-top: 4px;
-  flex-shrink: 0;
-  position: relative;
-}
-.apply-progress-step[data-status] { /* no-op: status comes from parent */ }
-.apply-progress-done .apply-progress-bullet { background: var(--ok); }
-.apply-progress-active .apply-progress-bullet {
-  background: var(--accent);
-  animation: waz-header-dot-pulse 1.2s ease-in-out infinite;
-}
-.apply-progress-failed .apply-progress-bullet { background: var(--err); }
-.apply-progress-uncertain .apply-progress-bullet { background: var(--warn); }
-.apply-progress-body {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.apply-progress-label { color: var(--text); }
-.apply-progress-note { font-size: 11.5px; color: var(--muted); }
-.apply-progress-done .apply-progress-label { color: var(--text-dim); }
-
-/* Job detail (Focus Panel) — richer header + section blocks. */
-.focus-job-sub { margin: 4px 0; font-size: 13px; }
-.focus-job-company { color: var(--text); font-weight: 500; }
-.focus-job-comp { color: var(--ok); font-weight: 500; }
-.focus-job-section { margin-top: 18px; }
-.focus-job-description {
-  white-space: pre-wrap;
-  word-break: break-word;
-  font-family: inherit;
-  font-size: 13px;
-  margin: 6px 0 0;
-  color: var(--text-dim);
-  background: rgba(255, 255, 255, 0.02);
-  padding: 12px 14px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
 }
 
 /* ---------------------------------------------------------------------
@@ -4499,7 +3944,7 @@ button.status-pill.status-pill-action:focus-visible {
 }
 .content-log-icon[data-status="passed"]   { background: rgba(110, 231, 165, 0.15); color: var(--ok); }
 .content-log-icon[data-status="failed"]   { background: rgba(255, 108, 124, 0.18); color: var(--err); }
-.content-log-icon[data-status="running"]  { background: rgba(138, 180, 255, 0.18); color: var(--accent); animation: waz-header-dot-pulse 1.2s ease-in-out infinite; }
+.content-log-icon[data-status="running"]  { background: rgba(138, 180, 255, 0.18); color: var(--accent); animation: labz-header-dot-pulse 1.2s ease-in-out infinite; }
 .content-log-icon[data-status="requires_user_input"] { background: rgba(245, 183, 93, 0.18); color: var(--warn); }
 .content-log-icon[data-status="skipped"]  { background: rgba(255, 255, 255, 0.04); color: var(--muted); }
 .content-log-icon[data-status="pending"]  { background: transparent; color: var(--muted); }
@@ -4524,120 +3969,8 @@ button.status-pill.status-pill-action:focus-visible {
 .content-entity-fields dd { margin: 0; color: var(--text); word-break: break-word; }
 .content-entity-fields dd.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
 
-/* Application execution view container. */
-.focus-job-exec {
-  display: flex; flex-direction: column; gap: 14px; margin-top: 18px;
-}
-.focus-job-exec-head {
-  display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
-}
-.focus-job-exec-head h3 { margin: 0; font-size: 14px; color: var(--text); }
-.focus-job-exec-state {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
-}
-.focus-job-exec-state.state-applied    { color: var(--ok); }
-.focus-job-exec-state.state-failed     { color: var(--err); }
-.focus-job-exec-state.state-applying   { color: var(--accent); }
-.focus-job-exec-state.state-needs_user_review { color: var(--warn); }
-.focus-job-exec-state.state-unverified { color: var(--warn); }
-.focus-job-exec-summary {
-  display: grid; grid-template-columns: 140px 1fr; gap: 4px 14px;
-  font-size: 12.5px;
-}
-.focus-job-exec-summary dt { color: var(--muted); }
-.focus-job-exec-summary dd { margin: 0; color: var(--text); word-break: break-word; }
-.focus-job-exec-validation {
-  margin-top: 4px; padding: 10px 12px; border-radius: var(--radius-sm);
-  border: 1px solid var(--border-strong); background: rgba(255, 255, 255, 0.02);
-  font-size: 12.5px;
-}
-.focus-job-exec-validation.verified { border-color: rgba(110, 231, 165, 0.35); color: var(--text); }
-.focus-job-exec-validation.unverified { border-color: rgba(245, 183, 93, 0.35); }
-.focus-job-exec-validation.failed { border-color: rgba(255, 108, 124, 0.4); color: var(--err); }
-.focus-job-exec-action {
-  margin-top: 2px;
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  border: 1px solid rgba(245, 183, 93, 0.42);
-  background: rgba(245, 183, 93, 0.08);
-  font-size: 12.5px;
-  color: var(--text);
-}
-.focus-job-exec-action-controls {
-  margin-top: 10px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.focus-job-actions-row > a.card-action,
-.focus-job-exec-action-controls > a.card-action {
-  display: inline-flex;
-  align-items: center;
-  text-decoration: none;
-}
-.focus-job-bullets {
-  margin: 6px 0 0;
-  padding-left: 22px;
-  font-size: 13px;
-  color: var(--text-dim);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.focus-job-bullets li { line-height: 1.45; }
-.focus-job-actions-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-.focus-job-link {
-  font-size: 13px;
-  color: var(--accent);
-}
-/* Sample-posting marker — replaces the older Greenhouse/Lever/Ashby
- * provider chips and the "Fixture" tag. Provider names are not part
- * of the user-facing job UX; the single neutral "Sample" indicator
- * is all the operator sees, and it only appears for bundled fixture
- * data. Live jobs render no marker. */
-.jobs-row-tag.sample {
-  background: rgba(245, 183, 93, 0.12);
-  color: var(--warn);
-  border: 1px solid rgba(245, 183, 93, 0.30);
-}
-.jobs-rail-card-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.jobs-rail-card-title-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.jobs-rail-card-sample-pill {
-  flex: 0 0 auto;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.10em;
-  text-transform: uppercase;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: rgba(245, 183, 93, 0.10);
-  color: var(--warn);
-  border: 1px solid rgba(245, 183, 93, 0.30);
-}
-/* Fixture-only rows render slightly muted so the operator can scan
- * past them. The contrast difference is small on purpose; the
- * indicator pill carries the load. */
-.jobs-rail-card-sample .jobs-rail-card-meta { opacity: 0.85; }
-
 /* ---------------------------------------------------------------------
- * Profile renderer (Focus Panel) — Wasif's identity, linked accounts,
+ * Profile renderer (Focus Panel) — Labeeb's identity, linked accounts,
  * and source readiness in one calm view.
  * ------------------------------------------------------------------ */
 .focus-profile { display: flex; flex-direction: column; gap: 18px; }
@@ -4706,175 +4039,6 @@ button.status-pill.status-pill-action:focus-visible {
 }
 .focus-profile-foot { font-size: 11.5px; margin: 6px 0 0; }
 
-/* ---- Job match score chips & analysis (ranking engine) ----------- */
-
-/* Tier-coloured chips reused in rail rows AND in the focus header. */
-.jobs-rail-card-tier,
-.jobs-row-tag.tier-bullseye,
-.jobs-row-tag.tier-strong,
-.jobs-row-tag.tier-good,
-.jobs-row-tag.tier-weak,
-.jobs-row-tag.tier-reject,
-.focus-job-match-tier {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 6px;
-  border-radius: 6px;
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  border: 1px solid transparent;
-  white-space: nowrap;
-}
-.jobs-rail-card-tier.tier-bullseye,
-.jobs-row-tag.tier-bullseye,
-.focus-job-match-tier.tier-bullseye {
-  background: rgba(99, 230, 165, 0.16);
-  border-color: rgba(99, 230, 165, 0.55);
-  color: #63e6a5;
-}
-.jobs-rail-card-tier.tier-strong,
-.jobs-row-tag.tier-strong,
-.focus-job-match-tier.tier-strong {
-  background: rgba(138, 180, 255, 0.16);
-  border-color: rgba(138, 180, 255, 0.55);
-  color: #8ab4ff;
-}
-.jobs-rail-card-tier.tier-good,
-.jobs-row-tag.tier-good,
-.focus-job-match-tier.tier-good {
-  background: rgba(245, 213, 110, 0.16);
-  border-color: rgba(245, 213, 110, 0.5);
-  color: #f5d56e;
-}
-.jobs-rail-card-tier.tier-weak,
-.jobs-row-tag.tier-weak,
-.focus-job-match-tier.tier-weak {
-  background: rgba(180, 180, 180, 0.14);
-  border-color: rgba(180, 180, 180, 0.42);
-  color: #c8c8c8;
-}
-.jobs-rail-card-tier.tier-reject,
-.jobs-row-tag.tier-reject,
-.focus-job-match-tier.tier-reject {
-  background: rgba(255, 108, 124, 0.16);
-  border-color: rgba(255, 108, 124, 0.55);
-  color: #ff6c7c;
-}
-
-.jobs-rail-card-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 4px;
-}
-.jobs-rail-card-tag {
-  font-size: 10.5px;
-  line-height: 1.3;
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: rgba(120, 130, 160, 0.16);
-  color: var(--text-dim, #c0c4d0);
-  border: 1px solid rgba(120, 130, 160, 0.28);
-}
-.jobs-rail-card-tag-more {
-  font-style: italic;
-  opacity: 0.8;
-}
-.jobs-rail-card-match-summary {
-  font-size: 11.5px;
-  margin: 6px 0 0;
-  line-height: 1.35;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.focus-job-match {
-  margin: 12px 0;
-  padding: 12px 14px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-.focus-job-match.tier-bullseye { border-color: rgba(99, 230, 165, 0.4); }
-.focus-job-match.tier-strong { border-color: rgba(138, 180, 255, 0.4); }
-.focus-job-match.tier-good { border-color: rgba(245, 213, 110, 0.4); }
-.focus-job-match.tier-reject { border-color: rgba(255, 108, 124, 0.4); }
-.focus-job-match-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 6px;
-}
-.focus-job-match-score {
-  font-size: 11.5px;
-  color: var(--text-dim, #b5b9c4);
-  font-weight: 500;
-}
-.focus-job-match-summary {
-  margin: 4px 0 8px;
-  font-size: 13px;
-  line-height: 1.4;
-}
-.focus-job-match-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 6px 14px;
-  margin: 6px 0 8px;
-}
-@media (min-width: 720px) {
-  .focus-job-match-grid { grid-template-columns: 1fr 1fr; }
-}
-.focus-job-match-grid dt {
-  font-size: 10.5px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-dim, #b5b9c4);
-  margin-bottom: 1px;
-}
-.focus-job-match-grid dd {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.35;
-}
-.focus-job-match-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin: 6px 0 8px;
-}
-.focus-job-match-tag {
-  font-size: 10.5px;
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: rgba(120, 130, 160, 0.16);
-  border: 1px solid rgba(120, 130, 160, 0.28);
-}
-.focus-job-match-reasons,
-.focus-job-match-concerns {
-  margin-top: 6px;
-}
-.focus-job-match-reasons h4,
-.focus-job-match-concerns h4 {
-  font-size: 11.5px;
-  margin: 0 0 2px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-dim, #b5b9c4);
-}
-.focus-job-match-reasons ul,
-.focus-job-match-concerns ul {
-  margin: 0;
-  padding-left: 18px;
-  font-size: 12.5px;
-  line-height: 1.4;
-}
-.focus-job-match-concerns ul li {
-  color: #f5b75d;
-}
-
 /* ============================================================
  * Phone / Health / Social modules + focus renderers.
  * Mounted on the existing `.rail-module` / `.focus-*` chrome so
@@ -4883,10 +4047,10 @@ button.status-pill.status-pill-action:focus-visible {
  * ============================================================ */
 
 /* Bottom-center strip — retired. Health now lives in the full-width
- * `.waz-status-footer` so the bottom corners of the viewport are no
+ * `.labz-status-footer` so the bottom corners of the viewport are no
  * longer empty. Selectors retained as no-op for any consumer outside
- * the home page; the home page no longer renders `.waz-bottom-strip`. */
-.waz-bottom-strip { display: none; }
+ * the home page; the home page no longer renders `.labz-bottom-strip`. */
+.labz-bottom-strip { display: none; }
 
 /* Generic state-pill colors used by the new modules. */
 .rail-module-badge.state-mock {
@@ -5439,7 +4603,7 @@ button.status-pill.status-pill-action:focus-visible {
  * command-center rather than a stack of cards.
  *
  * Applies to:
- *   - .rail-module      (Jobs, Finance, Approvals, Phone, Social, Health)
+ *   - .rail-module      (Finance, Approvals, Phone, Social, Health)
  *   - .hud-widget       (the Google Workspace wrapper)
  *
  * The decoration is purely visual: corner brackets, an animated
@@ -5450,7 +4614,7 @@ button.status-pill.status-pill-action:focus-visible {
  * non-functional futuristic UX overlay around each widget".
  * ============================================================ */
 
-/* The Google Workspace outer wrapper. Inner `.waz-panel` rows
+/* The Google Workspace outer wrapper. Inner `.labz-panel` rows
    shed their individual chrome — see the override block below
    — so the whole thing reads as a single framed widget with
    Inbox / Calendar / Drive as sub-sections. */
@@ -5530,7 +4694,7 @@ button.status-pill.status-pill-action:focus-visible {
    cards. Each sub-section claims a proportional share of the
    widget's available vertical space via flex-grow, and scrolls
    its own body when its list is longer than the share. */
-.hud-widget-google .waz-panel {
+.hud-widget-google .labz-panel {
   background: transparent;
   border: 0;
   border-radius: 0;
@@ -5543,46 +4707,46 @@ button.status-pill.status-pill-action:focus-visible {
   min-height: 0;
   max-height: none;
 }
-.hud-widget-google .waz-panel:hover {
+.hud-widget-google .labz-panel:hover {
   background: transparent;
   border: 0;
   box-shadow: none;
 }
-.hud-widget-google .waz-panel + .waz-panel {
+.hud-widget-google .labz-panel + .labz-panel {
   border-top: 1px dashed rgba(255, 255, 255, 0.07);
   margin-top: 2px;
   padding-top: 8px;
 }
-.hud-widget-google .waz-panel-head {
+.hud-widget-google .labz-panel-head {
   padding: 0 0 4px;
   border-bottom: 0;
   gap: 8px;
 }
-.hud-widget-google .waz-panel-head h3 {
+.hud-widget-google .labz-panel-head h3 {
   font-size: 9.5px;
   letter-spacing: 0.20em;
   color: var(--text-dim);
 }
-.hud-widget-google .waz-panel-sub {
+.hud-widget-google .labz-panel-sub {
   font-size: 9px;
   letter-spacing: 0.12em;
 }
-.hud-widget-google .waz-panel-body {
+.hud-widget-google .labz-panel-body {
   overflow-y: auto;
   padding: 0;
   flex: 1 1 auto;
   min-height: 0;
 }
-.hud-widget-google .waz-panel-body::-webkit-scrollbar { width: 6px; }
-.hud-widget-google .waz-panel-body::-webkit-scrollbar-thumb {
+.hud-widget-google .labz-panel-body::-webkit-scrollbar { width: 6px; }
+.hud-widget-google .labz-panel-body::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.07);
   border-radius: 999px;
 }
 /* Inbox dominates — it's the most frequently-scanned surface. Calendar
    gets the next biggest share. Drive is a single-row launcher (sized
    by its own button); it does not need a flex-grow weight. */
-.hud-widget-google .waz-panel[aria-label="Inbox"]    { flex-grow: 5; min-height: 180px; }
-.hud-widget-google .waz-panel[aria-label="Calendar"] { flex-grow: 4; min-height: 120px; }
+.hud-widget-google .labz-panel[aria-label="Inbox"]    { flex-grow: 5; min-height: 180px; }
+.hud-widget-google .labz-panel[aria-label="Calendar"] { flex-grow: 4; min-height: 120px; }
 
 /* ---- Corner brackets ---------------------------------------------
  * Eight tiny line segments drawn via background-gradient layers on
@@ -5664,36 +4828,35 @@ button.status-pill.status-pill-action:focus-visible {
    available space across their children via flex-grow. The
    existing `mask-image` fade is retained for the rare case where
    the rail does need to scroll on a tiny laptop viewport. */
-.waz-rail { gap: 12px; }
+.labz-rail { gap: 12px; }
 
-/* Left rail: Google (consolidated) — Jobs — Finance. The Google
+/* Left rail: Google (consolidated) — Finance. The Google
    widget absorbs the previous three Gmail/Calendar/Drive panels
-   so the left column is just three framed widgets. Mins are kept
-   conservative so the three widgets fit a 1280×800 viewport
+   so the left column is compact and scan-friendly. Mins are kept
+   conservative so the widgets fit a 1280×800 viewport
    without triggering rail-level scroll. */
-.waz-rail-left .hud-widget-google { flex: 7 1 0; min-height: 420px; max-height: none; }
-.waz-rail-left .rail-module[aria-label="Finance"] { flex: 1.6 1 0; min-height: 108px; max-height: 220px; }
+.labz-rail-left .hud-widget-google { flex: 7 1 0; min-height: 420px; max-height: none; }
+.labz-rail-left .rail-module[aria-label="Finance"] { flex: 1.6 1 0; min-height: 108px; max-height: 220px; }
 
-/* Right rail: Jobs (expanded, top) — Phone — Social. */
-.waz-rail-right .rail-module[aria-label="Jobs"]      { flex: 7.4 1 0; min-height: 360px; max-height: none; }
-.waz-rail-right .rail-module[aria-label="Phone"]     { flex: 1.8 1 0; min-height: 116px; max-height: 220px; }
-.waz-rail-right .rail-module[aria-label="Social"]    { flex: 2.8 1 0; min-height: 140px; max-height: 260px; }
+/* Right rail: Phone — Social. */
+.labz-rail-right .rail-module[aria-label="Phone"]     { flex: 1.8 1 0; min-height: 116px; max-height: 220px; }
+.labz-rail-right .rail-module[aria-label="Social"]    { flex: 2.8 1 0; min-height: 140px; max-height: 260px; }
 
 /* On very small screens, let the home grow vertically (root
  * CLAUDE.md §13 allows a stack on small viewports). */
 @media (max-width: 720px) {
-  .waz-home {
+  .labz-home {
     height: auto;
     overflow: auto;
   }
-  .waz-command-center {
+  .labz-command-center {
     grid-template-columns: 1fr;
   }
-  .waz-rail-left,
-  .waz-rail-right {
+  .labz-rail-left,
+  .labz-rail-right {
     overflow: visible;
   }
-  .hud-widget-google .waz-panel-body { max-height: none; }
+  .hud-widget-google .labz-panel-body { max-height: none; }
 }
 
 /* ADR-0022 — public-but-private hosting. Sign-in surface. The
@@ -5704,9 +4867,9 @@ button.status-pill.status-pill-action:focus-visible {
   min-height: 100vh;
   display: grid;
   place-items: center;
-  color: var(--waz-text, #e6e6e6);
-  background: var(--waz-bg, #0b0d10);
-  font-family: var(--waz-font, system-ui, -apple-system, "Segoe UI", sans-serif);
+  color: var(--labz-text, #e6e6e6);
+  background: var(--labz-bg, #0b0d10);
+  font-family: var(--labz-font, system-ui, -apple-system, "Segoe UI", sans-serif);
   font-size: 0.95rem;
   opacity: 0.7;
 }
@@ -5714,9 +4877,9 @@ button.status-pill.status-pill-action:focus-visible {
   min-height: 100vh;
   display: grid;
   place-items: center;
-  background: var(--waz-bg, #0b0d10);
-  color: var(--waz-text, #e6e6e6);
-  font-family: var(--waz-font, system-ui, -apple-system, "Segoe UI", sans-serif);
+  background: var(--labz-bg, #0b0d10);
+  color: var(--labz-text, #e6e6e6);
+  font-family: var(--labz-font, system-ui, -apple-system, "Segoe UI", sans-serif);
   padding: 2rem;
   box-sizing: border-box;
 }

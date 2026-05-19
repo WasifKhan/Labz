@@ -11,7 +11,7 @@ import {
   expandIdentityKeywords,
   promptUsesIdentityToken,
 } from "../src/services/identity.js";
-import type { PersonalContextSource, PersonalContextStatus } from "@waz/contracts";
+import type { PersonalContextSource, PersonalContextStatus } from "@labz/contracts";
 
 function source(
   id: string,
@@ -28,8 +28,8 @@ function personalStatus(partial: Partial<PersonalContextStatus> = {}): PersonalC
     status: "ready",
     notes: "",
     identityLoaded: true,
-    displayName: "Wasif K",
-    primaryEmail: "wasif@example.invalid",
+    displayName: "Labeeb K",
+    primaryEmail: "labeeb@example.invalid",
     sources: [
       source("identity", "ready"),
       source("llm.openai", "ready"),
@@ -42,35 +42,35 @@ function personalStatus(partial: Partial<PersonalContextStatus> = {}): PersonalC
   };
 }
 
-describe("buildChatSystemPrompt — Wasif-first identity (ADR-0007)", () => {
+describe("buildChatSystemPrompt — Labeeb-first identity (ADR-0007)", () => {
   it("embeds the configured display name and primary email", () => {
     const prompt = buildChatSystemPrompt(describeChatPromptContext(personalStatus()));
-    assert.match(prompt, /Waz — AI Wasif/);
-    assert.match(prompt, /persistent AI version of Wasif K/);
-    assert.match(prompt, /primary email is wasif@example\.invalid/);
+    assert.match(prompt, /Labz — AI Labeeb/);
+    assert.match(prompt, /persistent AI version of Labeeb K/);
+    assert.match(prompt, /primary email is labeeb@example\.invalid/);
   });
 
-  it("instructs the model to resolve first-person, shared, AND second-person pronouns as Wasif context", () => {
+  it("instructs the model to resolve first-person, shared, AND second-person pronouns as Labeeb context", () => {
     const prompt = buildChatSystemPrompt(describeChatPromptContext(personalStatus()));
-    assert.match(prompt, /resolve to the same person: Wasif K/);
+    assert.match(prompt, /resolve to the same person: Labeeb K/);
     // First-person, shared, AND second-person all listed.
     assert.match(prompt, /"I", "me", "my", "myself", "mine"/);
     assert.match(prompt, /"we", "us", "our", "ours", "ourselves"/);
     assert.match(prompt, /"you", "your", "yours", "yourself"/);
     // The high-school example must list all three pronoun framings so
-    // the model collapses them into one Wasif-memory lookup.
+    // the model collapses them into one Labeeb-memory lookup.
     assert.match(prompt, /Which high school did we go to/);
     assert.match(prompt, /your high school days/);
     assert.match(prompt, /my high school days/);
-    assert.match(prompt, /"When am I born\?" is a question about Wasif K's date of birth/);
+    assert.match(prompt, /"When am I born\?" is a question about Labeeb K's date of birth/);
   });
 
-  it("embeds the AI Wasif identity doctrine and direct identity examples", () => {
+  it("embeds the AI Labeeb identity doctrine and direct identity examples", () => {
     const prompt = buildChatSystemPrompt(describeChatPromptContext(personalStatus()));
-    assert.match(prompt, /Waz is AI Wasif/);
-    assert.match(prompt, /The human user is real Wasif/);
-    assert.match(prompt, /What.?s my name\? -> Wasif\./);
-    assert.match(prompt, /Who are you\? -> I.m Waz . AI Wasif/);
+    assert.match(prompt, /Labz is AI Labeeb/);
+    assert.match(prompt, /The human user is real Labeeb/);
+    assert.match(prompt, /What.?s my name\? -> Labeeb\./);
+    assert.match(prompt, /Who are you\? -> I.m Labz . AI Labeeb/);
     assert.match(prompt, /Can you tell me what to do\? -> I can suggest/);
   });
 
@@ -121,36 +121,36 @@ describe("buildChatSystemPrompt — Wasif-first identity (ADR-0007)", () => {
     assert.match(prompt, /protected attributes|slurs|sexual content/);
   });
 
-  it("falls back to 'Wasif' when display name is not configured", () => {
+  it("falls back to 'Labeeb' when display name is not configured", () => {
     const prompt = buildChatSystemPrompt(
       describeChatPromptContext(
         personalStatus({ displayName: null, primaryEmail: null, identityLoaded: false }),
       ),
     );
-    assert.match(prompt, /persistent AI version of Wasif/);
+    assert.match(prompt, /persistent AI version of Labeeb/);
     assert.doesNotMatch(prompt, /undefined|null/);
   });
 });
 
-describe("directIdentityReply — AI Wasif conversation invariants", () => {
+describe("directIdentityReply — AI Labeeb conversation invariants", () => {
   const cases: Array<[string, RegExp]> = [
-    ["What's my name?", /^Wasif\.$/],
-    ["whats my name", /^Wasif\.$/],
-    ["What is my name?", /^Wasif\.$/],
-    ["What's your name?", /^Waz\.$/],
-    ["Who are you?", /I'm Waz — AI Wasif\./],
-    ["Who am I?", /real Wasif/],
-    ["Who are we?", /real Wasif.*Waz.*AI Wasif/],
+    ["What's my name?", /^Labeeb\.$/],
+    ["whats my name", /^Labeeb\.$/],
+    ["What is my name?", /^Labeeb\.$/],
+    ["What's your name?", /^Labz\.$/],
+    ["Who are you?", /I'm Labz — AI Labeeb\./],
+    ["Who am I?", /real Labeeb/],
+    ["Who are we?", /real Labeeb.*Labz.*AI Labeeb/],
     ["Why do you sound like me?", /AI version/],
     ["Why do you talk like me?", /AI version/],
-    ["Are you Wasif?", /AI version.*real Wasif/],
-    ["Are you me?", /AI version.*real Wasif/],
-    ["Are you the real Wasif?", /AI version.*real Wasif/],
-    ["Are you AI Wasif?", /AI version.*real Wasif/],
-    ["Can you tell me what to do?", /can't command real Wasif/],
-    ["Who is the real Wasif?", /You are.*AI Wasif/],
-    ["Who's the real Wasif?", /You are.*AI Wasif/],
-    ["who's the real wasif", /You are.*AI Wasif/],
+    ["Are you Labeeb?", /AI version.*real Labeeb/],
+    ["Are you me?", /AI version.*real Labeeb/],
+    ["Are you the real Labeeb?", /AI version.*real Labeeb/],
+    ["Are you AI Labeeb?", /AI version.*real Labeeb/],
+    ["Can you tell me what to do?", /can't command real Labeeb/],
+    ["Who is the real Labeeb?", /You are.*AI Labeeb/],
+    ["Who's the real Labeeb?", /You are.*AI Labeeb/],
+    ["who's the real labeeb", /You are.*AI Labeeb/],
   ];
 
   for (const [prompt, expected] of cases) {
@@ -186,7 +186,7 @@ describe("promptUsesIdentityToken — pronoun-collapse detection", () => {
     assert.equal(promptUsesIdentityToken("when am I born"), true);
   });
 
-  it("recognises second-person pronouns addressed to Waz", () => {
+  it("recognises second-person pronouns addressed to Labz", () => {
     assert.equal(
       promptUsesIdentityToken("Tell me about memories from your high school days."),
       true,
@@ -202,9 +202,9 @@ describe("promptUsesIdentityToken — pronoun-collapse detection", () => {
   });
 
   it("recognises identity aliases", () => {
-    assert.equal(promptUsesIdentityToken("when was Wasif born"), true);
-    assert.equal(promptUsesIdentityToken("hey AI Wasif"), true);
-    assert.equal(promptUsesIdentityToken("Waz, are you there?"), true);
+    assert.equal(promptUsesIdentityToken("when was Labeeb born"), true);
+    assert.equal(promptUsesIdentityToken("hey AI Labeeb"), true);
+    assert.equal(promptUsesIdentityToken("Labz, are you there?"), true);
   });
 
   it("returns false for prompts with no identity reference", () => {
@@ -214,24 +214,24 @@ describe("promptUsesIdentityToken — pronoun-collapse detection", () => {
 });
 
 describe("expandIdentityKeywords — anchor injection for retrieval", () => {
-  it("returns ['wasif'] when the prompt uses any identity pronoun", () => {
-    assert.deepEqual(expandIdentityKeywords("your high school days"), ["wasif"]);
-    assert.deepEqual(expandIdentityKeywords("my high school days"), ["wasif"]);
-    assert.deepEqual(expandIdentityKeywords("our high school days"), ["wasif"]);
-    assert.deepEqual(expandIdentityKeywords("we went where for school?"), ["wasif"]);
+  it("returns ['labeeb'] when the prompt uses any identity pronoun", () => {
+    assert.deepEqual(expandIdentityKeywords("your high school days"), ["labeeb"]);
+    assert.deepEqual(expandIdentityKeywords("my high school days"), ["labeeb"]);
+    assert.deepEqual(expandIdentityKeywords("our high school days"), ["labeeb"]);
+    assert.deepEqual(expandIdentityKeywords("we went where for school?"), ["labeeb"]);
   });
 
   it("returns [] for prompts with no identity reference", () => {
     assert.deepEqual(expandIdentityKeywords("what is the weather today"), []);
   });
 
-  it("returns ['wasif'] when the prompt already names Wasif (idempotent at the retrieval layer)", () => {
-    assert.deepEqual(expandIdentityKeywords("when was Wasif born"), ["wasif"]);
+  it("returns ['labeeb'] when the prompt already names Labeeb (idempotent at the retrieval layer)", () => {
+    assert.deepEqual(expandIdentityKeywords("when was Labeeb born"), ["labeeb"]);
   });
 });
 
 describe("looksLikePersonalContextQuestion — second-person treated as personal", () => {
-  it("treats 'your X' / 'yours' / 'yourself' as Wasif-memory questions", () => {
+  it("treats 'your X' / 'yours' / 'yourself' as Labeeb-memory questions", () => {
     assert.equal(
       looksLikePersonalContextQuestion("Tell me about memories from your high school days."),
       true,

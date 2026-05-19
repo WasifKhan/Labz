@@ -26,7 +26,7 @@
 
 ## Context
 
-Wasif has asked for a "compose new email" affordance in the Inbox
+Labeeb has asked for a "compose new email" affordance in the Inbox
 widget. The desired form carries: `To`, `Subject`, `Attachments`,
 `Body`, and two actions — `Send` and `Save as Draft`.
 
@@ -155,13 +155,13 @@ if any of the following parts are present: `word/vbaProject.bin`,
 `xl/vbaProject.bin`, `ppt/vbaProject.bin`, or any file under the
 container whose path matches `*/vbaProject.bin` or contains a
 `*.vba*` segment. Modern Office refuses to run these by default,
-but Waz is not a delivery channel for them. This check is in
+but Labz is not a delivery channel for them. This check is in
 addition to the outer MIME allowlist, not a replacement for it.
 
 **PDF posture.** PDF attachments are passed through as bytes. v1
 does **not** parse PDF for embedded JavaScript, `/Launch` actions,
 embedded files, or external URL references. Recipients run their
-own PDF viewer; Waz is not a content-security gateway. A future
+own PDF viewer; Labz is not a content-security gateway. A future
 ADR may add PDF sanitization; v1 does not, and §11's "out of
 scope" list records this explicitly.
 
@@ -236,7 +236,7 @@ POST /api/google/gmail/draft/create              (JSON; ADR-0009 §2 shape)
 ```
 
 The upload endpoint is **not** an authorized mutation surface
-on its own; it terminates inside the Waz backend and never
+on its own; it terminates inside the Labz backend and never
 touches Google. It is a `medium`-risk action class
 (`google.gmail.attachment.stage`) — local state, no external
 effect, audit-logged but no approval gate.
@@ -257,8 +257,8 @@ ADR-0006 §8 prepare-send rate-limit. This bound is the upload
 endpoint's own (uploads are expensive: 25 MB body + sha256 hash
 + 512-byte sniff + OOXML container scan), and a saturated
 upload rate must not consume the prepare-send budget. Per-IP
-rate-limiting is explicitly **declined** — Waz is single-user
-per [ADR-0007](./0007-wasif-first-identity.md) and per-IP caps
+rate-limiting is explicitly **declined** — Labz is single-user
+per [ADR-0007](./0007-labeeb-first-identity.md) and per-IP caps
 add no protection. (Note: this supersedes the §1 sentence "No
 new attachment-specific rate is added"; the upload endpoint is
 distinct from prepare-send and needs its own rate-limit.)
@@ -422,7 +422,7 @@ Caps:
   (§1) — the session floor is a defence against an upload loop
   that never sends.
 
-**Node heap floor.** When `WAZ_GMAIL_ATTACHMENTS_LIVE=true`, the
+**Node heap floor.** When `LABZ_GMAIL_ATTACHMENTS_LIVE=true`, the
 backend refuses to boot when Node's `--max-old-space-size` (or
 the equivalent derived from `NODE_OPTIONS`) is below **512 MB**.
 A 100 MB attachment ceiling plus normal heap plus mid-prepare
@@ -543,12 +543,12 @@ live. The runtime path stays nodemailer-free.
 
 #### 7a. Attachment as data-exfiltration vector
 
-Waz is acting as Wasif. An instruction like "summarize my
+Labz is acting as Labeeb. An instruction like "summarize my
 memory and email it to me" is benign; an instruction like
 "email yourself a copy of every durable memory record" is a
 materially different posture — both flow through the same
-`compose form → send` UX. ADR-0021 §16 (Wasif-first
-transparency) means Waz may *show* Wasif his own memory, but
+`compose form → send` UX. ADR-0021 §16 (Labeeb-first
+transparency) means Labz may *show* Labeeb his own memory, but
 attaching a memory-store dump to an outbound mail is a new
 egress channel.
 
@@ -556,13 +556,13 @@ Mitigation:
 
 - **Approval payload (§3.3) shows every attachment's filename,
   size, and sha256.** A 12 MB attachment named
-  `memory-dump.json` cannot reach a non-Wasif recipient without
-  Wasif seeing the byte count and filename on the approval
+  `memory-dump.json` cannot reach a non-Labeeb recipient without
+  Labeeb seeing the byte count and filename on the approval
   card.
 - The attachment upload endpoint accepts **user-supplied bytes
   from the browser only**. The backend does not have, and this
   ADR does not authorize, a "synthesize an attachment from
-  internal state" path. A future "Waz, attach my last 30 days
+  internal state" path. A future "Labz, attach my last 30 days
   of memory to this email" feature is **out of scope for this
   ADR** and would require its own widening — the surface here
   is strictly user-uploaded files.
@@ -595,13 +595,13 @@ Mitigated by §2: the allowlist excludes every executable
 container and every macro-bearing legacy Office format. Modern
 Office formats (`.docx`, `.xlsx`, `.pptx`) are permitted; their
 macro-enabled siblings (`.docm`, `.xlsm`, `.pptm`) are not. A
-recipient opening a `.docx` from Waz is not running macros from
-Waz.
+recipient opening a `.docx` from Labz is not running macros from
+Labz.
 
 This does not mitigate the case where a `.docx` *embeds* a
 malicious OLE object — modern Word will refuse to execute it
-by default, and Waz is not the right layer to scan for embedded
-exploits. Recipients run their own AV/EDR; Waz does not become
+by default, and Labz is not the right layer to scan for embedded
+exploits. Recipients run their own AV/EDR; Labz does not become
 a content security gateway.
 
 #### 7d. Very large files exhaust memory
@@ -678,14 +678,14 @@ preview (§3.3).
 
 ### 9. Rollout / kill switch
 
-New env var: `WAZ_GMAIL_ATTACHMENTS_LIVE`. Default `false`.
+New env var: `LABZ_GMAIL_ATTACHMENTS_LIVE`. Default `false`.
 
 - **`false`** — the upload endpoint and the `attachments`
   field on prepare requests both return `403
   attachments_not_authorized` with a stable, machine-readable
   reason code. The send and draft-create flows continue to work
   in their pre-ADR-0030 shape. This is the default in every
-  environment, including Wasif's laptop, until he flips the
+  environment, including Labeeb's laptop, until he flips the
   flag.
 - **`true`** — the upload endpoint accepts uploads, attachment
   handles may be referenced by prepare, and the wire send /
@@ -703,7 +703,7 @@ ADR-0006-class send.
 
 The backend MUST implement `assertGmailAttachmentInvariants`,
 analogous to `assertProductionAuthInvariants` from ADR-0022.
-When `WAZ_GMAIL_ATTACHMENTS_LIVE=true`, the backend refuses to
+When `LABZ_GMAIL_ATTACHMENTS_LIVE=true`, the backend refuses to
 boot if any of the following holds:
 
 - The persisted Google OAuth token does not grant the
@@ -751,10 +751,10 @@ follow-up ADR:
 - **Encrypted / signed mail** (S/MIME via `application/pkcs7-
   mime`, PGP via `application/pgp-encrypted` /
   `application/pgp-signature`). Forbidden in §2; deferred.
-- **Server-synthesized attachments** (Waz building an attachment
+- **Server-synthesized attachments** (Labz building an attachment
   from internal state and attaching it without operator upload).
   See §7a; explicitly out of scope.
-- **Attachment scanning / AV.** Waz is not a content-security
+- **Attachment scanning / AV.** Labz is not a content-security
   gateway. Recipients run their own scanning.
 - **Background / scheduled sends with attachments.** Every send
   remains interactive and approval-gated per ADR-0006 §2.
@@ -797,7 +797,7 @@ durable docs need to update. This ADR does **not** modify them
   > **Plain-text Gmail sends and draft creates carrying
   > user-supplied file attachments.** Authorized by
   > [ADR-0030](./docs/adr/0030-gmail-attachments.md). Gated by
-  > `WAZ_GMAIL_ATTACHMENTS_LIVE=true`; bounded to the §2 MIME
+  > `LABZ_GMAIL_ATTACHMENTS_LIVE=true`; bounded to the §2 MIME
   > allowlist; 10 attachments per message; 25 MB per-file and
   > per-message raw caps. The existing ADR-0006 §2 per-send
   > fresh approval still applies and the approval payload now
@@ -809,7 +809,7 @@ durable docs need to update. This ADR does **not** modify them
   > outbound Gmail mutation is via the `attachments[]` field
   > on `prepareSend` / `prepareDraftCreate`, carrying handle
   > ids minted by `POST /api/google/gmail/attachment/upload`.
-  > Server-synthesized attachments (Waz building an attachment
+  > Server-synthesized attachments (Labz building an attachment
   > from internal state — memory dumps, calendar exports,
   > etc.) remain **blocked** (ADR-0030 §7a) and require their
   > own future ADR.
@@ -867,8 +867,8 @@ background / scheduled attachment sends.
 - **Memory footprint.** Up to `100 MB` of pending attachment
   bytes resident across all live handles. Acceptable for a
   single-user system; would not be acceptable for a multi-
-  tenant one — but Waz is not multi-tenant
-  ([ADR-0007](./0007-wasif-first-identity.md)).
+  tenant one — but Labz is not multi-tenant
+  ([ADR-0007](./0007-labeeb-first-identity.md)).
 - **A backend restart drops in-flight uploads.** The operator
   must re-upload anything that hadn't reached the approval
   stage. Acceptable for an unusual event; the alternative
@@ -879,7 +879,7 @@ background / scheduled attachment sends.
   discipline, filename sanitization). The narrow surface and
   the pure-function shape keep the test cost contained.
 - **The audit log grows by ~`100B` per attachment per send.**
-  At Wasif-scale (single-digit sends per day, occasionally
+  At Labeeb-scale (single-digit sends per day, occasionally
   with attachments) this is invisible. Documented for
   symmetry with ADR-0019 / ADR-0017's audit-volume notes.
 - **The MIME allowlist is conservative and will frustrate the
@@ -905,7 +905,7 @@ Acceptance**.
   + per-call fresh approval) is intact, and the alternative
   is a UX regression that does not actually reduce risk — a
   user wanting to attach a PDF will attach it via the Gmail
-  web UI instead, with no Waz audit trail.
+  web UI instead, with no Labz audit trail.
 - **Inline base64 in the JSON prepare body (approach 3.1a).**
   Rejected per §3.1: inflates payload, forces audit-log
   middleware to start stripping fields, and increases parse-
@@ -930,11 +930,11 @@ Acceptance**.
   channel for recipient-side code execution. Either widening
   is a successor-ADR decision.
 - **Carry an in-house attachment scanner (AV / signature check)
-  before the wire send.** Rejected as out of scope. Waz is not
+  before the wire send.** Rejected as out of scope. Labz is not
   a content-security gateway; recipients run their own
   scanning; adding a scanner here would invent a vendor
   dependency that the rest of the codebase has avoided.
-- **Allow server-synthesized attachments** (e.g. Waz attaches a
+- **Allow server-synthesized attachments** (e.g. Labz attaches a
   memory dump on instruction). Rejected as out of scope. The
   egress shape is materially different from "operator uploads
   a file"; a future ADR may widen it under its own consent
@@ -987,14 +987,14 @@ Acceptance**.
   contract this ADR widens (attachments axis only).
 - [ADR-0009](./0009-google-comprehensive-mutation.md) §2 — the
   draft-create action class this ADR widens symmetrically.
-- [ADR-0007](./0007-wasif-first-identity.md) — single-user
-  identity, under which "Wasif's upload" is the only origin
+- [ADR-0007](./0007-labeeb-first-identity.md) — single-user
+  identity, under which "Labeeb's upload" is the only origin
   of attachment bytes that makes sense.
-- [ADR-0021](./0021-persistent-memory-and-wasif-transparency.md)
-  §16 — Wasif-first transparency. The attachment surface is
-  *outbound*; ADR-0021's "no privacy barrier between Wasif and
+- [ADR-0021](./0021-persistent-memory-and-labeeb-transparency.md)
+  §16 — Labeeb-first transparency. The attachment surface is
+  *outbound*; ADR-0021's "no privacy barrier between Labeeb and
   his own data" does **not** loosen the §7a controls against
-  Waz attaching internal state to an outbound mail without
+  Labz attaching internal state to an outbound mail without
   explicit operator upload.
 
 ## Audit-log invariants preserved

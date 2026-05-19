@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { CalendarEventDetail } from "@waz/contracts";
+import type { CalendarEventDetail } from "@labz/contracts";
 
 import { api, errorMessage, type Loadable } from "../../../lib/api";
 

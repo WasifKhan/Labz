@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
-import type { GmailSnippet, GmailSnippetsResponse } from "@waz/contracts";
+import type { GmailSnippet, GmailSnippetsResponse } from "@labz/contracts";
 
 import { type Loadable } from "../../../lib/api";
 import { formatRelative } from "../../../lib/util";

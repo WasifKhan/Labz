@@ -61,7 +61,7 @@ import type {
   GoogleMutationPrepareEnvelope,
   Reversibility,
   RiskClass,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import {
   ApprovalRequiredError,
@@ -178,7 +178,7 @@ export interface GoogleMutationsDependencies {
   contacts: ContactsClient;
   approvals: ApprovalsService;
   audit: AuditLog;
-  /** Resolves the connected account's primary email (Wasif identity pin). */
+  /** Resolves the connected account's primary email (Labeeb identity pin). */
   resolveSenderEmail: () => Promise<string | null>;
 }
 
@@ -340,7 +340,7 @@ export class GoogleCalendarMutationsService extends GoogleGmailSendMutationServi
       })),
     };
 
-    // ADR-0009 §2: when any non-Wasif attendee is present (either now
+    // ADR-0009 §2: when any non-Labeeb attendee is present (either now
     // OR after the edit), re-authorize under the .shared action
     // class — high + fresh. The helper covers the post-modify side;
     // the inline `.some((a) => !a.self)` on `beforeView.attendees`
@@ -377,7 +377,7 @@ export class GoogleCalendarMutationsService extends GoogleGmailSendMutationServi
       riskClass: descriptor.riskClass,
       reversibility: descriptor.reversibility,
       intent: hasExternal
-        ? `Modify shared event "${after.summary}" (notifies non-Wasif attendees).`
+        ? `Modify shared event "${after.summary}" (notifies non-Labeeb attendees).`
         : `Modify self-only event "${after.summary}".`,
       target,
       payloadPreview: renderCalendarPreview(payload),
@@ -483,7 +483,7 @@ export class GoogleCalendarMutationsService extends GoogleGmailSendMutationServi
     const payload = {
       before: beforeView,
       cancellationWarning: hasExternalAttendees
-        ? "A cancellation notice will be sent to non-Wasif attendees."
+        ? "A cancellation notice will be sent to non-Labeeb attendees."
         : "Self-only event; no external notice will be sent.",
       hasExternalAttendees,
     };

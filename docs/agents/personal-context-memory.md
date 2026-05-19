@@ -3,9 +3,9 @@
 ## 1. Purpose
 
 Build and maintain a structured, attributed, policy-governed model of
-Wasif's life from the sources he has authorized. This agent is Waz's
-understanding layer for AI Wasif: the memory/context engine that lets
-Waz answer as Wasif's AI replica rather than as a generic assistant. It
+Labeeb's life from the sources he has authorized. This agent is Labz's
+understanding layer for AI Labeeb: the memory/context engine that lets
+Labz answer as Labeeb's AI replica rather than as a generic assistant. It
 is **read-heavy** but the **only** agent allowed to write durable
 memory.
 
@@ -23,21 +23,21 @@ memory.
 - Enforcement of per-layer retention and access policy.
 - Serving read views to other agents on a need-to-know basis.
 - **Personal-fact resolution** — given a request for a fact about
-  Wasif (date of birth, primary email, next calendar event, recent
+  Labeeb (date of birth, primary email, next calendar event, recent
   inbox subject lines, …), return either a source-attributed answer
   or a structured *cannot-resolve* reason
   (`not-configured`, `not-connected`, `scope-missing`, `not-found`).
   This is the seam the chat path consults before falling back to the
-  LLM (see [ADR-0007](../adr/0007-wasif-first-identity.md) §4).
-- **AI-Wasif pronoun and identity resolution.** When agents receive
+  LLM (see [ADR-0007](../adr/0007-labeeb-first-identity.md) §4).
+- **AI-Labeeb pronoun and identity resolution.** When agents receive
   user-authored text, "I / me / my / myself / mine / we / us / our /
-  Wasif / AI Wasif / Waz" resolve through the ADR-0031 frame: real
-  Wasif is the human user and Waz is AI Wasif. The personal-context
-  agent owns the canonical Wasif identity record (display name +
+  Labeeb / AI Labeeb / Labz" resolve through the ADR-0031 frame: real
+  Labeeb is the human user and Labz is AI Labeeb. The personal-context
+  agent owns the canonical Labeeb identity record (display name +
   primary email) loaded from local configuration at boot.
 - **Shared-context answers.** Questions like "Where did we go to high
   school?", "What do we care about right now?", and "What do we know
-  about Mia?" are Wasif-memory lookups. Return source-attributed
+  about Mia?" are Labeeb-memory lookups. Return source-attributed
   answers when loaded; otherwise return a structured unavailable state
   that callers can render naturally as "I don't have that memory
   loaded yet."
@@ -110,7 +110,7 @@ memory.
   `not-configured` from `not-connected` from `scope-missing` from
   `not-found`. Callers must surface the broken plumbing instead of
   degrading into "I don't know" (root CLAUDE.md §5.5 /
-  [ADR-0007](../adr/0007-wasif-first-identity.md) §4).
+  [ADR-0007](../adr/0007-labeeb-first-identity.md) §4).
 
 ## 8. Open questions
 

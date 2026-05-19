@@ -62,7 +62,7 @@ export class MemoryExtractionService {
    * service can stitch them onto the user message row.
    */
   async extract(input: ExtractionInput): Promise<string[]> {
-    this.allow("waz.memory.extract");
+    this.allow("labz.memory.extract");
     const candidates = await this.collectCandidates(input);
     if (candidates.length === 0) return [];
 
@@ -88,7 +88,7 @@ export class MemoryExtractionService {
 
     auditAction(this.audit, {
       actor: ACTOR,
-      actionClass: "waz.memory.extract",
+      actionClass: "labz.memory.extract",
       target: `conversation:${input.sessionId}`,
       outcome: "success",
       detail: {
@@ -124,7 +124,7 @@ export class MemoryExtractionService {
       "Skip pleasantries, transient questions, and one-off asks.",
       "Quote the user's intent in 1-2 sentences. Keep `content` under 240 chars.",
       "Use `key` as a stable dotted slug when the candidate is a structured preference",
-      " (e.g. \"voice.tone\", \"jobs.target.role\"); otherwise emit null.",
+      " (e.g. \"voice.tone\", \"calendar.default_view\"); otherwise emit null.",
       "Salience: 80+ for explicit \"remember this\", 60-79 for stable preferences,",
       " 40-59 for inferred patterns, <40 for soft signals (and consider dropping those).",
       "If nothing qualifies, return {\"candidates\":[]}.",
@@ -178,7 +178,7 @@ export class MemoryExtractionService {
   }
 
   private allow(actionClass: string): void {
-    const outcome = authorize({ kind: "user", id: "wasif" }, actionClass);
+    const outcome = authorize({ kind: "user", id: "labeeb" }, actionClass);
     if (outcome.decision !== "allow") {
       throw new Error(`extraction action no longer authorized: ${actionClass}`);
     }

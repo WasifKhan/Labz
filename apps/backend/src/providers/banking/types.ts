@@ -4,7 +4,7 @@ import type {
   BankAccountKind,
   BankTransaction,
   BankingProviderId,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 /**
  * Common interface implemented by every banking provider (Plaid,
@@ -75,7 +75,7 @@ export interface ProviderAccount {
   currency: string;
   /** Institution display name (e.g. "CIBC"). */
   institutionName: string;
-  /** Waz-normalised kind. */
+  /** Labz-normalised kind. */
   kind: BankAccountKind;
 }
 

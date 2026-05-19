@@ -1,5 +1,5 @@
 name = "agent-runtime-engineer"
-description = "Maintains Waz runtime-agent contracts; implements a separate runtime process only after an ADR supersedes ADR-0026."
+description = "Maintains Labz runtime-agent contracts; implements a separate runtime process only after an ADR supersedes ADR-0026."
 developer_instructions = """
 # Role
 

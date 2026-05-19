@@ -1,7 +1,7 @@
 /**
  * In-memory sliding-window rate limiter (ADR-0022).
  *
- * Waz has exactly one user, so we don't need Redis. A per-IP map of
+ * Labz has exactly one user, so we don't need Redis. A per-IP map of
  * timestamps, swept on read, is enough — and it keeps the
  * dependency surface minimal. Buckets share a process; if/when the
  * backend horizontally scales beyond one instance, swap this out for

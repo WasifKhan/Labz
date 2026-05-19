@@ -1,144 +1,136 @@
-# Waz
+# Labz
 
-Waz is a persistent personal AI operating system designed to act as Wasif's
-always-on digital delegate, context engine, and task-execution layer.
+Labz is Labeeb's personal AI command center. It is adapted from Waz, Wasif's
+assistant, with Labz-specific identity, setup, voice, and local developer flow.
 
-Waz is **not** a chatbot. It is a multi-agent personal AI operating system with
-durable memory, secure integrations, background workers, event-driven
-ingestion, human-in-the-loop approval, proactive alerting, and auditable task
-execution.
+Labz runs locally with Docker and starts with:
 
-## Status
-
-This repository hosts a working single-user deployment. The architectural,
-security, and Claude-operating context every change must respect lives under
-[`docs/`](./docs/) and in scoped `CLAUDE.md` files. Twenty-five accepted ADRs
-([`docs/adr/`](./docs/adr/)) cover the authorized surfaces today, including:
-
-- Google (Gmail/Calendar/Drive/Docs/Contacts) — read access (ADR-0004) and
-  the per-action, approval-gated mutation surfaces (ADR-0009), plus authorized
-  Gmail send (ADR-0006), LLM-backed reply drafting (ADR-0011), and Drive content
-  preview (ADR-0012).
-- Job boards (Greenhouse, Lever, Ashby) — fixture-first listings with optional
-  live read mode, the one-click apply flow (ADR-0010), real wire submission
-  (ADR-0017), browser-driven apply (ADR-0018), and the gated CAPTCHA solver
-  (ADR-0019).
-- Persistent multi-layer memory (ADR-0021), semantic retrieval (ADR-0023),
-  scheduled memory tasks (ADR-0024).
-- Banking via Plaid (ADR-0008, read-only), phone/health/social context surfaces,
-  the OpenAI-TTS voice agent (ADR-0020), public weather (ADR-0025), and
-  publicly-hosted single-user sign-in (ADR-0022).
-
-Every external action runs through the risk model in
-[`docs/risk-model/`](./docs/risk-model/) and the approval pipeline; every action
-and sensitive memory write produces an audit entry. `runtime/` remains a
-doc-only forwarding pointer; integration seams currently live under
-`apps/backend/src/providers/`.
-
-## Where to look first
-
-- [`CLAUDE.md`](./CLAUDE.md) — Root operating context. **Every Claude session
-  working on Waz must read this first.**
-- [`docs/`](./docs/) — Durable architecture, agent specifications, security
-  and privacy policy, integration patterns, action-risk model, memory model,
-  approval and audit workflows, ADRs, product vision, and the agentic
-  development workflow.
-- [`.claude/`](./.claude/) — Specialist development agents and slash-command
-  workflows that future Claude Code sessions route through to build Waz.
-
-## Repository layout
-
-```
-apps/
-  frontend/         React + Vite + TS user-facing UI
-  backend/          Fastify + TS first-party API, integration seams,
-                    services, durable SQLite store, audit + approvals
-runtime/            doc-only pointer to backend-hosted runtime seams
-packages/
-  contracts/        TS contracts shared between apps/frontend + apps/backend
-infrastructure/     deployment, CI/CD, secrets-backend wiring (scaffold)
-tests/              cross-cutting end-to-end tests (scaffold)
-config/             non-secret configuration (scaffold)
-scripts/            developer utility scripts (Waz local startup)
-docs/               durable operating memory (specs, ADRs, policies)
-.claude/            Claude Code development agents and slash commands
+```sh
+python labz.py
 ```
 
-Stack choices are recorded in
-[`docs/adr/0002-foundation-stack.md`](./docs/adr/0002-foundation-stack.md).
+The only manual setup should be editing the root `.env` file and having Docker
+available.
 
-## Run it locally
+## Quick Start
 
 Prerequisites:
 
-- Docker Desktop (or compatible Docker engine) with Docker Compose v2.
+- Docker Desktop, or a compatible Docker engine with Docker Compose v2
+- Python 3
 
 Steps:
 
-1. Copy `.env.example` to `.env` (the `/Waz` script does this for you the
-   first time if `.env` is missing). Integration credentials are only read
-   when their owning ADR has authorized that surface.
-2. Start the stack:
+1. Clone the repo.
+2. Copy `.env.example` to `.env`, or let `python labz.py` create it on first run.
+3. Fill the provider keys you want to use.
+4. Start Labz:
 
    ```sh
-   ./scripts/Waz
+   python labz.py
    ```
 
-   From a Claude Code session you can also invoke `/Waz` — it wraps the
-   same script.
+5. Open `http://localhost:5173`.
 
-3. Open `http://localhost:5173` in a browser. The home page is the
-   personal command center described in [`docs/product/home-layout.md`](./docs/product/home-layout.md):
-   a horizontal three-column layout with a persistent Waz header and Focus
-   Panel in the middle, Google + Finance rails on the left, and Jobs +
-   Approvals + Phone + Social rails on the right.
-
-Other subcommands:
+Useful commands:
 
 ```sh
-./scripts/Waz stop     # stop containers, keep the Postgres volume
-./scripts/Waz reset    # stop AND drop the Postgres volume (destroys local state)
-./scripts/Waz logs     # tail logs from all services
-./scripts/Waz status   # docker compose ps
+python labz.py check   # verify Docker and show missing config without starting
+python labz.py logs    # stream Docker logs
+python labz.py status  # docker compose ps
+python labz.py stop    # stop containers, keep local volumes
+python labz.py reset   # stop containers and remove local volumes
 ```
 
-### Validation
+`./scripts/Labz` is kept as a compatibility wrapper around `python labz.py`.
 
-- `npm test --prefix apps/backend` — full backend test suite (502 tests at
-  time of writing). No live network calls are made.
-- `npm test --prefix apps/frontend` — Vitest + jsdom (236 tests at time of
-  writing).
-- `npm run typecheck --prefix apps/backend` and `--prefix apps/frontend` —
-  TypeScript strict mode.
-- `curl http://localhost:4000/health` returns
-  `{"status":"ok","service":"waz-backend",...}`.
-- `curl http://localhost:4000/api/status` returns seven layers
-  (`auth`, `integrations`, `orchestration`, `persistence`, `llm`,
-  `audit`, `approvals`, `personal`), each with a status reflecting current
-  env wiring.
-- `docker compose ps` shows `waz-postgres`, `waz-backend`, and
-  `waz-frontend` all `(healthy)`.
+## Configuration
 
-### Live Gmail send (ADR-0006)
+The root `.env` file is the single local configuration file. Do not commit it.
+`.env.example` contains placeholders only.
 
-The send surface is authorized but requires fresh OAuth consent that
-includes the `gmail.send` scope. If you previously consented under
-ADR-0004 only, click **Disconnect** in the Google panel and re-run
-**Connect Google** — the new consent screen will request `gmail.send`
-in addition to the readonly scopes. The send flow follows the
-prepare → approve → execute pipeline used by every Google mutation
-surface under ADR-0009; the body is never written to the audit log.
+Provider selectors:
 
-### Production deployment (ADR-0022)
+- `PROMPT_PROVIDER=openai` enables chat through OpenAI and requires
+  `OPENAI_API_KEY`.
+- `VOICE_PROVIDER=server` uses backend TTS; `browser` uses browser speech where
+  available; `none` disables voice.
+- `TTS_PROVIDER=auto` picks ElevenLabs if `ELEVENLABS_API_KEY` is present,
+  otherwise OpenAI. You can force `openai` or `elevenlabs`.
+- `AUTH_PROVIDER=google` enables Google login when the `AUTH_*` values are
+  present. Localhost development can boot without auth configured.
 
-Hosted Waz is single-user. Frontend on Vercel, backend on a persistent
-host, Google OAuth sign-in allowlisted to `WAZ_ALLOWED_EMAIL`. The
-backend refuses to start with an unsafe auth configuration. See
-[`docs/deployment/`](./docs/deployment/) for the deploy guide,
-environment variables, Google OAuth setup, and domain checklist.
+Required for the core AI experience:
 
-## Guiding principle
+- `OPENAI_API_KEY` when `PROMPT_PROVIDER=openai`
 
-> Waz should know enough about Wasif's life to be genuinely useful, but every
-> sensitive action must be permissioned, auditable, reversible where
-> possible, and aligned with Wasif's explicit intent.
+Optional providers:
+
+- `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` for Gmail, Calendar, Drive,
+  Docs, and Contacts.
+- `ELEVENLABS_API_KEY` plus voice settings for ElevenLabs TTS.
+- `AUTH_GOOGLE_CLIENT_ID`, `AUTH_GOOGLE_CLIENT_SECRET`,
+  `AUTH_SESSION_SECRET`, and `LABZ_ALLOWED_EMAIL` for app login.
+- Banking, phone, health, social, and weather provider variables as needed.
+
+`EMAIL` and `PASSWORD` are legacy broad credentials. They may not work for
+Gmail, GitHub, banks, or social platforms because many services require OAuth,
+app passwords, or provider-specific API tokens. Prefer provider-specific
+credentials and never reuse a personal password where OAuth or an app token is
+required.
+
+## Missing Credentials
+
+Labz should still start when optional credentials are missing. The UI shows a
+setup/status panel that separates required setup from optional providers and
+explains what each missing value enables. Secret values are not printed in logs
+or shown in the browser.
+
+If chat is unavailable, check:
+
+- `PROMPT_PROVIDER`
+- `OPENAI_API_KEY`
+- backend logs with `python labz.py logs`
+
+If Google surfaces are unavailable, check:
+
+- `GOOGLE_CLIENT_ID`
+- `GOOGLE_CLIENT_SECRET`
+- `GOOGLE_REDIRECT_URI`
+- the Google OAuth consent flow in the UI
+
+If `EMAIL` / `PASSWORD` login fails, assume the provider needs OAuth, an app
+password, or a provider-specific token instead of the account password.
+
+## What Was Removed
+
+Labz does not include Waz's job search or application automation. Job
+dashboards, apply flows, job-board integrations, job routes, job contracts,
+job docs, and job-specific tests have been removed or hidden.
+
+## Repository Layout
+
+```text
+apps/
+  frontend/         React + Vite user-facing command center
+  backend/          Fastify API, integrations, services, SQLite store
+packages/
+  contracts/        Shared TypeScript contracts
+docs/               Architecture, ADRs, security, deployment notes
+scripts/            Compatibility wrappers and utilities
+```
+
+## Validation
+
+Common local checks:
+
+```sh
+npm run typecheck --prefix packages/contracts
+npm run typecheck --prefix apps/backend
+npm run typecheck --prefix apps/frontend
+python labz.py check
+curl http://localhost:4000/health
+```
+
+The Docker stack contains `labz-postgres`, `labz-backend`, and
+`labz-frontend`.

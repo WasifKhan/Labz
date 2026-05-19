@@ -42,7 +42,7 @@ One of:
 - **Changes requested** — list each finding with axis tag and the
   concrete fix.
 - **Block** — the change violates a non-negotiable in `CLAUDE.md` §5
-  or §12. State the rule and why a fresh ADR + Wasif sign-off would
+  or §12. State the rule and why a fresh ADR + Labeeb sign-off would
   be required to proceed.
 
 ## You must NOT

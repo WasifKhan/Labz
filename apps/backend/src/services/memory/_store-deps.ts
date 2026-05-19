@@ -3,7 +3,7 @@ import type {
   MemoryRecordKind,
   MemoryRecordSource,
   MemorySourceSummary,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import type { DatabaseHandle } from "../../db/index.js";
 import { NotFoundError, ValidationError } from "../../errors.js";

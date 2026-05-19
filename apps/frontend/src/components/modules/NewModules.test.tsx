@@ -6,7 +6,7 @@ import type {
   HealthSummaryResponse,
   PhoneSummaryResponse,
   SocialSummaryResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -80,7 +80,7 @@ describe("PhoneModule", () => {
         connected: false,
         lastSyncAt: null,
         permissions: [],
-        note: "Set WAZ_SMS_PROVIDER to enable.",
+        note: "Set LABZ_SMS_PROVIDER to enable.",
       },
       summary: null,
       timestamp: new Date().toISOString(),
@@ -92,14 +92,14 @@ describe("PhoneModule", () => {
     });
     const badge = container.querySelector(".rail-module-badge.state-not-configured");
     expect(badge).not.toBeNull();
-    expect(container.textContent).toMatch(/WAZ_SMS_PROVIDER/);
+    expect(container.textContent).toMatch(/LABZ_SMS_PROVIDER/);
   });
 
   it("renders the mock summary with unread + battery details", async () => {
     const reply: PhoneSummaryResponse = {
       status: {
         provider: "mock",
-        displayName: "Waz Mock Phone",
+        displayName: "Labz Mock Phone",
         connected: true,
         lastSyncAt: new Date().toISOString(),
         permissions: [],
@@ -152,7 +152,7 @@ describe("HealthModule", () => {
         connected: false,
         lastSyncAt: null,
         permissions: [],
-        note: "Set WAZ_HEALTH_PROVIDER to enable.",
+        note: "Set LABZ_HEALTH_PROVIDER to enable.",
       },
       summary: null,
       timestamp: new Date().toISOString(),
@@ -164,14 +164,14 @@ describe("HealthModule", () => {
     });
     const badge = container.querySelector(".rail-module-badge.state-not-configured");
     expect(badge).not.toBeNull();
-    expect(container.textContent).toMatch(/WAZ_HEALTH_PROVIDER/);
+    expect(container.textContent).toMatch(/LABZ_HEALTH_PROVIDER/);
   });
 
   it("renders mock summary with HR, sleep, steps", async () => {
     const reply: HealthSummaryResponse = {
       status: {
         provider: "mock",
-        displayName: "Waz Mock Health",
+        displayName: "Labz Mock Health",
         connected: true,
         lastSyncAt: new Date().toISOString(),
         permissions: [],
@@ -216,7 +216,7 @@ describe("SocialModule", () => {
       summaries: [
         {
           platform: "instagram",
-          handle: "wasif.builds",
+          handle: "labeeb.builds",
           highlight: "Morning espresso…",
           followers: 2104,
           unreadMessages: null,
@@ -224,7 +224,7 @@ describe("SocialModule", () => {
         },
         {
           platform: "x",
-          handle: "wasifkhan",
+          handle: "labeebkhan",
           highlight: null,
           followers: 871,
           unreadMessages: 2,
@@ -248,7 +248,7 @@ describe("SocialModule", () => {
       await flush();
     });
     expect(container.textContent).toMatch(/Instagram/);
-    expect(container.textContent).toMatch(/wasifkhan/);
+    expect(container.textContent).toMatch(/labeebkhan/);
     expect(container.textContent).toMatch(/YouTube/);
     // YouTube row marked "set up" because isConnected is false.
     const setupChip = Array.from(

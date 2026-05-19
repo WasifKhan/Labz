@@ -2,8 +2,8 @@
 
 ## 1. Purpose
 
-Decide when Wasif should be told something, when to batch it for a
-briefing, and when to stay silent. Waz's notification surface is a
+Decide when Labeeb should be told something, when to batch it for a
+briefing, and when to stay silent. Labz's notification surface is a
 **scarce resource** — this agent is its steward.
 
 ## 2. Scope
@@ -16,7 +16,7 @@ briefing, and when to stay silent. Waz's notification surface is a
 - Quiet-hours enforcement.
 - Daily / weekly / monthly briefing generation.
 - Escalation when an unattended alert ages past its policy.
-- Routing alerts to appropriate channels (per Wasif's preferences).
+- Routing alerts to appropriate channels (per Labeeb's preferences).
 
 **Out of scope**
 
@@ -29,8 +29,8 @@ briefing, and when to stay silent. Waz's notification surface is a
 
 - **High-signal alerts only.** Default posture: do not alert.
 - **Urgency classification** across at least four levels:
-  - *Critical* — Wasif needs to know now, regardless of quiet hours.
-  - *High* — Wasif should know soon; respect quiet hours unless
+  - *Critical* — Labeeb needs to know now, regardless of quiet hours.
+  - *High* — Labeeb should know soon; respect quiet hours unless
     explicitly overridden by policy.
   - *Normal* — include in the next scheduled briefing.
   - *Informational* — record only; surface on demand.
@@ -41,12 +41,12 @@ briefing, and when to stay silent. Waz's notification surface is a
   category is explicitly allowed to break quiet hours.
 - **Escalate.** An unacknowledged critical alert escalates per policy
   (re-notify, switch channel, eventually log a failure to reach
-  Wasif).
+  Labeeb).
 - **Audit.** Every alert sent is logged.
 
 ## 4. Example alert types
 
-Illustrative, not implemented. None of these run until Wasif
+Illustrative, not implemented. None of these run until Labeeb
 authorizes the corresponding integrations and configures alert
 policy.
 
@@ -57,14 +57,14 @@ policy.
 - "A job matching your criteria was posted."
 - "Someone replied to your social media post and may need a response."
 - "You forgot to drink water for several hours."
-- "A GitHub workflow failed in the Waz repo."
+- "A GitHub workflow failed in the Labz repo."
 - "There is an email draft ready for approval."
 
 ## 5. Inputs
 
 - Read views from Agent 2 over authorized sources.
 - Workflow state from Agent 5 (e.g., pending approvals aging out).
-- Wasif's preference profile (quiet hours, channels, do-not-disturb
+- Labeeb's preference profile (quiet hours, channels, do-not-disturb
   exceptions, briefing schedules).
 
 ## 6. Outputs and side effects
@@ -91,9 +91,9 @@ policy.
   alert.
 - **Stale signal.** If an alert is based on data older than the
   signal's freshness window, suppress and log.
-- **Misclassification feedback.** Provide a path for Wasif to
+- **Misclassification feedback.** Provide a path for Labeeb to
   reclassify; learn from it without ever auto-promoting an alert
-  category past Wasif's policy.
+  category past Labeeb's policy.
 
 ## 9. Open questions
 

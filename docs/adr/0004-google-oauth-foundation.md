@@ -2,15 +2,15 @@
 
 - **Status:** Accepted
 - **Date:** 2026-05-13
-- **Owner:** Wasif
+- **Owner:** Labeeb
 - **Superseded-in-part by:** [ADR-0009](./0009-google-comprehensive-mutation.md) §1 (the read-only scope table is widened to the mutation scope set: `gmail.modify`, full `calendar`, full `drive`, `documents`, `contacts`). ADR-0004 §3 (server-side only), §4 (foundation-slice token storage), §6 (OAuth flow), §9 (audit), and §10 (modular structure) remain canonical.
 
 ## Context
 
-The home page is intended to show small, real snippets from Wasif's
+The home page is intended to show small, real snippets from Labeeb's
 own Google surfaces — Gmail, Calendar, Drive — so the foundation
-slice has a tangible "Waz can see my life" moment without yet
-authorizing any writes. Before any of that can happen, Waz needs:
+slice has a tangible "Labz can see my life" moment without yet
+authorizing any writes. Before any of that can happen, Labz needs:
 
 1. A Google OAuth client and a redirect-URI flow it controls.
 2. Scoped, least-privilege access — read-only per surface, requested
@@ -70,7 +70,7 @@ written.
    JSON file at `GOOGLE_TOKEN_PATH` (default
    `<repo>/data/google-tokens.json`). The `data/` tree is git-ignored
    by `.gitignore`. The file is created with mode `0600`. This is
-   acceptable on Wasif's laptop only; the secrets-backend ADR
+   acceptable on Labeeb's laptop only; the secrets-backend ADR
    ([ADR-0001](./0001-decisions-deferred.md) item #6) must land
    before any non-local environment runs this code.
 
@@ -141,7 +141,7 @@ written.
 
 What this unblocks:
 
-- Real Gmail / Calendar / Drive previews on the Waz home page.
+- Real Gmail / Calendar / Drive previews on the Labz home page.
 - A working OAuth surface that the eventual Identity agent can
   reuse.
 - A concrete `read-only Personal-class data` audit path that the

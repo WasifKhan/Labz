@@ -42,13 +42,13 @@ describe("ContentBlock", () => {
     expect(container.textContent).toContain("safe");
   });
 
-  it("sanitized_html with decodeEntities flag handles Greenhouse-style double-encoded HTML", () => {
-    const ghContent = `&lt;h2&gt;&lt;strong&gt;About&lt;/strong&gt;&lt;/h2&gt;`;
+  it("sanitized_html with decodeEntities flag handles provider-style double-encoded HTML", () => {
+    const encodedContent = `&lt;h2&gt;&lt;strong&gt;About&lt;/strong&gt;&lt;/h2&gt;`;
     act(() => {
       root.render(
         <ContentBlock
           kind="sanitized_html"
-          html={ghContent}
+          html={encodedContent}
           decodeEntities
         />,
       );
@@ -102,8 +102,8 @@ describe("ContentBlock", () => {
         <ContentBlock
           kind="status_log"
           entries={[
-            { id: "a", label: "First name: Wasif", status: "passed" },
-            { id: "b", label: "Sending application", status: "running" },
+            { id: "a", label: "First name: Labeeb", status: "passed" },
+            { id: "b", label: "Sending message", status: "running" },
             { id: "c", label: "Confirmation email", status: "pending" },
           ]}
         />,
@@ -122,21 +122,21 @@ describe("ContentBlock", () => {
         <ContentBlock
           kind="entity_card"
           card={{
-            title: "Test job",
-            subtitle: "Test Co",
+            title: "Test contact",
+            subtitle: "Example Co",
             fields: [
-              { label: "First name", value: "Wasif" },
-              { label: "Email", value: "wasif@example.com", redact: true },
+              { label: "First name", value: "Labeeb" },
+              { label: "Email", value: "labeeb@example.com", redact: true },
             ],
           }}
         />,
       );
     });
-    expect(container.querySelector("h3")?.textContent).toBe("Test job");
+    expect(container.querySelector("h3")?.textContent).toBe("Test contact");
     const dds = container.querySelectorAll("dd");
-    expect(dds[0]?.textContent).toBe("Wasif");
+    expect(dds[0]?.textContent).toBe("Labeeb");
     // The redacted value should not include the raw form.
-    expect(dds[1]?.textContent).not.toBe("wasif@example.com");
+    expect(dds[1]?.textContent).not.toBe("labeeb@example.com");
     expect(dds[1]?.textContent).toContain("•");
   });
 

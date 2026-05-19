@@ -11,7 +11,7 @@ import type { WakeupGreeting } from "../util/greeting";
 
 // ---- fetch harness -----------------------------------------------------
 //
-// The hook calls four endpoints. We script each call's response and
+// The hook calls three endpoints. We script each call's response and
 // optional delay so tests can exercise: all-resolve-fast, slow-fetch-
 // races-timeout, and individual-failures.
 
@@ -120,7 +120,6 @@ afterEach(() => {
 function scriptAll(opts: {
   gmail?: { unread: number; delayMs?: number };
   calendar?: { title: string; startsAt: string; delayMs?: number } | null;
-  jobs?: { count: number; delayMs?: number };
   approvals?: { count: number; delayMs?: number };
 } = {}) {
   const gmailItems = Array.from({ length: opts.gmail?.unread ?? 0 }, (_, i) => ({
@@ -169,22 +168,6 @@ function scriptAll(opts: {
     delayMs: opts.calendar?.delayMs,
   });
   scripted.push({
-    match: /\/api\/jobs\/available/,
-    body: {
-      jobs: Array.from({ length: opts.jobs?.count ?? 0 }, (_, i) => ({
-        id: `j${i}`,
-      })),
-      liveFetchUsed: false,
-      providers: [],
-      discoveredCount: opts.jobs?.count ?? 0,
-      appliedCount: 0,
-      dismissedCount: 0,
-      standingRuleSuppressedCount: 0,
-      timestamp: "2026-05-14T08:00:00Z",
-    },
-    delayMs: opts.jobs?.delayMs,
-  });
-  scripted.push({
     match: /\/api\/approvals\/pending/,
     body: {
       approvals: Array.from(
@@ -202,13 +185,13 @@ function scriptAll(opts: {
 describe("useWakeupGreeting", () => {
   it("returns null on the first render", () => {
     scriptAll();
-    const { values } = renderHook({ userName: "Wasif", maxWaitMs: 50 });
+    const { values } = renderHook({ userName: "Labeeb", maxWaitMs: 50 });
     expect(values[0]).toBeNull();
   });
 
   it("commits immediately with skipFetches", async () => {
     const { values } = renderHook({
-      userName: "Wasif",
+      userName: "Labeeb",
       skipFetches: true,
       maxWaitMs: 1000,
     });
@@ -217,17 +200,16 @@ describe("useWakeupGreeting", () => {
     });
     const last = values[values.length - 1];
     expect(last).not.toBeNull();
-    expect(last!.message).toMatch(/Wasif/);
+    expect(last!.message).toMatch(/Labeeb/);
   });
 
   it("uses fetched app-state to produce an app-state greeting", async () => {
     scriptAll({
       gmail: { unread: 4 },
-      jobs: { count: 0 },
       approvals: { count: 0 },
       calendar: null,
     });
-    const { values } = renderHook({ userName: "Wasif", maxWaitMs: 1000 });
+    const { values } = renderHook({ userName: "Labeeb", maxWaitMs: 1000 });
     // Let fetches resolve.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(20);
@@ -249,7 +231,6 @@ describe("useWakeupGreeting", () => {
     scriptAll({
       gmail: { unread: 0, delayMs: 5000 },
       calendar: null,
-      jobs: { count: 0, delayMs: 5000 },
       approvals: { count: 0, delayMs: 5000 },
     });
     // Override calendar with a slow version (scriptAll(null) sets it
@@ -266,7 +247,7 @@ describe("useWakeupGreeting", () => {
       },
       delayMs: 5000,
     });
-    const { values } = renderHook({ userName: "Wasif", maxWaitMs: 100 });
+    const { values } = renderHook({ userName: "Labeeb", maxWaitMs: 100 });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(150);
       await Promise.resolve();
@@ -279,14 +260,14 @@ describe("useWakeupGreeting", () => {
   });
 
   it("never produces a current-context line on its own (no provider)", async () => {
-    scriptAll({ gmail: { unread: 1 }, jobs: { count: 1 }, approvals: { count: 1 } });
+    scriptAll({ gmail: { unread: 1 }, approvals: { count: 1 } });
     for (let i = 0; i < 10; i++) {
       const r = createRoot(document.createElement("div"));
       const local: Array<WakeupGreeting | null> = [];
       act(() => {
         r.render(
           createElement(HookHost, {
-            options: { userName: "Wasif", maxWaitMs: 50 },
+            options: { userName: "Labeeb", maxWaitMs: 50 },
             onChange: (g) => local.push(g),
           }),
         );
@@ -316,16 +297,11 @@ describe("useWakeupGreeting", () => {
       body: {},
     });
     scripted.push({
-      match: /\/api\/jobs\/available/,
-      status: 500,
-      body: {},
-    });
-    scripted.push({
       match: /\/api\/approvals\/pending/,
       status: 500,
       body: {},
     });
-    const { values } = renderHook({ userName: "Wasif", maxWaitMs: 1000 });
+    const { values } = renderHook({ userName: "Labeeb", maxWaitMs: 1000 });
     await act(async () => {
       await Promise.resolve();
       await Promise.resolve();
@@ -333,6 +309,6 @@ describe("useWakeupGreeting", () => {
     });
     const last = values[values.length - 1];
     expect(last).not.toBeNull();
-    expect(last!.message).toMatch(/Wasif/);
+    expect(last!.message).toMatch(/Labeeb/);
   });
 });

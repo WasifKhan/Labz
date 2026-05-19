@@ -26,7 +26,7 @@ import { describeAction } from "../src/services/permissions.js";
  */
 
 function baseConfig(overrides: Partial<AppConfig> = {}): AppConfig {
-  const dir = mkdtempSync(join(tmpdir(), "waz-adr0012-"));
+  const dir = mkdtempSync(join(tmpdir(), "labz-adr0012-"));
   return {
     nodeEnv: "test",
     host: "127.0.0.1",
@@ -83,15 +83,14 @@ function baseConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       },
     },
     applicant: {
-      firstName: "Wasif",
+      firstName: "Labeeb",
       lastName: "Tester",
-      email: "wasif@tilt.app",
+      email: "labeeb@tilt.app",
       phone: null,
       location: null,
       linkedinUrl: null,
       portfolioUrl: null,
       githubUrl: null,
-      resumeNameHint: "resume",
     },
     ...overrides,
   };
@@ -265,7 +264,7 @@ describe("Drive content route — disconnected / shape envelopes", () => {
   let app: FastifyInstance;
   let dir: string;
   before(async () => {
-    dir = mkdtempSync(join(tmpdir(), "waz-content-"));
+    dir = mkdtempSync(join(tmpdir(), "labz-content-"));
     app = await buildServer({
       config: baseConfig({
         google: {

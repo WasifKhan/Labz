@@ -1,6 +1,6 @@
 # Phone integration
 
-Permissioned visibility into Wasif's phone — recent SMS / MMS, device
+Permissioned visibility into Labeeb's phone — recent SMS / MMS, device
 status, coarse location, recently-used apps — plus an outbound SMS
 flow. Read-only by default; the single mutator (`POST
 /api/phone/messages/send`) is intent-driven (an explicit UI click)
@@ -46,14 +46,14 @@ Routes live in `routes/phone.ts` and surface as:
 
 | Env var                        | Required when      | Notes                                  |
 |--------------------------------|--------------------|----------------------------------------|
-| `WAZ_SMS_PROVIDER`             | always (or unset)  | `mock` / `twilio` / `mobile-bridge`    |
-| `WAZ_OWNER_PHONE_NUMBER`       | optional           | Wasif's own number, E.164. Never hardcoded. |
-| `WAZ_PHONE_TIMEOUT_MS`         | optional           | default 10000                          |
+| `LABZ_SMS_PROVIDER`             | always (or unset)  | `mock` / `twilio` / `mobile-bridge`    |
+| `LABZ_OWNER_PHONE_NUMBER`       | optional           | Labeeb's own number, E.164. Never hardcoded. |
+| `LABZ_PHONE_TIMEOUT_MS`         | optional           | default 10000                          |
 | `TWILIO_ACCOUNT_SID`           | `twilio`           |                                        |
 | `TWILIO_AUTH_TOKEN`            | `twilio`           | **secret**                             |
 | `TWILIO_FROM_NUMBER`           | `twilio`           |                                        |
-| `WAZ_MOBILE_BRIDGE_URL`        | `mobile-bridge`    | local endpoint the companion app exposes |
-| `WAZ_MOBILE_BRIDGE_TOKEN`      | `mobile-bridge`    | **secret** — pairing bearer            |
+| `LABZ_MOBILE_BRIDGE_URL`        | `mobile-bridge`    | local endpoint the companion app exposes |
+| `LABZ_MOBILE_BRIDGE_TOKEN`      | `mobile-bridge`    | **secret** — pairing bearer            |
 
 Unset provider → home-page Phone widget renders the "not configured"
 state with a pointer to this file.
@@ -62,7 +62,7 @@ state with a pointer to this file.
 
 The provider also reports per-capability permission states (see the
 `PhonePermissionState` contract). The home page renders these as a
-permission strip in the Phone Focus Panel so Wasif can see at a
+permission strip in the Phone Focus Panel so Labeeb can see at a
 glance which capabilities are missing and what to do about them.
 
 ## Safety notes

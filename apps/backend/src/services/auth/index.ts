@@ -86,8 +86,8 @@ export class AuthService {
     }
     const out = this.oauth.createAuthorizationUrl();
     this.audit.append({
-      actor: "waz.auth",
-      actionClass: "waz.auth.login.initiated",
+      actor: "labz.auth",
+      actionClass: "labz.auth.login.initiated",
       riskClass: "low",
       reversibility: "reversible",
       target: "google.oauth.login",
@@ -148,14 +148,14 @@ export class AuthService {
         return {
           ok: false,
           reason: "rejected_allowlist",
-          message: "This Google account is not authorised to access Waz",
+          message: "This Google account is not authorised to access Labz",
         };
       }
       const ttl = this.config.auth?.sessionTtlSeconds ?? 7 * 24 * 60 * 60;
       const session = newSession(email, idTokenClaims.name, ttl);
       const token = signSession(this.config.auth?.sessionSecret ?? null, session);
       const cookie = buildCookie({
-        name: this.config.auth?.cookieName ?? "waz_session",
+        name: this.config.auth?.cookieName ?? "labz_session",
         value: token,
         maxAgeSeconds: ttl,
         domain: this.config.auth?.cookieDomain ?? null,
@@ -166,7 +166,7 @@ export class AuthService {
       });
       this.audit.append({
         actor: `user:${email}`,
-        actionClass: "waz.auth.login.succeeded",
+        actionClass: "labz.auth.login.succeeded",
         riskClass: "low",
         reversibility: "reversible",
         target: "session",
@@ -187,7 +187,7 @@ export class AuthService {
   }
 
   verifyRequestSession(cookieHeader: string | undefined): SessionPayload | null {
-    const cookieName = this.config.auth?.cookieName ?? "waz_session";
+    const cookieName = this.config.auth?.cookieName ?? "labz_session";
     const cookies = parseCookieHeader(cookieHeader);
     const token = cookies[cookieName];
     if (!token) return null;
@@ -197,7 +197,7 @@ export class AuthService {
 
   buildLogoutCookie(): string {
     return clearedCookie({
-      name: this.config.auth?.cookieName ?? "waz_session",
+      name: this.config.auth?.cookieName ?? "labz_session",
       domain: this.config.auth?.cookieDomain ?? null,
       path: "/",
       secure: this.config.auth?.cookieSecure ?? false,
@@ -208,8 +208,8 @@ export class AuthService {
 
   recordLogout(clientIp: string, email: string | null): void {
     this.audit.append({
-      actor: email ? `user:${email}` : "waz.auth",
-      actionClass: "waz.auth.logout",
+      actor: email ? `user:${email}` : "labz.auth",
+      actionClass: "labz.auth.logout",
       riskClass: "low",
       reversibility: "reversible",
       target: "session",
@@ -221,7 +221,7 @@ export class AuthService {
   recordGateRejection(reason: string, clientIp: string, path: string, method: string): void {
     this.audit.append({
       actor: "anonymous",
-      actionClass: "waz.auth.request.rejected",
+      actionClass: "labz.auth.request.rejected",
       riskClass: "low",
       reversibility: "reversible",
       target: `${method} ${path}`,
@@ -233,7 +233,7 @@ export class AuthService {
   recordRateLimit(bucket: string, clientIp: string, path: string): void {
     this.audit.append({
       actor: "anonymous",
-      actionClass: "waz.auth.rate_limited",
+      actionClass: "labz.auth.rate_limited",
       riskClass: "low",
       reversibility: "reversible",
       target: `${bucket} ${path}`,
@@ -250,7 +250,7 @@ export class AuthService {
   ): void {
     this.audit.append({
       actor: email ? `user:${email}` : "anonymous",
-      actionClass: `waz.auth.login.${outcome}`,
+      actionClass: `labz.auth.login.${outcome}`,
       riskClass: "low",
       reversibility: "reversible",
       target: "google.oauth.login",

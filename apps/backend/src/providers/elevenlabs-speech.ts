@@ -10,16 +10,16 @@ import type {
  * ElevenLabs speech (TTS) provider — server-side only.
  *
  * Authorized scope (ADR-0020): same as `OpenAiSpeechProvider` — the
- * Waz voice agent at POST /api/voice/speak. This is the default
+ * Labz voice agent at POST /api/voice/speak. This is the default
  * provider when `ELEVENLABS_API_KEY` is set; the OpenAI provider is
  * used only when ElevenLabs has no key or when
- * `WAZ_TTS_PROVIDER=openai` forces it. No other code path may
+ * `LABZ_TTS_PROVIDER=openai` forces it. No other code path may
  * instantiate this provider.
  *
  * Why this exists: OpenAI's `gpt-4o-mini-tts` reads text in a "TTS"
  * register no matter how warm we make the `instructions`. ElevenLabs
  * v2/v3 produces audibly more human prosody — pauses, breaths, casual
- * cadence — which is what the Waz voice profile is supposed to convey.
+ * cadence — which is what the Labz voice profile is supposed to convey.
  *
  * Hard rules:
  *   - The API key is read only inside this module and never logged.
@@ -160,8 +160,8 @@ function clamp01(n: number): number {
 
 function mapOutputFormat(format: SpeechSynthesisInput["format"]): string {
   // ElevenLabs uses bitrate-tagged ids; we pick reasonable defaults
-  // for each generic format Waz exposes. Unsupported formats fall back
-  // to mp3 — the Waz default and the format every browser plays.
+  // for each generic format Labz exposes. Unsupported formats fall back
+  // to mp3 — the Labz default and the format every browser plays.
   switch (format) {
     case "mp3":
       return "mp3_44100_128";

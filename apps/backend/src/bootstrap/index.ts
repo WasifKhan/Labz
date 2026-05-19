@@ -2,7 +2,6 @@ export { assertProductionAuthInvariants, buildAuth, registerSecurityHooks } from
 export { buildProviders, type BuiltProviders } from "./providers.js";
 export { buildGoogle, type BuiltGoogle } from "./google.js";
 export { buildMemory, type BuiltMemory } from "./memory.js";
-export { buildJobs, type BuiltJobs } from "./jobs.js";
 export { buildBanking } from "./banking.js";
 export { buildPhone } from "./phone.js";
 export { buildSocial } from "./social.js";

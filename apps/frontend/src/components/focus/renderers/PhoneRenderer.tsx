@@ -9,7 +9,7 @@ import type {
   PhonePermissionState,
   SendMessageResult,
   TextMessage,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { api, errorMessage, type Loadable } from "../../../lib/api";
 
@@ -155,7 +155,7 @@ function MessagesTab({ state }: { state: Loadable<PhoneMessagesResponse> }) {
   if (state.value.status.provider === "none") {
     return (
       <p className="muted focus-empty">
-        No phone provider configured. Set <code>WAZ_SMS_PROVIDER</code> to
+        No phone provider configured. Set <code>LABZ_SMS_PROVIDER</code> to
         enable.
       </p>
     );

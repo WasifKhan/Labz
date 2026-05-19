@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import type { AuditEntry } from "@waz/contracts";
+import type { AuditEntry } from "@labz/contracts";
 
 import { buildServer } from "../src/server.js";
 import type { AppConfig } from "../src/config.js";
@@ -16,7 +16,7 @@ import type { AppConfig } from "../src/config.js";
  */
 
 function freshTokenDir(): string {
-  return mkdtempSync(join(tmpdir(), "waz-attach-"));
+  return mkdtempSync(join(tmpdir(), "labz-attach-"));
 }
 
 function baseConfig(tokenPath: string, attachmentsLive: boolean): AppConfig {
@@ -77,15 +77,14 @@ function baseConfig(tokenPath: string, attachmentsLive: boolean): AppConfig {
       },
     },
     applicant: {
-      firstName: "Wasif",
+      firstName: "Labeeb",
       lastName: "K",
-      email: "wasif.test@example.invalid",
+      email: "labeeb.test@example.invalid",
       phone: null,
       location: null,
       linkedinUrl: null,
       portfolioUrl: null,
       githubUrl: null,
-      resumeNameHint: "resume",
     },
   } as AppConfig;
 }
@@ -129,7 +128,7 @@ function installFetchStub(): {
     if (/openidconnect|userinfo|oauth2\/v\d/.test(url)) {
       return Promise.resolve(
         new Response(
-          JSON.stringify({ email: "wasif.test@example.invalid", name: "Wasif", sub: "uid-1" }),
+          JSON.stringify({ email: "labeeb.test@example.invalid", name: "Labeeb", sub: "uid-1" }),
           { status: 200, headers: { "content-type": "application/json" } },
         ),
       );

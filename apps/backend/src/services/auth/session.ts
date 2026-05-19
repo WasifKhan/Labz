@@ -8,7 +8,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
  * Node's crypto is enough and the payload shape is fixed.
  *
  * Payload (JSON):
- *   { sub: "wasif", email, name?, iat, exp, jti }
+ *   { sub: "labeeb", email, name?, iat, exp, jti }
  *
  * - `sub`/`email`: identifies the only allowed principal. `email` is
  *   the normalized lowercase address the user signed in with.
@@ -24,8 +24,8 @@ const ENC = "base64url" as const;
 const CLOCK_SKEW_SECONDS = 60;
 
 export interface SessionPayload {
-  /** Always "wasif" for this product. */
-  sub: "wasif";
+  /** Always "labeeb" for this product. */
+  sub: "labeeb";
   /** Normalized lowercase email. */
   email: string;
   /** Display name from the id_token, when provided. */
@@ -91,7 +91,7 @@ export function verifySession(
   if (
     !parsed ||
     typeof parsed !== "object" ||
-    (parsed as { sub?: unknown }).sub !== "wasif" ||
+    (parsed as { sub?: unknown }).sub !== "labeeb" ||
     typeof (parsed as { email?: unknown }).email !== "string" ||
     typeof (parsed as { iat?: unknown }).iat !== "number" ||
     typeof (parsed as { exp?: unknown }).exp !== "number" ||
@@ -117,7 +117,7 @@ export function newSession(
   now: number = Math.floor(Date.now() / 1000),
 ): SessionPayload {
   return {
-    sub: "wasif",
+    sub: "labeeb",
     email: email.trim().toLowerCase(),
     ...(name ? { name } : {}),
     iat: now,

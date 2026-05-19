@@ -7,27 +7,27 @@ Agent 5) must include:
 
 - **Action class** and **risk class**.
 - **Target** (system, account, resource id) — never raw secrets.
-- **Intent** — one human-readable sentence Wasif can read at a
+- **Intent** — one human-readable sentence Labeeb can read at a
   glance.
-- **Payload preview** — the substantive content Waz proposes to act
+- **Payload preview** — the substantive content Labz proposes to act
   with (e.g., the email body to send, the post text to publish).
 - **Source context** — the inputs and signals that led to this
   proposal, with sensitive fields referenced rather than embedded.
 - **Reversibility class** for the action.
-- **Expected effect** — what changes externally if Wasif approves.
-- **Reads required** — what Waz will read to perform this action,
+- **Expected effect** — what changes externally if Labeeb approves.
+- **Reads required** — what Labz will read to perform this action,
   if anything additional beyond what's already in the preview.
 - **Workflow id and step id** for trace correlation.
-- **Expiration time** — approvals are not open-ended; if Wasif does
+- **Expiration time** — approvals are not open-ended; if Labeeb does
   not act, the request expires.
 
 ## 2. Approval lifecycle
 
 1. **Issued** — created by Agent 1 on behalf of the requesting
    workflow.
-2. **Routed** — delivered to Wasif via the configured approval
+2. **Routed** — delivered to Labeeb via the configured approval
    surface(s).
-3. **Decided** — granted, denied, or modified (Wasif may edit the
+3. **Decided** — granted, denied, or modified (Labeeb may edit the
    proposed payload before granting).
 4. **Recorded** — outcome appended to the audit log with timestamp
    and approver identity.
@@ -41,7 +41,7 @@ Agent 5) must include:
 Allowed only for **medium-risk** action classes (never high-risk),
 and only when:
 
-- Wasif explicitly grants the standing approval through Agent 1.
+- Labeeb explicitly grants the standing approval through Agent 1.
 - The standing approval has a **scope** (which integrations, which
   resource types, which sub-classes of action).
 - The standing approval has an **expiration**.
@@ -52,7 +52,7 @@ and only when:
 
 ## 4. Modifications by the approver
 
-When Wasif edits a proposed payload before approving:
+When Labeeb edits a proposed payload before approving:
 
 - The modification is recorded in the audit log alongside the
   original.
@@ -73,7 +73,7 @@ When Wasif edits a proposed payload before approving:
 - The specific surface (mobile push, terminal prompt, dedicated app,
   email) is an open question; an ADR will fix it.
 - Whatever the surface, it must show all required fields (§1) and
-  must not require Wasif to follow a link to learn what is being
+  must not require Labeeb to follow a link to learn what is being
   approved.
 - The surface must support denial as a first-class action equal to
   approval (one tap / one keystroke). No dark patterns.

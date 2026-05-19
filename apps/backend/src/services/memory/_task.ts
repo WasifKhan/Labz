@@ -29,7 +29,7 @@ export interface MemoryTaskContext {
   /** Wall-clock start of the tick. Used for latency reporting. */
   readonly startedAtMs: number;
   /** Shared audit handle. Tasks rarely append directly — the scheduler
-   *  wraps every tick in a `waz.memory.scheduler.tick` audit entry — but
+   *  wraps every tick in a `labz.memory.scheduler.tick` audit entry — but
    *  some tasks (drive-sync, gmail-sync) also append their own
    *  domain-specific entries today; passing this through keeps that
    *  contract stable. */

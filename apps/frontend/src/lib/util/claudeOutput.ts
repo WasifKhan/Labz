@@ -2,7 +2,7 @@ const CLAUDE_TOP_LEVEL_BULLET = /^\s*[●•]\s+(.+?)\s*$/;
 
 /**
  * Claude Code transcripts include top-level progress bullets plus
- * tool-result subtext. Waz only needs the user-facing bullet lines.
+ * tool-result subtext. Labz only needs the user-facing bullet lines.
  */
 export function displayClaudeBulletsOnly(content: string): string {
   const bullets = content

@@ -18,7 +18,7 @@ import type { MemoryTask, MemoryTaskOutcome } from "./_task.js";
  *
  * Heuristic — not LLM-driven — so it never blocks on an API call.
  * False positives are surfaced as `source: "inferred"` records so
- * Wasif can revoke them in the memory inspection UI.
+ * Labeeb can revoke them in the memory inspection UI.
  */
 
 const ACTOR = "backend.services.memory.rollup";
@@ -63,7 +63,7 @@ export class MemoryRollupService {
   ) {}
 
   async run(now: Date = new Date()): Promise<RollupOutcome> {
-    this.allow("waz.memory.rollup");
+    this.allow("labz.memory.rollup");
     const since = new Date(now.getTime() - this.config.windowDays * 86_400_000).toISOString();
     const rows = this.db
       .prepare<[string, number], UserMessageRow>(
@@ -125,7 +125,7 @@ export class MemoryRollupService {
 
     auditAction(this.audit, {
       actor: ACTOR,
-      actionClass: "waz.memory.rollup",
+      actionClass: "labz.memory.rollup",
       target: "memory:rollup",
       outcome: "success",
       detail: {
@@ -157,7 +157,7 @@ export class MemoryRollupService {
   }
 
   private allow(actionClass: string): void {
-    const outcome = authorize({ kind: "user", id: "wasif" }, actionClass);
+    const outcome = authorize({ kind: "user", id: "labeeb" }, actionClass);
     if (outcome.decision !== "allow") {
       throw new Error(`rollup action no longer authorized: ${actionClass}`);
     }
@@ -172,7 +172,7 @@ export class MemoryRollupService {
 export function rollupMemoryTask(service: MemoryRollupService): MemoryTask {
   return {
     name: "rollup",
-    intervalEnvKey: "WAZ_MEMORY_ROLLUP_INTERVAL_MINUTES",
+    intervalEnvKey: "LABZ_MEMORY_ROLLUP_INTERVAL_MINUTES",
     async run(): Promise<MemoryTaskOutcome> {
       const out = await service.run();
       return {

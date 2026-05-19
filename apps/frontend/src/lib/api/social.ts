@@ -8,7 +8,7 @@ import type {
   SocialMessagesResponse,
   SocialProviderStatusResponse,
   SocialSummaryResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { request } from "./_client";
 

@@ -1,4 +1,4 @@
-import type { MemoryEmbedBackfillResponse } from "@waz/contracts";
+import type { MemoryEmbedBackfillResponse } from "@labz/contracts";
 
 import type { AuditLog } from "../audit.js";
 import { assertMemoryAllow } from "./_logger.js";
@@ -30,7 +30,7 @@ export class EmbeddingBackfillService {
   ) {}
 
   async run(limit = 200): Promise<MemoryEmbedBackfillResponse> {
-    this.allow("waz.memory.embed.backfill");
+    this.allow("labz.memory.embed.backfill");
     const cfg = this.store.embeddingConfig();
     if (!cfg.enabled) {
       return {
@@ -57,7 +57,7 @@ export class EmbeddingBackfillService {
     }
     auditAction(this.audit, {
       actor: ACTOR,
-      actionClass: "waz.memory.embed.backfill",
+      actionClass: "labz.memory.embed.backfill",
       target: "memory:embed-backfill",
       outcome: "success",
       detail: {
@@ -99,7 +99,7 @@ export function embedBackfillMemoryTask(
   const limit = options.limit ?? 200;
   return {
     name: "embed-backfill",
-    intervalEnvKey: "WAZ_MEMORY_EMBED_BACKFILL_INTERVAL_MINUTES",
+    intervalEnvKey: "LABZ_MEMORY_EMBED_BACKFILL_INTERVAL_MINUTES",
     async run(): Promise<MemoryTaskOutcome> {
       const out = await service.run(limit);
       return {

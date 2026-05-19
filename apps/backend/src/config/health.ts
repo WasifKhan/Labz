@@ -5,7 +5,7 @@ import { readNumber, readOptional } from "./_env.js";
 export type HealthConfig = AppConfig["health"];
 
 export function loadHealth(): HealthConfig {
-  const rawProvider = (readOptional("WAZ_HEALTH_PROVIDER") ?? "none").toLowerCase();
+  const rawProvider = (readOptional("LABZ_HEALTH_PROVIDER") ?? "none").toLowerCase();
   const provider: AppConfig["health"]["provider"] =
     rawProvider === "mock" ||
     rawProvider === "apple-health" ||
@@ -23,7 +23,7 @@ export function loadHealth(): HealthConfig {
   const ouraClientSecret = readOptional("OURA_CLIENT_SECRET");
   return {
     provider,
-    timeoutMs: readNumber("WAZ_HEALTH_TIMEOUT_MS", 10_000),
+    timeoutMs: readNumber("LABZ_HEALTH_TIMEOUT_MS", 10_000),
     appleHealth: { bridgeUrl: readOptional("APPLE_HEALTH_BRIDGE_URL") },
     googleFit: {
       configured: Boolean(googleFitClientId && googleFitClientSecret),

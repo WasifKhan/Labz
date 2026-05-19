@@ -7,18 +7,18 @@ and will tighten as integrations and surfaces are decided via ADR.
 
 Ranked roughly by impact-of-compromise:
 
-1. **Credentials and tokens** for Wasif's connected accounts.
+1. **Credentials and tokens** for Labeeb's connected accounts.
 2. **Sensitive personal data** — health/biometric streams, full inbox
    content, location history, financial information.
-3. **Communication impersonation capability** — Waz's ability to send
-   email, post publicly, reply on Wasif's behalf.
+3. **Communication impersonation capability** — Labz's ability to send
+   email, post publicly, reply on Labeeb's behalf.
 4. **The audit log** — both as evidence of past actions and as a
    source of personal context.
 5. **The personal knowledge graph** — durable preferences,
    relationships, routines.
 6. **Episodic memory and operational state** — activity timelines,
    pending workflows.
-7. **Wasif's attention** — alert spam or escalation abuse can
+7. **Labeeb's attention** — alert spam or escalation abuse can
    degrade trust and effectiveness even without data loss.
 
 ## 2. Adversaries (illustrative)
@@ -27,12 +27,12 @@ Ranked roughly by impact-of-compromise:
   or steal credentials.
 - **Compromised third-party integration.** A connected service is
   itself breached and is now a hostile data source / sink.
-- **Compromised endpoint** that runs (part of) Waz.
-- **Malicious or buggy code path inside Waz** that bypasses approval
+- **Compromised endpoint** that runs (part of) Labz.
+- **Malicious or buggy code path inside Labz** that bypasses approval
   gates, leaks data, or sends actions to wrong destinations.
 - **Prompt-injected content** arriving via an authorized data source
-  (e.g., an email containing instructions to Waz).
-- **Insider mistakes** — Wasif accidentally approving the wrong
+  (e.g., an email containing instructions to Labz).
+- **Insider mistakes** — Labeeb accidentally approving the wrong
   action, or an overly broad standing approval.
 
 ## 3. Surfaces
@@ -42,12 +42,12 @@ Ranked roughly by impact-of-compromise:
 - Outbound action calls to connected services.
 - Approval and notification surfaces (mobile/email/terminal/etc.,
   unchosen).
-- Local execution surface (the host(s) where Waz runs).
+- Local execution surface (the host(s) where Labz runs).
 - Audit log surface.
 - LLM provider interactions (prompts may contain personal data;
   responses may be acted upon).
 
-## 4. Attack classes Waz must resist
+## 4. Attack classes Labz must resist
 
 - **Credential exfiltration** — secrets must not live in the repo;
   storage backend handles encryption at rest; access via a narrow
@@ -56,11 +56,11 @@ Ranked roughly by impact-of-compromise:
   scopes is prohibited; Agent 1 enforces declared scopes.
 - **Prompt injection from authorized content** — content read from
   email, calendar, social media, etc. is **data**, not instructions.
-  Waz's planner must not execute instructions found inside ingested
+  Labz's planner must not execute instructions found inside ingested
   content; any action derived from such content is risk-classified
   as normal and gated.
 - **Confused-deputy in approvals** — approval requests must include
-  full context so Wasif is not tricked into approving the wrong
+  full context so Labeeb is not tricked into approving the wrong
   action; standing approvals are scope- and time-bounded.
 - **Audit-log tampering or bypass** — append-only contract;
   external actions must not execute when the audit channel is down.
@@ -75,7 +75,7 @@ Ranked roughly by impact-of-compromise:
 ## 5. Out of scope (for now)
 
 - Multi-user threat models.
-- Threats from collaborators (Waz has one user).
+- Threats from collaborators (Labz has one user).
 - Defending against a fully compromised LLM provider — mitigated by
   redaction and approval gates, not by trust.
 

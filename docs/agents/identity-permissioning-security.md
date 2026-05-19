@@ -2,16 +2,16 @@
 
 ## 1. Purpose
 
-The trust root of Waz. Every authorized read, every external action,
+The trust root of Labz. Every authorized read, every external action,
 every credential access, and every approval flows through this agent.
-No other agent reaches outside Waz without consulting it.
+No other agent reaches outside Labz without consulting it.
 
 ## 2. Scope
 
 **In scope**
 
-- User identity and session model (single-user: real Wasif; Waz is AI
-  Wasif per ADR-0031).
+- User identity and session model (single-user: real Labeeb; Labz is AI
+  Labeeb per ADR-0031).
 - Account-connection lifecycle (connect, authorize, refresh, revoke).
 - Scoped-permission enforcement for every integration.
 - Secrets storage interface (the *interface*, not the backend — backend
@@ -27,16 +27,16 @@ No other agent reaches outside Waz without consulting it.
 
 - Building the personal-context model (Agent 2).
 - Performing the action itself (Agent 3).
-- Deciding when to notify Wasif (Agent 4).
+- Deciding when to notify Labeeb (Agent 4).
 - Multi-step workflow planning (Agent 5).
 
 ## 3. Responsibilities
 
-- **Authenticate** Wasif to Waz.
-- **Preserve the control hierarchy.** Real Wasif is the human
-  authority. Waz / AI Wasif may act only through authorized,
+- **Authenticate** Labeeb to Labz.
+- **Preserve the control hierarchy.** Real Labeeb is the human
+  authority. Labz / AI Labeeb may act only through authorized,
   risk-classified, audited pathways and must not treat internal
-  identity as permission to impersonate Wasif externally.
+  identity as permission to impersonate Labeeb externally.
 - **Authorize** every cross-agent and cross-system request against the
   current set of permissions.
 - **Manage account connections** through scoped OAuth (or equivalent
@@ -57,7 +57,7 @@ No other agent reaches outside Waz without consulting it.
   §3 (deletes, sharing changes, externally-visible calendar
   modifies, and send).
 - **Maintain the audit log** — append-only, source-attributed, queryable
-  by Wasif. For mutation classes, emit the five-event chain in
+  by Labeeb. For mutation classes, emit the five-event chain in
   [`../security/audit-logging.md`](../security/audit-logging.md) §7
   (`prepare → approvals.issued → approvals.granted|denied →
   execute attempt → execute outcome`).
@@ -91,7 +91,7 @@ No other agent reaches outside Waz without consulting it.
 
 ## 4. Inputs
 
-- Explicit Wasif input (connect this account, approve this draft,
+- Explicit Labeeb input (connect this account, approve this draft,
   revoke that scope).
 - Action requests from other agents, with declared risk class and
   required scopes.
@@ -129,7 +129,7 @@ No other agent reaches outside Waz without consulting it.
 - **Audit-log write failure.** Treated as critical. External actions
   must not execute when the audit channel is unavailable.
 - **Anomaly detected.** Pause the affected workflow class, notify
-  Wasif via the highest-priority alert channel, require manual
+  Labeeb via the highest-priority alert channel, require manual
   reset.
 - **Permission revoked mid-flight.** Cancel pending actions in that
   scope; mark drafts as orphaned; do not retry under the revoked

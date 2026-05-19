@@ -3,7 +3,7 @@ import type {
   GmailMessageDetail,
   GmailMessageRecipient,
   GmailSnippet,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { OAuthUpstreamError } from "./oauth-client.js";
 import {

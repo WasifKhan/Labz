@@ -1,4 +1,4 @@
-import type { PeopleListResponse } from "@waz/contracts";
+import type { PeopleListResponse } from "@labz/contracts";
 
 import { request } from "./_client";
 

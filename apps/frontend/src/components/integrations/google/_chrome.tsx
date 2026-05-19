@@ -22,18 +22,18 @@ export function RailPanel({
   children: ReactNode;
 }) {
   return (
-    <article className={`waz-panel waz-panel-${state}`} aria-label={title}>
-      <header className="waz-panel-head">
+    <article className={`labz-panel labz-panel-${state}`} aria-label={title}>
+      <header className="labz-panel-head">
         <h3>{title}</h3>
-        {subtitle ? <span className="waz-panel-sub">{subtitle}</span> : null}
+        {subtitle ? <span className="labz-panel-sub">{subtitle}</span> : null}
         {headerExtra}
         {count !== null ? <span className="rail-count">{count}</span> : null}
         <span
-          className={`waz-panel-dot waz-panel-dot-${state}`}
+          className={`labz-panel-dot labz-panel-dot-${state}`}
           aria-hidden="true"
         />
       </header>
-      <div className="waz-panel-body waz-panel-body-rail">{children}</div>
+      <div className="labz-panel-body labz-panel-body-rail">{children}</div>
     </article>
   );
 }

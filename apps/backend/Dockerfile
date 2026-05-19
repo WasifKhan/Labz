@@ -28,7 +28,7 @@ FROM node:20-alpine AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 
-RUN addgroup -S waz && adduser -S waz -G waz \
+RUN addgroup -S labz && adduser -S labz -G labz \
  && apk add --no-cache wget \
  # ADR-0018: Puppeteer drives a real Chromium for the apply flow.
  # Use the system-installed Chromium (the npm dep skips download).
@@ -48,16 +48,16 @@ COPY --from=builder /workspace/apps/backend/package.json /app/apps/backend/packa
 COPY --from=builder /workspace/apps/backend/dist /app/apps/backend/dist
 COPY --from=builder /workspace/apps/backend/node_modules /app/apps/backend/node_modules
 
-# Pre-create the token-store dir with waz ownership + 0700. A named
+# Pre-create the token-store dir with labz ownership + 0700. A named
 # volume mounted here will inherit these perms on first mount; without
 # this the volume initializes root-owned and the non-root runtime user
 # cannot write google-tokens.json.
 RUN mkdir -p /app/apps/backend/data \
- && chown waz:waz /app/apps/backend/data \
+ && chown labz:labz /app/apps/backend/data \
  && chmod 0700 /app/apps/backend/data
 
 WORKDIR /app/apps/backend
-USER waz
+USER labz
 
 EXPOSE 4000
 HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \

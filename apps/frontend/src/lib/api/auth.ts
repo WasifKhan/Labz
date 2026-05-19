@@ -2,7 +2,7 @@ import type {
   AuthLoginUrlResponse,
   AuthLogoutResponse,
   AuthSessionResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { request } from "./_client";
 

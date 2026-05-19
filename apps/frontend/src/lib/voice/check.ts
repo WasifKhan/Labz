@@ -1,4 +1,4 @@
-import type { VoiceCheckFeatures } from "@waz/contracts";
+import type { VoiceCheckFeatures } from "@labz/contracts";
 
 import { api } from "../api";
 
@@ -10,7 +10,7 @@ import { getVoiceAgent } from "./agent";
  * error, etc.). The server is the authority on the *escalation*
  * sequence — see `services/voice.ts:escalateVoiceDenialMessage`.
  */
-export const VOICE_DENIAL_MESSAGE = "Sorry, I only talk to Wasif";
+export const VOICE_DENIAL_MESSAGE = "Sorry, I only talk to Labeeb";
 
 export type VoiceGateResult =
   | {
@@ -202,7 +202,7 @@ function estimatePitchSeries(
 ): { values: number[]; voicedRatio: number } {
   const frameSize = Math.max(256, Math.floor(sampleRate * 0.04));
   const hop = Math.max(128, Math.floor(sampleRate * 0.02));
-  // Pitch search band widened — tired Wasif can dip below the
+  // Pitch search band widened — tired Labeeb can dip below the
   // previous 60 Hz floor, and the backend pre-gate rejects clearly
   // non-masculine pitches downstream, so capturing a wider range
   // here just gives the verifier more honest data.
@@ -214,7 +214,7 @@ function estimatePitchSeries(
   for (let start = 0; start + frameSize < samples.length; start += hop) {
     frames += 1;
     const frame = samples.subarray(start, start + frameSize);
-    // Per-frame RMS gate lowered — tired / quiet Wasif speech
+    // Per-frame RMS gate lowered — tired / quiet Labeeb speech
     // should still register as voiced (ADR-0032 generosity bias).
     if (rootMeanSquare(frame) < 0.004) continue;
     let bestLag = 0;

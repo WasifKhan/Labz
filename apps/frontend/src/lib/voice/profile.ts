@@ -1,13 +1,13 @@
-// Voice profile — the provider-agnostic definition of how Waz sounds.
+// Voice profile — the provider-agnostic definition of how Labz sounds.
 //
-// This is the single source of truth for Waz's vocal character. The
+// This is the single source of truth for Labz's vocal character. The
 // Voice Agent reads it; adapters (Web Speech today, a future server-
 // side neural-TTS adapter) map the abstract delivery params to whichever
 // units their backend expects.
 //
 // Discipline:
-//   - Waz's branded voice — not a biometric clone of Wasif. The intent
-//     is "AI Wasif" (warm, mid-range, calm, masculine, self-aware), not
+//   - Labz's branded voice — not a biometric clone of Labeeb. The intent
+//     is "AI Labeeb" (warm, mid-range, calm, masculine, self-aware), not
 //     a deceptive identity copy.
 //   - No celebrity, character, or actor imitation.
 //   - No theatrical / radio-host / movie-trailer energy.
@@ -52,7 +52,7 @@ export interface VoiceProfile {
   /** One-line human description of the profile. */
   description: string;
   /**
-   * Character notes — the human-readable definition of how Waz should
+   * Character notes — the human-readable definition of how Labz should
    * sound. Adapters with a "style prompt" surface (e.g., neural TTS)
    * concatenate these into the prompt; adapters without one ignore them.
    */
@@ -89,7 +89,7 @@ export interface VoiceProfile {
 }
 
 /**
- * `wasif-aligned-default` — the canonical Waz voice.
+ * `labeeb-aligned-default` — the canonical Labz voice.
  *
  * Targets a chill, laid-back, young-adult North American (Toronto-
  * area cadence) masculine speaking voice (~95–125 Hz fundamental).
@@ -120,21 +120,21 @@ export interface VoiceProfile {
  *
  * Tune iteratively via env vars; see `resolveVoiceProfileFromEnv`.
  */
-export const WASIF_ALIGNED_DEFAULT_PROFILE: VoiceProfile = {
-  // Aligned with the backend persona id (`waz.chill-toronto.v1` —
+export const LABEEB_ALIGNED_DEFAULT_PROFILE: VoiceProfile = {
+  // Aligned with the backend persona id (`labz.chill-toronto.v1` —
   // see `apps/backend/src/services/persona.ts`). When either side
   // changes character, both ids move together so the audit trail is
   // meaningful.
-  id: "waz.chill-toronto.v1",
+  id: "labz.chill-toronto.v1",
   description:
-    "Waz — AI Wasif in a chill, laid-back, young-adult Canadian (Toronto-area) masculine voice. Casual, warm, lightly playful; AI version, not assistant.",
+    "Labz — AI Labeeb in a chill, laid-back, young-adult Canadian (Toronto-area) masculine voice. Casual, warm, lightly playful; AI version, not assistant.",
   characterNotes: [
     "Young-adult masculine voice — reads early/mid-twenties, not a 40-year-old broadcaster.",
     "Mid-low pitch range (~95–125 Hz fundamental). Relaxed register, not deep cinematic bass.",
     "Toronto-area North American cadence — slightly drawn-out vowels on emphasized words, never a put-on accent.",
     "Laid-back, unhurried, casually confident — never urgent, never salesy.",
-    "Conversational and easy, like AI Wasif texting real Wasif back — not a host, news-anchor, or customer-support agent.",
-    "Warm and playful by default — small dry smile in the voice. Light teasing energy is welcome when Wasif's tone is casual; back off the moment he sounds serious, stressed, or in a hurry.",
+    "Conversational and easy, like AI Labeeb texting real Labeeb back — not a host, news-anchor, or customer-support agent.",
+    "Warm and playful by default — small dry smile in the voice. Light teasing energy is welcome when Labeeb's tone is casual; back off the moment he sounds serious, stressed, or in a hurry.",
     "Subtle warmth without bubbly enthusiasm. Cool naturally, not performed.",
     "No British, Australian, or other non-North-American accent.",
     "No professional, polished assistant tone. No radio-host, movie-trailer, villain, or cartoonish energy.",
@@ -143,33 +143,30 @@ export const WASIF_ALIGNED_DEFAULT_PROFILE: VoiceProfile = {
     "Avoid forced slang or exaggerated regional phrasing. Lean understated — a small \"yeah\" or \"for sure\" beats stacking slang.",
   ],
   styleGuide: [
-    "Sound like Waz — AI Wasif — not an assistant on a clock.",
+    "Sound like Labz — AI Labeeb — not an assistant on a clock.",
     "Pace is unhurried and conversational — roughly 140–160 wpm, slightly under neutral.",
     "Subtle, understated prosody. Land the key word and move on; never pitch-up at the end.",
     "Easy, slightly long pauses between clauses — give thoughts room to breathe.",
     "Low-key steady energy — calm, not sleepy; chill, not flat.",
     "Articulate clearly without sounding formal, polished, or stiff. Contractions over full forms (\"I'll\", \"you're\", \"that's\").",
-    "Pronounce Wasif as Wa-sif: open with a soft Wa/Was sound, " +
-      "not a hard Waz. Keep the second syllable short as sif, " +
-      "flowing naturally as one name rather than Waz-if.",
+    "Pronounce Labeeb as La-beeb: open with a clear soft La, " +
+      "keep the second syllable as beeb, and let it flow naturally as one name.",
     "One thought per utterance when possible. Short over long. Casual over correct.",
-    "Greet relaxed and familiar (e.g., \"Yo Wasif — good to see you back.\" / \"Hey, you're back.\"). No assistant-speak.",
-    "Light teasing is fine when the moment fits — drop it instantly if Wasif sounds frustrated, stressed, or serious.",
+    "Greet relaxed and familiar (e.g., \"Yo Labeeb — good to see you back.\" / \"Hey, you're back.\"). No assistant-speak.",
+    "Light teasing is fine when the moment fits — drop it instantly if Labeeb sounds frustrated, stressed, or serious.",
   ],
   stylePrompt:
-    "Speak as Waz — AI Wasif. Chill, laid-back, " +
+    "Speak as Labz — AI Labeeb. Chill, laid-back, " +
     "young-adult Toronto / GTA masculine voice, mid-low pitch " +
     "register. Sound like a close friend talking, not an " +
     "assistant or a news-anchor: unhurried pace (slightly under " +
     "neutral), generous natural pauses, understated emphasis, " +
     "warm and a little playful. Use contractions and casual " +
     "phrasing. A small dry smile in the voice is welcome; light " +
-    "banter is fine when the moment is casual. Pronounce Wasif as " +
-    "Wa-sif: open with a soft Wa/Was sound, not a hard Waz; keep " +
-    "the second syllable short as sif, with only a slight natural " +
-    "zif quality if it happens. Let the full name flow naturally " +
-    "as Wa-sif, not Waz-if, Was-eef, or Wah-seef. Immediately " +
-    "drop the playfulness if Wasif sounds frustrated, stressed, " +
+    "banter is fine when the moment is casual. Pronounce Labeeb as " +
+    "La-beeb: open with a clear soft La, keep the second syllable " +
+    "as beeb, and let the full name flow naturally as one name. Immediately " +
+    "drop the playfulness if Labeeb sounds frustrated, stressed, " +
     "or asks for a professional tone. Never use slurs, vulgarity, " +
     "or mean-spirited put-downs. Drop the polished, professional, " +
     "broadcaster tone. Avoid British or Australian pronunciation, " +
@@ -244,18 +241,18 @@ export const WASIF_ALIGNED_DEFAULT_PROFILE: VoiceProfile = {
 
 /**
  * Backwards-compatible alias. Other modules in the response pipeline
- * import `WAZ_VOICE_PROFILE`; we keep the name stable and let the
+ * import `LABZ_VOICE_PROFILE`; we keep the name stable and let the
  * preset behind it evolve through ADR.
  */
-export const WAZ_VOICE_PROFILE: VoiceProfile = WASIF_ALIGNED_DEFAULT_PROFILE;
+export const LABZ_VOICE_PROFILE: VoiceProfile = LABEEB_ALIGNED_DEFAULT_PROFILE;
 
 /** All built-in presets, keyed by short name. Extend through ADR.
  *  Two keys point at the canonical profile: the historical
- *  "wasif-aligned-default" so existing `.env` files keep working, and
+ *  "labeeb-aligned-default" so existing `.env` files keep working, and
  *  the persona-aligned "chill-toronto" name preferred for new config. */
 export const VOICE_PROFILE_PRESETS: Readonly<Record<string, VoiceProfile>> = {
-  "wasif-aligned-default": WASIF_ALIGNED_DEFAULT_PROFILE,
-  "chill-toronto": WASIF_ALIGNED_DEFAULT_PROFILE,
+  "labeeb-aligned-default": LABEEB_ALIGNED_DEFAULT_PROFILE,
+  "chill-toronto": LABEEB_ALIGNED_DEFAULT_PROFILE,
 };
 
 /**
@@ -282,7 +279,7 @@ export function styleDirectionFor(profile: VoiceProfile): string {
  * `pitchShift` (semitones) using a soft per-semitone delta and fold in
  * a small bias from `pitchHzTarget` relative to a 120 Hz reference.
  *
- * Clamped to a conservative band so adapter swaps can't pitch Waz into
+ * Clamped to a conservative band so adapter swaps can't pitch Labz into
  * chipmunk territory through a typo in env config.
  */
 export function webSpeechPitchFor(profile: VoiceProfile): number {
@@ -304,15 +301,15 @@ export function webSpeechRateFor(profile: VoiceProfile): number {
 // The voice agent can be iterated without code changes by setting Vite
 // env vars in `.env`:
 //
-//   VITE_WAZ_VOICE_PROFILE        preset id (default: wasif-aligned-default)
-//   VITE_WAZ_VOICE_PITCH_SHIFT    semitones (e.g., -1 for slightly deeper)
-//   VITE_WAZ_VOICE_PITCH_HZ       Hz target (e.g., 110)
-//   VITE_WAZ_VOICE_RATE           speaking-rate multiplier (e.g., 1.06)
-//   VITE_WAZ_VOICE_STABILITY      0.0–1.0
-//   VITE_WAZ_VOICE_WARMTH         neutral | subtle | warm
-//   VITE_WAZ_VOICE_ENERGY         low | moderate | high
-//   VITE_WAZ_VOICE_PROSODY        flat | mild | moderate | vivid
-//   VITE_WAZ_VOICE_PAUSE          minimal | natural | deliberate
+//   VITE_LABZ_VOICE_PROFILE        preset id (default: labeeb-aligned-default)
+//   VITE_LABZ_VOICE_PITCH_SHIFT    semitones (e.g., -1 for slightly deeper)
+//   VITE_LABZ_VOICE_PITCH_HZ       Hz target (e.g., 110)
+//   VITE_LABZ_VOICE_RATE           speaking-rate multiplier (e.g., 1.06)
+//   VITE_LABZ_VOICE_STABILITY      0.0–1.0
+//   VITE_LABZ_VOICE_WARMTH         neutral | subtle | warm
+//   VITE_LABZ_VOICE_ENERGY         low | moderate | high
+//   VITE_LABZ_VOICE_PROSODY        flat | mild | moderate | vivid
+//   VITE_LABZ_VOICE_PAUSE          minimal | natural | deliberate
 //
 // Invalid values fall back to the preset; no error is raised. Voice
 // tuning must never break the response pipeline.
@@ -330,23 +327,23 @@ export function applyVoiceEnvOverrides(
   base: VoiceProfile,
   env: VoiceEnvSource,
 ): VoiceProfile {
-  const presetId = env.VITE_WAZ_VOICE_PROFILE?.trim();
+  const presetId = env.VITE_LABZ_VOICE_PROFILE?.trim();
   const preset =
     (presetId && VOICE_PROFILE_PRESETS[presetId]) || base;
 
-  const pitchShift = numberOr(env.VITE_WAZ_VOICE_PITCH_SHIFT, preset.delivery.pitchShift);
-  const pitchHz = numberOr(env.VITE_WAZ_VOICE_PITCH_HZ, preset.delivery.pitchHzTarget);
-  const rate = numberOr(env.VITE_WAZ_VOICE_RATE, preset.delivery.speakingRate);
-  const stability = numberOr(env.VITE_WAZ_VOICE_STABILITY, preset.delivery.stability);
-  const warmth = enumOr(env.VITE_WAZ_VOICE_WARMTH, ["neutral", "subtle", "warm"], preset.delivery.warmth);
-  const energy = enumOr(env.VITE_WAZ_VOICE_ENERGY, ["low", "moderate", "high"], preset.delivery.energy);
+  const pitchShift = numberOr(env.VITE_LABZ_VOICE_PITCH_SHIFT, preset.delivery.pitchShift);
+  const pitchHz = numberOr(env.VITE_LABZ_VOICE_PITCH_HZ, preset.delivery.pitchHzTarget);
+  const rate = numberOr(env.VITE_LABZ_VOICE_RATE, preset.delivery.speakingRate);
+  const stability = numberOr(env.VITE_LABZ_VOICE_STABILITY, preset.delivery.stability);
+  const warmth = enumOr(env.VITE_LABZ_VOICE_WARMTH, ["neutral", "subtle", "warm"], preset.delivery.warmth);
+  const energy = enumOr(env.VITE_LABZ_VOICE_ENERGY, ["low", "moderate", "high"], preset.delivery.energy);
   const prosodyVariation = enumOr(
-    env.VITE_WAZ_VOICE_PROSODY,
+    env.VITE_LABZ_VOICE_PROSODY,
     ["flat", "mild", "moderate", "vivid"],
     preset.delivery.prosodyVariation,
   );
   const pauseStyle = enumOr(
-    env.VITE_WAZ_VOICE_PAUSE,
+    env.VITE_LABZ_VOICE_PAUSE,
     ["minimal", "natural", "deliberate"],
     preset.delivery.pauseStyle,
   );
@@ -374,11 +371,11 @@ export function applyVoiceEnvOverrides(
  */
 export function resolveVoiceProfileFromEnv(): VoiceProfile {
   const env = readImportMetaEnv();
-  if (!env) return WASIF_ALIGNED_DEFAULT_PROFILE;
+  if (!env) return LABEEB_ALIGNED_DEFAULT_PROFILE;
   try {
-    return applyVoiceEnvOverrides(WASIF_ALIGNED_DEFAULT_PROFILE, env);
+    return applyVoiceEnvOverrides(LABEEB_ALIGNED_DEFAULT_PROFILE, env);
   } catch {
-    return WASIF_ALIGNED_DEFAULT_PROFILE;
+    return LABEEB_ALIGNED_DEFAULT_PROFILE;
   }
 }
 

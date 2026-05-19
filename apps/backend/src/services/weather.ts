@@ -3,7 +3,7 @@ import type {
   WeatherForecastPoint,
   WeatherIcon,
   WeatherLocation,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import type { AppConfig } from "../config.js";
 import { ServiceUnavailableError, UpstreamError, ValidationError } from "../errors.js";
@@ -185,7 +185,7 @@ export class WeatherService {
     detail: Record<string, unknown>,
   ): void {
     auditAction(this.audit, {
-      actor: "user:wasif",
+      actor: "user:labeeb",
       actionClass: "weather.current.read",
       target: `weather:${locationId}`,
       outcome,

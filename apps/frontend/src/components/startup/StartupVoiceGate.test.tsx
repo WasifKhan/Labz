@@ -44,9 +44,9 @@ async function flush() {
 }
 
 describe("StartupVoiceGate", () => {
-  // Voice startup is owned by `WazHeader` now: it speaks the
+  // Voice startup is owned by `LabzHeader` now: it speaks the
   // personalized wakeup greeting on the first user gesture and
-  // surfaces an explicit "Tap to enable Waz voice" button when
+  // surfaces an explicit "Tap to enable Labz voice" button when
   // autoplay is blocked. The gate stays as a stable mount point
   // only, with no voice side-effects of its own.
   it("renders children immediately", async () => {
@@ -59,7 +59,7 @@ describe("StartupVoiceGate", () => {
     renderGate();
     await flush();
     expect(container.textContent ?? "").not.toMatch(/Voice playback failed/);
-    expect(container.textContent ?? "").not.toMatch(/Waz voice/i);
+    expect(container.textContent ?? "").not.toMatch(/Labz voice/i);
   });
 
   it("mounts cleanly under React StrictMode", async () => {

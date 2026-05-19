@@ -1,9 +1,9 @@
-import type { MemoryHit, MemoryScope } from "@waz/contracts";
+import type { MemoryHit, MemoryScope } from "@labz/contracts";
 
 /**
  * Focus renderer for chat-router memory search results.
  *
- * Wasif-first transparency (CLAUDE.md §16): this is Wasif's own memory
+ * Labeeb-first transparency (CLAUDE.md §16): this is Labeeb's own memory
  * — no sensitivity hedging, no "you might not want to see this"
  * warnings. Records are shown verbatim with provenance and salience.
  */

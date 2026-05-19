@@ -1,4 +1,4 @@
-import type { FocusCard } from "@waz/contracts";
+import type { FocusCard } from "@labz/contracts";
 
 import type { GoogleService } from "../../google/index.js";
 

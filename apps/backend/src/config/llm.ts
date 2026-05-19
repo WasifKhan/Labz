@@ -19,10 +19,33 @@ function readFloatOrDefault(name: string, fallback: number): number {
 }
 
 export function loadLlm(): LlmConfig {
-  // Provider selection mirrors Aiza: explicit WAZ_TTS_PROVIDER wins;
-  // otherwise auto-detect — prefer ElevenLabs when its key is set
-  // (the operator opted in by configuring it), fall back to OpenAI.
-  const ttsProviderRaw = (readOptional("WAZ_TTS_PROVIDER") ?? "").trim().toLowerCase();
+  const promptProviderRaw = (
+    readOptional("PROMPT_PROVIDER") ??
+    readOptional("LABZ_PROMPT_PROVIDER") ??
+    "openai"
+  ).trim().toLowerCase();
+  const promptProvider: AppConfig["llm"]["promptProvider"] =
+    promptProviderRaw === "none" ? "none" : "openai";
+  const voiceProviderRaw = (
+    readOptional("VOICE_PROVIDER") ??
+    readOptional("LABZ_VOICE_PROVIDER") ??
+    "server"
+  ).trim().toLowerCase();
+  const voiceProvider: AppConfig["llm"]["voiceProvider"] =
+    voiceProviderRaw === "none"
+      ? "none"
+      : voiceProviderRaw === "browser" || voiceProviderRaw === "web-speech"
+        ? "browser"
+        : "server";
+
+  // Explicit TTS_PROVIDER wins; otherwise auto-detect — prefer
+  // ElevenLabs when its key is set (the operator opted in by
+  // configuring it), fall back to OpenAI.
+  const ttsProviderRaw = (
+    readOptional("TTS_PROVIDER") ??
+    readOptional("LABZ_TTS_PROVIDER") ??
+    ""
+  ).trim().toLowerCase();
   const elevenLabsKey = readOptional("ELEVENLABS_API_KEY");
   let ttsProvider: AppConfig["llm"]["ttsProvider"];
   if (ttsProviderRaw === "elevenlabs") {
@@ -33,6 +56,8 @@ export function loadLlm(): LlmConfig {
     ttsProvider = elevenLabsKey ? "elevenlabs" : "openai";
   }
   return {
+    promptProvider,
+    voiceProvider,
     openaiConfigured: Boolean(readOptional("OPENAI_API_KEY")),
     openaiApiKey: readOptional("OPENAI_API_KEY"),
     openaiModel: readString("OPENAI_MODEL", "gpt-4o-mini"),
@@ -57,7 +82,7 @@ export function loadLlm(): LlmConfig {
     elevenLabsApiKey: readOptional("ELEVENLABS_API_KEY"),
     elevenLabsModel: readString("ELEVENLABS_TTS_MODEL", "eleven_multilingual_v2"),
     // "Brian" — public-catalog smooth/casual male, closest match to
-    // Waz's laid-back young-adult NA register.
+    // Labz's laid-back young-adult NA register.
     elevenLabsVoiceId: readString("ELEVENLABS_VOICE_ID", "nPczCjzI2devNBz1zQrb"),
     elevenLabsTimeoutMs: readNumber("ELEVENLABS_TIMEOUT_MS", 30_000),
     elevenLabsStability: clamp01(
@@ -74,6 +99,8 @@ export function loadLlm(): LlmConfig {
 
 export function redactLlm(c: LlmConfig): Record<string, unknown> {
   return {
+    promptProvider: c.promptProvider,
+    voiceProvider: c.voiceProvider,
     openaiConfigured: c.openaiConfigured,
     openaiModel: c.openaiModel,
     openaiMaxOutputTokens: c.openaiMaxOutputTokens,
@@ -83,5 +110,9 @@ export function redactLlm(c: LlmConfig): Record<string, unknown> {
     openaiTtsFormat: c.openaiTtsFormat,
     openaiTtsTimeoutMs: c.openaiTtsTimeoutMs,
     openaiTtsMaxInputChars: c.openaiTtsMaxInputChars,
+    ttsProvider: c.ttsProvider,
+    elevenLabsConfigured: Boolean(c.elevenLabsApiKey),
+    elevenLabsModel: c.elevenLabsModel,
+    elevenLabsVoiceIdPresent: Boolean(c.elevenLabsVoiceId),
   };
 }

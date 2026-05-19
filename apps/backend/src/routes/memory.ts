@@ -8,7 +8,7 @@ import type {
   MemorySessionSummarizeResponse,
   MemoryUpsertRequest,
   MemoryUpsertResponse,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { NotFoundError } from "../errors.js";
 import { jsonObject } from "./_body.js";

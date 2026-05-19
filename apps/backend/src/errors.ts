@@ -1,4 +1,4 @@
-import type { ErrorCode, ErrorEnvelope } from "@waz/contracts";
+import type { ErrorCode, ErrorEnvelope } from "@labz/contracts";
 
 /**
  * Typed application errors. Routes and services throw these; the

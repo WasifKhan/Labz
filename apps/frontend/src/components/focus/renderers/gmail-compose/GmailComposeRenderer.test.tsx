@@ -192,8 +192,8 @@ function preparedSendResponse(opts: {
     draft: {
       id: opts.draftId,
       state: "prepared",
-      from: "wasif.k1112@gmail.com",
-      to: "wasif.k1112@gmail.com",
+      from: "labeeb.k1112@gmail.com",
+      to: "labeeb.k1112@gmail.com",
       subject: "Test",
       body: opts.bodyText,
       bodyLength: opts.bodyText.length,
@@ -221,8 +221,8 @@ function sendResponse(opts: {
     draft: {
       id: opts.draftId,
       state: opts.sent ? "sent" : "failed",
-      from: "wasif.k1112@gmail.com",
-      to: "wasif.k1112@gmail.com",
+      from: "labeeb.k1112@gmail.com",
+      to: "labeeb.k1112@gmail.com",
       subject: "Test",
       body: "hello",
       bodyLength: 5,
@@ -259,8 +259,8 @@ function preparedDraftResponse(opts: {
       failureReason: null,
     },
     payload: {
-      from: "wasif.k1112@gmail.com",
-      to: "wasif.k1112@gmail.com",
+      from: "labeeb.k1112@gmail.com",
+      to: "labeeb.k1112@gmail.com",
       subject: "Test",
       body: "hello",
       bodyLength: 5,
@@ -414,7 +414,7 @@ describe("GmailComposeRenderer — input validation", () => {
     await flush(2);
     expect(sendButton().disabled).toBe(true);
 
-    setValue(toInput, "wasif.k1112@gmail.com");
+    setValue(toInput, "labeeb.k1112@gmail.com");
     await flush(2);
     expect(sendButton().disabled).toBe(true); // body still empty
 
@@ -478,7 +478,7 @@ describe("GmailComposeRenderer — env-gate degradation", () => {
         error: {
           code: "forbidden",
           message:
-            "Gmail attachments are not authorized in this deployment (WAZ_GMAIL_ATTACHMENTS_LIVE=false).",
+            "Gmail attachments are not authorized in this deployment (LABZ_GMAIL_ATTACHMENTS_LIVE=false).",
           details: { code: "attachments_not_authorized" },
         },
       },
@@ -493,12 +493,12 @@ describe("GmailComposeRenderer — env-gate degradation", () => {
     const status = $<HTMLParagraphElement>(".gw-compose-status");
     expect(status).not.toBeNull();
     expect(status!.textContent ?? "").toMatch(
-      /WAZ_GMAIL_ATTACHMENTS_LIVE=false/,
+      /LABZ_GMAIL_ATTACHMENTS_LIVE=false/,
     );
 
     // Send-without-attachments must still be possible.
     const inputs = $$<HTMLInputElement>(".gw-compose-input");
-    setValue(inputs[0]!, "wasif.k1112@gmail.com");
+    setValue(inputs[0]!, "labeeb.k1112@gmail.com");
     setValue($<HTMLTextAreaElement>(".gw-compose-body")!, "Hello.");
     await flush(2);
     expect(sendButton().disabled).toBe(false);
@@ -509,7 +509,7 @@ describe("GmailComposeRenderer — Send pipeline", () => {
   it("transitions through preparing → approving → sending → sent", async () => {
     renderCompose();
     await flush();
-    setValue($$<HTMLInputElement>(".gw-compose-input")[0]!, "wasif.k1112@gmail.com");
+    setValue($$<HTMLInputElement>(".gw-compose-input")[0]!, "labeeb.k1112@gmail.com");
     setValue($$<HTMLInputElement>(".gw-compose-input")[1]!, "Hi");
     setValue($<HTMLTextAreaElement>(".gw-compose-body")!, "Hello there.");
     await flush(2);
@@ -546,7 +546,7 @@ describe("GmailComposeRenderer — Send pipeline", () => {
       dropFiles([makeFile("invoice.pdf", "application/pdf")]);
     });
     await flush(6);
-    setValue($$<HTMLInputElement>(".gw-compose-input")[0]!, "wasif.k1112@gmail.com");
+    setValue($$<HTMLInputElement>(".gw-compose-input")[0]!, "labeeb.k1112@gmail.com");
     setValue($<HTMLTextAreaElement>(".gw-compose-body")!, "See attached.");
     await flush(2);
     act(() => {
@@ -568,7 +568,7 @@ describe("GmailComposeRenderer — Save-as-draft pipeline", () => {
   it("transitions through preparing → approving → saving → saved", async () => {
     renderCompose();
     await flush();
-    setValue($$<HTMLInputElement>(".gw-compose-input")[0]!, "wasif.k1112@gmail.com");
+    setValue($$<HTMLInputElement>(".gw-compose-input")[0]!, "labeeb.k1112@gmail.com");
     setValue($<HTMLTextAreaElement>(".gw-compose-body")!, "Draft.");
     await flush(2);
     act(() => {

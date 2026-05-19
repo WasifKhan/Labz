@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import type { DriveSnippetsResponse } from "@waz/contracts";
+import type { DriveSnippetsResponse } from "@labz/contracts";
 
 import { type Loadable } from "../../../lib/api";
 import { useCommand } from "../../command/context";

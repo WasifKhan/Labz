@@ -1,4 +1,4 @@
-import type { DriveSnippetsResponse } from "@waz/contracts";
+import type { DriveSnippetsResponse } from "@labz/contracts";
 
 import {
   GOOGLE_SCOPE_DRIVE,

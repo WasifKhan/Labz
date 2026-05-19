@@ -14,7 +14,7 @@ import type {
   DriveFileUpdateContentExecuteResponse,
   DriveFileUpdateContentPrepareResponse,
   DriveFileUpdateContentRequest,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { NotFoundError, ValidationError } from "../../errors.js";
 import { hasDriveWriteAccess } from "../../providers/google/index.js";

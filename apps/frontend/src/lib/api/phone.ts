@@ -7,7 +7,7 @@ import type {
   PhoneSummaryResponse,
   SendMessageRequest,
   SendMessageResult,
-} from "@waz/contracts";
+} from "@labz/contracts";
 
 import { request } from "./_client";
 

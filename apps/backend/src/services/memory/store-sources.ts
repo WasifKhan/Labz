@@ -1,4 +1,4 @@
-import type { MemoryRecordSource, MemorySourceSummary } from "@waz/contracts";
+import type { MemoryRecordSource, MemorySourceSummary } from "@labz/contracts";
 
 import {
   MAX_LABEL_CHARS,
@@ -28,7 +28,7 @@ export function upsertSource(
   ctx: StoreContext,
   input: UpsertMemorySourceInput,
 ): MemorySourceSummary {
-  ctx.allow("waz.memory.write");
+  ctx.allow("labz.memory.write");
   const kind = (input.kind ?? "").trim();
   const externalId = (input.externalId ?? "").trim();
   if (!kind || !externalId) {
@@ -85,7 +85,7 @@ export function getSource(
   kind: string,
   externalId: string,
 ): MemorySourceSummary | null {
-  ctx.allow("waz.memory.read");
+  ctx.allow("labz.memory.read");
   const row = ctx.db
     .prepare<[string, string], SourceRow>(
       "SELECT id, kind, external_id, external_revision, external_modified_at, label, summary, byte_size, processed_at, error " +
@@ -99,7 +99,7 @@ export function listSourcesByKind(
   ctx: StoreContext,
   kind: string,
 ): MemorySourceSummary[] {
-  ctx.allow("waz.memory.read");
+  ctx.allow("labz.memory.read");
   const rows = ctx.db
     .prepare<[string], SourceRow>(
       "SELECT id, kind, external_id, external_revision, external_modified_at, label, summary, byte_size, processed_at, error " +
@@ -110,7 +110,7 @@ export function listSourcesByKind(
 }
 
 export function listAllSources(ctx: StoreContext): MemorySourceSummary[] {
-  ctx.allow("waz.memory.read");
+  ctx.allow("labz.memory.read");
   const rows = ctx.db
     .prepare<[], SourceRow>(
       "SELECT id, kind, external_id, external_revision, external_modified_at, label, summary, byte_size, processed_at, error " +
@@ -124,7 +124,7 @@ export function countRecordsBySource(
   ctx: StoreContext,
   source: MemoryRecordSource,
 ): number {
-  ctx.allow("waz.memory.read");
+  ctx.allow("labz.memory.read");
   const row = ctx.db
     .prepare<[string], { count: number }>(
       "SELECT COUNT(*) AS count FROM memory_records WHERE source = ?",

@@ -4,8 +4,8 @@ export interface PassiveVoiceCandidate {
 }
 
 const WAKE_PATTERNS = [
-  /^(?:hey|yo|okay|ok|hi|hello)?\s*waz[,\s:;-]*/i,
-  /^(?:hey|yo|okay|ok|hi|hello)?\s+ai\s+wasif[,\s:;-]*/i,
+  /^(?:hey|yo|okay|ok|hi|hello)?\s*labz[,\s:;-]*/i,
+  /^(?:hey|yo|okay|ok|hi|hello)?\s+ai\s+labeeb[,\s:;-]*/i,
 ];
 
 const QUESTION_STARTERS = new Set([
@@ -57,7 +57,7 @@ const COMMAND_STARTERS = new Set([
 
 /**
  * Passive listening is allowed to hear background speech, but it is
- * not allowed to act on it unless it looks directly addressed to Waz
+ * not allowed to act on it unless it looks directly addressed to Labz
  * and shaped like a prompt / command. This is intentionally local and
  * deterministic so ambient transcripts are dropped before any backend
  * call.
