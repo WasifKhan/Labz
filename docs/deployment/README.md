@@ -3,6 +3,22 @@
 Waz is built around a split deployment (see
 [ADR-0022](../adr/0022-public-hosting-private-access.md)).
 
+## Production routing
+
+As of 2026-05-19, the production frontend is the Vercel project
+`wasif-s-projects1/waz`, connected to GitHub
+`WasifKhan/Waz` with production deployments from `main`.
+
+- Canonical app domain: `https://wasif-ai.com`
+- Redirect domain: `https://www.wasif-ai.com` -> `https://wasif-ai.com`
+- Backend origin compiled into the frontend:
+  `https://api.wasif-ai.com`
+- Vercel environment variables live in the Vercel project settings;
+  do not commit production values.
+- Current DNS authority for `wasif-ai.com` is the Google Domains /
+  Squarespace-managed nameserver set
+  `ns-cloud-d{1,2,3,4}.googledomains.com`.
+
 - **Frontend** — Vercel. Static Vite build, custom domain. The
   repository-root `vercel.json` and `.vercelignore` make the Vercel
   project frontend-only even when the project is imported from the
@@ -31,7 +47,7 @@ Waz is built around a split deployment (see
 ┌─────────────────────┐         HTTPS          ┌────────────────────────┐
 │ apps/frontend       │  ───────────────────▶  │ apps/backend           │
 │   Vercel            │  credentials: include  │   Render Docker        │
-│   waz.ai            │                        │   api.waz.ai           │
+│   wasif-ai.com      │                        │   api.wasif-ai.com     │
 │   Vite static       │                        │   Fastify + SQLite     │
 └─────────────────────┘                        │   + Puppeteer          │
                                                └────────────────────────┘
